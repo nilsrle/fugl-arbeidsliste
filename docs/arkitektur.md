@@ -54,9 +54,9 @@ Forelder har dock med Oppgaver, Godkjenn, Penger, Uker og Mer. Oppgavelisten åp
 
 ## Service worker
 
-`sw.js` cacher med nettverk først og faller tilbake til cache når telefonen er offline. `CACHE` er `fugl-v4`. `index.html` henter `app.js?v=4`. En adresse med spørretegn går utenom den gamle workeren, som bare fanger kall uten søkestreng. Registreringen bruker `updateViaCache: "none"` og laster siden på nytt når en ny worker tar over en side som allerede hadde en worker.
+`sw.js` bruker `skipWaiting` og `clients.claim`. Nettverkskall til html, js, css og manifest går med `cache: "no-cache"`, så GitHub Pages sitt `max-age=600` ikke blir stående. Er telefonen offline, brukes den lagrede kopien. `CACHE` er `fugl-v5`. `index.html` har et importkart som gir `app.js`, `storage.js`, `logic.js`, `map.js`, `render.js`, `bird.js`, `notify.js` og `config.js` adressen `?v=5`. Uten det henter `app.js` `storage.js` uten versjon, og den gamle workeren eller HTTP-cachen kan levere den forrige lagringskoden.
 
-Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount`, `upsertChore` setter `amountKr`, `choreToRow` skriver kolonnen `amount_kr`, og `saveCloud` upsert-er raden i `public.chores` med `onConflict: id`. Svaret fra `.select()` må inneholde raden, og `amount_kr` i svaret må være det samme tallet som ble sendt. Tomt svar eller et svar med det gamle beløpet, uten feilfelt, er likevel en feil. Det var slik den publiserte utgaven før `fugl-v4` kunne si at lagringen gikk bra selv om ingen rad ble endret.
+Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount` fra selve inputen, `upsertChore` setter `amountKr`, og et øyeblikksbilde tatt før endringen brukes som `before` i `planCloudSave`. Deler `before` og `after` samme objekt, blir diffen tom, ingenting sendes, og appen ville sagt «Lagret.» uten å røre `amount_kr`. `choreToRow` skriver kolonnen `amount_kr`, og `saveCloud` upsert-er raden i `public.chores` med `onConflict: id`. Svaret fra `.select()` må inneholde alle radene, og `amount_kr` må være det samme heltallet som ble sendt. `null` er ikke 0. Tom liste, som PostgREST gir når 0 rader treffes, er en feil. Før skrivingen sjekkes `member_role()`. Appen kan vise forelder fra `members.role` selv om den funksjonen ikke returnerer `parent`, og da oppdateres 0 rader uten at Postgres kaster.
 
 ## Sjekk av innlogging
 

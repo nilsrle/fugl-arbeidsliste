@@ -1,4 +1,4 @@
-const CACHE = "fugl-v4";
+const CACHE = "fugl-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -16,28 +16,55 @@ const ASSETS = [
   "./icons/apple-touch-icon.png",
 ];
 
+function isAppFile(url) {
+  if (url.origin !== self.location.origin) return false;
+  const path = url.pathname;
+  return path.endsWith("/") || /\.(html|js|css|webmanifest|png)$/.test(path);
+}
+
+async function fromNetwork(request) {
+  return fetch(new Request(request, { cache: "no-cache" }));
+}
+
+async function put(request, response) {
+  const cache = await caches.open(CACHE);
+  await cache.put(request, response.clone());
+  const path = new URL(request.url).pathname;
+  const asset = ASSETS.find((item) => path.endsWith(item.replace("./", "/")) || path.endsWith(`/${item.replace("./", "")}`));
+  if (asset) await cache.put(asset, response.clone());
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(ASSETS.map(async (path) => {
+      const response = await fromNetwork(path);
+      if (response.ok) await cache.put(path, response);
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()),
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || event.request.method !== "GET" || url.search) return;
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match("./"))),
-  );
+  if (!isAppFile(url) || event.request.method !== "GET") return;
+  event.respondWith((async () => {
+    try {
+      const response = await fromNetwork(event.request);
+      if (response.ok) await put(event.request, response.clone());
+      return response;
+    } catch {
+      return (await caches.match(event.request, { ignoreSearch: true }))
+        || (await caches.match("./"))
+        || Response.error();
+    }
+  })());
 });

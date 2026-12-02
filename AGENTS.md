@@ -56,13 +56,13 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `js/map.js` | Tilstand ↔ database-rader. |
 | `js/bird.js` | SVG for fuglen. |
 | `js/notify.js` | POST til ntfy.sh. |
-| `sw.js` | Nettverk først, cache `fugl-v4`. Øk versjonen når iPhone-PWA skal hente ny kode. |
+| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v5`. |
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. |
 | `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt. |
 | `scripts/remind.mjs` | Timevis påminnelse. Bruker service role bare her, aldri i nettleseren. |
 | `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`. Dette er den eneste publiseringen. |
 | `.github/workflows/reminder.yml` | Kjører `scripts/remind.mjs` hver time. |
-| `.github/workflows/jekyll-gh-pages.yml` | Av. Jekyll publiserte etter `pages.yml` og lot den levende siden bli stående på en eldre utgave. Ikke slå den på. |
+| `docs/diagnose.sql` | Spørringer Nils kan kjøre i SQL Editor for å se e-post, user_id, roller og beløp. |
 
 ## Dataflyt
 
@@ -102,7 +102,7 @@ Prøvemodus lokalt krever tom `supabaseUrl` og `supabaseAnonKey`. Den publiserte
 
 ## Deploy
 
-Push til `main` kjører `.github/workflows/pages.yml`, som laster opp rotmappen. Siden er https://nilsrle.github.io/fugl-arbeidsliste/ . Jekyll-oppdraget skal ikke publisere. Det oppdaterer bare frontend. Etter merge av databaseendringer må hele `supabase/schema.sql` kjøres på nytt i Supabase → SQL Editor. Ikke innfør et byggesystem uten å endre workflow og README. Øk `CACHE` i `sw.js` og `?v=` i `index.html` når klientene skal slippe gammel kode.
+Push til `main` kjører `.github/workflows/pages.yml`, som laster opp rotmappen. Siden er https://nilsrle.github.io/fugl-arbeidsliste/ . Ikke legg tilbake et Jekyll-oppdrag. Det publiserte etter den statiske siden og lot telefonen bli stående på gammel JavaScript. Det oppdaterer bare frontend. Etter merge av databaseendringer må hele `supabase/schema.sql` kjøres på nytt i Supabase → SQL Editor. Ikke innfør et byggesystem uten å endre workflow og README. Øk `CACHE` i `sw.js` og `?v=` i `index.html` sitt importkart når klientene skal slippe gammel kode. Importkartet må ta med `storage.js` og de andre modulene, ikke bare `app.js`.
 
 ## Sikkerhet
 

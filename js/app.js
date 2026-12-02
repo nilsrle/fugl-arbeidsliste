@@ -30,7 +30,7 @@ import {
 } from "./logic.js";
 import { publish } from "./notify.js";
 import { renderApp } from "./render.js";
-import { createClient, isConfigured, loadCloud, loadLocal, redirectUrl, saveCloud, saveLocal } from "./storage.js";
+import { createClient, isConfigured, loadCloud, loadLocal, missingChoreAmount, redirectUrl, saveCloud, saveLocal } from "./storage.js";
 
 const root = document.querySelector("#app");
 const ui = {
@@ -121,7 +121,7 @@ function identityLine() {
   return `Innlogget som ${ui.email || "ukjent e-post"} · ${roleLabel(role())}`;
 }
 
-async function persist() {
+async function persist(before) {
   if (!state) return;
   materialize(state, today());
   if (mode === "local") {
@@ -131,9 +131,15 @@ async function persist() {
   if (role() !== "parent") {
     throw new Error(`${identityLine()} Bare en forelder kan lagre beløp og oppgaver.`);
   }
+  const prior = before || (baseline ? structuredClone(baseline) : null);
+  const databaseRole = await client.rpc("member_role");
+  if (databaseRole.error || databaseRole.data !== "parent") {
+    const got = databaseRole.data || "ingen";
+    throw new Error(`Databasen sier at rollen er «${got}», ikke forelder. ${identityLine()} Google-e-posten må stå i allowed_emails som parent, og members.user_id må være samme id som i auth.users. Se docs/diagnose.sql.`);
+  }
   quietUntil = Date.now() + 4000;
   try {
-    await saveCloud(client, baseline, state);
+    await saveCloud(client, prior, state);
   } catch (error) {
     quietUntil = 0;
     throw new Error(`${error.message || "Kunne ikke lagre."} ${identityLine()}`);
@@ -166,13 +172,14 @@ async function commit(work) {
   if (ui.busy) return;
   ui.busy = true;
   ui.notice = "";
+  const before = state ? structuredClone(state) : null;
   try {
     const result = await work();
     if (result === false) {
       render();
       return;
     }
-    await persist();
+    await persist(before);
     render();
   } catch (error) {
     if (baseline) state = structuredClone(baseline);
@@ -365,17 +372,18 @@ function shrinkImage(file) {
 }
 
 function readChoreForm(form) {
+  const value = (name) => form.querySelector(`[name="${name}"]`)?.value ?? "";
   return {
     id: form.dataset.id || undefined,
     position: form.dataset.position === "" ? undefined : Number(form.dataset.position),
-    title: form.title.value,
-    amountKr: form.amount.value,
-    doneCriteria: form.criteria.value.split("\n"),
-    instructions: form.instructions.value,
+    title: value("title"),
+    amountKr: value("amount"),
+    doneCriteria: value("criteria").split("\n"),
+    instructions: value("instructions"),
     instructionImage: form.dataset.image || null,
-    egetOmrade: form.eget.checked,
-    choiceGroup: form.group.value,
-    choicePick: form.pick.value,
+    egetOmrade: Boolean(form.querySelector('[name="eget"]')?.checked),
+    choiceGroup: value("group"),
+    choicePick: value("pick"),
   };
 }
 
@@ -779,9 +787,13 @@ async function onSubmit(form) {
     return;
   }
   if (kind === "save-chore") {
+    const input = readChoreForm(form);
+    const before = state ? structuredClone(state) : null;
     await commit(() => {
-      const result = upsertChore(state, readChoreForm(form));
+      const result = upsertChore(state, input);
       if (!changed(result)) return false;
+      const missed = missingChoreAmount(before, state, result.chore);
+      if (missed) throw new Error(`Beløpet for ${missed.title} ble ikke med i det som sendes til Supabase.`);
       ui.screen = null;
     });
     return;

@@ -145,21 +145,39 @@ export function explainSaveError(error, table) {
   return `Kunne ikke lagre ${table}. ${raw || "Ukjent feil fra Supabase."}`;
 }
 
-function rejectedWrite(table) {
-  return new Error(`Supabase tok ikke imot endringen i ${table}. Ingenting ble bekreftet lagret.`);
+function storedAmount(value) {
+  if (typeof value === "number" && Number.isInteger(value)) return value;
+  if (typeof value === "string" && /^-?\d+$/.test(value)) return Number(value);
+  return null;
+}
+
+function rejectedWrite(table, sent, returned) {
+  const got = Array.isArray(returned) ? returned.length : 0;
+  return new Error(`Supabase returnerte ${got} av ${sent.length} rader for ${table}. Ingenting ble bekreftet lagret.`);
 }
 
 function confirmUpsert(sent, returned, table) {
-  if (!Array.isArray(returned) || returned.length < sent.length) throw rejectedWrite(table);
+  if (!Array.isArray(returned) || returned.length < sent.length) throw rejectedWrite(table, sent, returned);
   if (table !== "chores") return returned;
   for (const row of sent) {
     const back = returned.find((item) => item.id === row.id);
-    if (!back || Number(back.amount_kr) !== Number(row.amount_kr)) {
-      const got = back ? `${back.amount_kr} kr` : "ingen rad";
-      throw new Error(`Beløpet for ${row.id} ble ikke skrevet til public.chores. Supabase svarte med ${got}, ikke ${row.amount_kr} kr.`);
+    const wanted = storedAmount(row.amount_kr);
+    const actual = back ? storedAmount(back.amount_kr) : null;
+    if (!back || wanted === null || actual === null || wanted !== actual) {
+      const name = row.title || row.id;
+      const got = !back ? "ingen rad" : actual === null ? "et tomt beløp" : `${actual} kr`;
+      throw new Error(`Beløpet for ${name} ble ikke skrevet til public.chores. Supabase svarte med ${got}, ikke ${wanted ?? row.amount_kr} kr.`);
     }
   }
   return returned;
+}
+
+export function missingChoreAmount(before, after, chore) {
+  const previous = before?.chores?.find((item) => item.id === chore.id);
+  if (previous && storedAmount(previous.amountKr) === storedAmount(chore.amountKr)) return null;
+  const row = planCloudSave(before, after).chores.upserts.find((item) => item.id === chore.id);
+  if (row && storedAmount(row.amount_kr) === storedAmount(chore.amountKr)) return null;
+  return chore;
 }
 
 async function expectWrite(result, table, sent) {

@@ -1,5 +1,13 @@
 # Endringslogg
 
+## 1.0.4 – 2026-12-02
+
+- Alle skriptene, også `storage.js`, hentes som `?v=5` og med `cache: no-cache`. Hurtigbufferen er `fugl-v5`. Offline bruker fortsatt den lagrede kopien.
+- Et Supabase-svar med 0 rader, et delvis svar, eller `null` der beløpet skulle være, vises som feil med oppgavens navn. 0 kr godtas ikke som tomt svar.
+- Lagringen sammenligner med et øyeblikksbilde tatt før endringen. Ellers kan diffen bli tom, ingenting sendes, og appen sier likevel «Lagret.».
+- Før skriving sjekkes `member_role()`. Den kan være tom selv om `members.role` sier parent, og da treffer oppdateringen 0 rader.
+- Jekyll-oppdraget er fjernet. `docs/diagnose.sql` viser e-postene uten å skjule store bokstaver, og om `user_id` stemmer med `auth.users`.
+
 ## 1.0.3 – 2026-12-02
 
 - Den publiserte siden kjørte fortsatt JavaScript fra før lagringssjekken. Der ble et Supabase-svar uten feil godtatt selv om ingen rad kom tilbake, så beløpet i `public.chores` kunne bli stående.
