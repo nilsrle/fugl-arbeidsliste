@@ -292,8 +292,9 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 4;
 }
-.primary.above-dock { bottom: calc(84px + env(safe-area-inset-bottom)); }
-.app.child-tabs { padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
+.primary.above-dock { bottom: calc(92px + env(safe-area-inset-bottom)); }
+.app.child-tabs { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+.app.child-tabs:has(.primary.above-dock) { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
 .app { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
 .help { margin: 8px 4px 0; }
 
@@ -320,7 +321,16 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   color: var(--muted);
 }
 .dock button.on { background: #ffe7c2; color: var(--ink); }
-.dock.two { grid-template-columns: 1fr 1fr; }
+.dock.two {
+  position: fixed;
+  z-index: 6;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: min(480px, 100%);
+  margin: 0;
+  grid-template-columns: 1fr 1fr;
+}
 .dock.two button { font-size: 1.05rem; min-height: 56px; padding: 12px 8px; }
 .dot {
   display: inline-block;
@@ -363,11 +373,13 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
 .roles button.on { background: var(--ink); color: white; }
 .local-banner {
   background: #fff4c8;
+  border: 3px solid #e2a400;
   border-radius: 16px;
   padding: 10px 12px;
   margin-bottom: 12px;
   font-weight: 700;
 }
+.account { margin: 0 0 10px; font-weight: 800; }
 .login {
   padding: 22px 18px 28px;
   text-align: center;

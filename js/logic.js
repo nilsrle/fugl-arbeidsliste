@@ -786,13 +786,23 @@ function applyChoreToOpen(state, chore) {
   }
 }
 
+export function parseAmountKr(value) {
+  const text = String(value ?? "").trim().replace(/\s+/g, "").replace(/kr$/i, "");
+  if (!/^\d+$/.test(text)) return null;
+  const number = Number(text);
+  if (!Number.isFinite(number) || number > 10000) return null;
+  return number;
+}
+
 export function upsertChore(state, input) {
   const title = String(input.title || "").trim();
   if (!title) return { ok: false, message: "Oppgaven trenger et navn." };
+  const amountKr = parseAmountKr(input.amountKr);
+  if (amountKr == null) return { ok: false, message: "Skriv beløpet som et helt tall, for eksempel 80." };
   const chore = {
     id: input.id || `c-${Date.now().toString(36)}`,
     title,
-    amountKr: clampInt(input.amountKr, 0, 10000, 0),
+    amountKr,
     position: Number.isFinite(Number(input.position)) ? Number(input.position) : state.chores.length,
     active: input.active !== false,
     doneCriteria: (input.doneCriteria || []).map((item) => String(item).trim()).filter(Boolean).slice(0, 8),

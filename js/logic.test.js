@@ -327,6 +327,18 @@ test("2. desember er inne i uken som slutter 4. desember", () => {
   assert.equal(submitWeek(state, "2026-11-27", "2026-12-02").ok, true);
 });
 
+test("ugyldig beløp endrer ikke oppgaven", () => {
+  const state = blankState();
+  const bath = state.chores.find((item) => item.id === "bad");
+  const rejected = upsertChore(state, { ...bath, amountKr: "80,5" });
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.message, /helt tall/);
+  assert.equal(state.chores.find((item) => item.id === "bad").amountKr, 80);
+  const saved = upsertChore(state, { ...bath, amountKr: "90" });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.chore.amountKr, 90);
+});
+
 test("hun kan ikke sende inn før uken har startet", () => {
   const state = materialize(blankState(), "2026-11-20");
   assert.equal(state.instances.length, 0);

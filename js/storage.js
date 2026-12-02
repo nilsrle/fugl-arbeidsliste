@@ -133,8 +133,27 @@ export async function createClient(url, key) {
   });
 }
 
-async function expectOk(result) {
-  if (result.error) throw result.error;
+export function explainSaveError(error, table) {
+  const code = String(error?.code || "");
+  const raw = [error?.message, error?.details, error?.hint].filter(Boolean).join(" ");
+  if (code === "42501" || /row-level security/i.test(raw)) {
+    return `Databasen avviste lagringen av ${table}. Bare en innlogget forelder kan endre dette.`;
+  }
+  if (/JWT|not authenticated|permission denied|PGRST301/i.test(raw)) {
+    return `Innloggingen er utløpt, så ${table} ble ikke lagret. Logg inn på nytt.`;
+  }
+  return `Kunne ikke lagre ${table}. ${raw || "Ukjent feil fra Supabase."}`;
+}
+
+function rejectedWrite(table) {
+  return new Error(`Supabase tok ikke imot endringen i ${table}. Ingenting ble bekreftet lagret.`);
+}
+
+async function expectWrite(result, table, expected) {
+  if (result.error) throw new Error(explainSaveError(result.error, table));
+  if (expected > 0 && (!Array.isArray(result.data) || result.data.length < expected)) {
+    throw rejectedWrite(table);
+  }
   return result.data;
 }
 
@@ -152,10 +171,31 @@ function rowDiff(beforeRows, afterRows, key = "id") {
   return { upserts, remove };
 }
 
+export function planCloudSave(beforeState, afterState) {
+  const after = tablesFromState(afterState);
+  const before = beforeState
+    ? tablesFromState(beforeState)
+    : { chores: [], duties: [], periods: [], instances: [], payouts: [], dutyChecks: [], emails: [], settings: null };
+  return {
+    chores: rowDiff(before.chores, after.chores),
+    duties: rowDiff(before.duties, after.duties),
+    periods: rowDiff(before.periods, after.periods),
+    instances: rowDiff(before.instances, after.instances),
+    payouts: rowDiff(before.payouts, after.payouts),
+    dutyChecks: rowDiff(before.dutyChecks, after.dutyChecks),
+    emails: rowDiff(before.emails, after.emails, "email"),
+    settings: !before.settings || JSON.stringify(before.settings) !== JSON.stringify(after.settings) ? after.settings : null,
+  };
+}
+
 async function applyDiff(client, table, beforeRows, afterRows, key = "id") {
   const { upserts, remove } = rowDiff(beforeRows, afterRows, key);
-  if (remove.length) await expectOk(client.from(table).delete().in(key, remove));
-  if (upserts.length) await expectOk(client.from(table).upsert(upserts));
+  if (remove.length) {
+    await expectWrite(await client.from(table).delete().in(key, remove).select(key), table, remove.length);
+  }
+  if (upserts.length) {
+    await expectWrite(await client.from(table).upsert(upserts, { onConflict: key }).select(), table, upserts.length);
+  }
 }
 
 export async function loadCloud(client) {
@@ -203,7 +243,7 @@ export async function saveCloud(client, beforeState, afterState) {
   await applyDiff(client, "duty_checks", before.dutyChecks, after.dutyChecks);
   await applyDiff(client, "allowed_emails", before.emails, after.emails, "email");
   if (!before.settings || JSON.stringify(before.settings) !== JSON.stringify(after.settings)) {
-    await expectOk(client.from("settings").upsert(after.settings));
+    await expectWrite(await client.from("settings").upsert(after.settings, { onConflict: "id" }).select(), "settings", 1);
   }
 }
 

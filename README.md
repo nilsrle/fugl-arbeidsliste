@@ -10,7 +10,7 @@ Før Supabase er koblet på, virker appen i prøvemodus. Da lagres alt bare på 
 
 ## Slik brukes den
 
-Fugl logger inn med Google-kontoen sin. Startsiden er listen over gjøremål, med uken øverst. Fanen Meg har streak, opptjente penger, antrekk og påminnelse. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
+Fugl logger inn med Google-kontoen sin. Startsiden er bare et kompakt ukesbanner og listen over gjøremål. Nederst ligger fanene Oppgaver og Meg, alltid synlige. Fanen Meg har streak, opptjente penger, fuglen med antrekk, forklaringene og påminnelsen. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
 
 Når hun er fornøyd, trykker hun **Fullfør uke**. Da sendes de avhukede oppgavene til godkjenning. En forelder godkjenner, eller sender tilbake med én konkret beskjed. Først når en forelder godkjenner, telles pengene.
 
@@ -70,7 +70,7 @@ Penger skrives først når en forelder godkjenner. Da varsles den som skal betal
 
 ### Uker på rad
 
-Tallet på forsiden er antall uker på rad der hele listen ble sendt inn innen uken var slutt, og deretter godkjent. Det gir ikke penger. Det er bare for å se at hun holder det gående.
+Tallet under fanen Meg er antall uker på rad der hele listen ble sendt inn innen uken var slutt, og deretter godkjent. Det gir ikke penger. Det er bare for å se at hun holder det gående.
 
 En uke der noe ble stengt som «ikke gjort», bryter rekken. En uke som venter på godkjenning, kan fortsatt telle hvis alt var sendt inn i tide og blir godkjent.
 
@@ -211,7 +211,7 @@ Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men 
 
 ## Endre oppgaver, beløp og ukeplan
 
-Alt gjøres i appen, på en telefon som er logget inn som forelder.
+Alt gjøres i appen, på en telefon som er logget inn som forelder. Øverst står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Ikke innlogget» og at endringene bare lagres på telefonen. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase.
 
 - Oppgaver: pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, «ferdig når», forklaring, bilde, eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst.
 - Hverdagsplikter ligger under oppgavene.
@@ -233,4 +233,4 @@ Etterpå:
 
 ## Videre endringer
 
-Les `AGENTS.md` før du endrer noe. Oppdater README, `docs/regler.md` og `CHANGELOG.md` i samme endring når oppførselen endres.
+Les `AGENTS.md` før du endrer noe. Der står arkitektur, filkart, dataflyt og reglene agenten må følge. Lengre forklaring av skjema og lagring ligger i `docs/arkitektur.md`. Oppdater README, `docs/regler.md` og `CHANGELOG.md` i samme endring når oppførselen endres.

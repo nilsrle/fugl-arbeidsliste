@@ -110,6 +110,17 @@ function remember() {
   baseline = state ? structuredClone(state) : null;
 }
 
+function roleLabel(value) {
+  if (value === "parent") return "Forelder";
+  if (value === "child") return "Fugl";
+  return "ingen rolle";
+}
+
+function identityLine() {
+  if (mode === "local") return "Ikke innlogget. Prøvemodus lagrer bare på denne telefonen.";
+  return `Innlogget som ${ui.email || "ukjent e-post"} · ${roleLabel(role())}`;
+}
+
 async function persist() {
   if (!state) return;
   materialize(state, today());
@@ -117,10 +128,17 @@ async function persist() {
     saveLocal(state);
     return;
   }
-  if (role() !== "parent") return;
-  quietUntil = Date.now() + 1500;
-  await saveCloud(client, baseline, state);
+  if (role() !== "parent") {
+    throw new Error(`${identityLine()} Bare en forelder kan lagre beløp og oppgaver.`);
+  }
+  quietUntil = Date.now() + 4000;
+  try {
+    await saveCloud(client, baseline, state);
+  } catch (error) {
+    throw new Error(`${error.message || "Kunne ikke lagre."} ${identityLine()}`);
+  }
   remember();
+  if (!ui.notice) ui.notice = "Lagret.";
 }
 
 function cloudChild() {
@@ -257,7 +275,10 @@ async function refreshMemberBody() {
   const claim = await client.rpc("claim_membership");
   if (claim.error) {
     ui.authView = "denied";
-    ui.error = "Kunne ikke sjekke familielisten. Kjør supabase/schema.sql på nytt.";
+    const message = claim.error.message || "";
+    ui.error = /schema|claim_membership|function/i.test(message)
+      ? "Kunne ikke sjekke familielisten. Kjør supabase/schema.sql på nytt."
+      : message;
     render();
     return;
   }
@@ -265,6 +286,7 @@ async function refreshMemberBody() {
   if (error || !data) {
     member = null;
     ui.authView = "denied";
+    ui.error = ui.error || `${ui.email || "Denne kontoen"} har ingen rolle. E-posten må ligge i familielisten som forelder eller Fugl.`;
     render();
     return;
   }
@@ -290,9 +312,11 @@ async function refreshMemberBody() {
 }
 
 function scheduleReload() {
-  if (Date.now() < quietUntil || ui.screen || typing()) return;
+  if (ui.busy || Date.now() < quietUntil || ui.screen || typing()) return;
   clearTimeout(scheduleReload.timer);
-  scheduleReload.timer = setTimeout(() => refreshMember(), 500);
+  scheduleReload.timer = setTimeout(() => {
+    if (!ui.busy) queueRefresh();
+  }, 500);
 }
 
 function typing() {
@@ -837,8 +861,14 @@ function startConfetti() {
 }
 
 if ("serviceWorker" in navigator) {
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloading) return;
+    reloading = true;
+    location.reload();
+  });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
   });
 }
 

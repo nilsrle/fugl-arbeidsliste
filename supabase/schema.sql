@@ -473,11 +473,11 @@ begin
   from auth.users where id = auth.uid();
   if user_email is null or confirmed_at is null then
     delete from public.members where user_id = auth.uid();
-    return;
+    raise exception 'E-posten % er ikke bekreftet, så kontoen fikk ingen rolle.', coalesce(user_email, 'ukjent');
   end if;
   if not exists (select 1 from public.allowed_emails where lower(email) = user_email) then
     delete from public.members where user_id = auth.uid();
-    return;
+    raise exception 'E-posten % ligger ikke i familielisten, så kontoen fikk ingen rolle.', user_email;
   end if;
   insert into public.members (user_id, email, role, display_name)
   select auth.uid(), user_email, allowed.role, allowed.display_name
