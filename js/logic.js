@@ -405,7 +405,10 @@ function snapshotFromChore(chore, periodId) {
 }
 
 function syncRequirements(state, period, today) {
-  if (period.requirementsFrozen) return;
+  if (period.requirementsFrozen || period.closed) {
+    period.requirementsFrozen = true;
+    return;
+  }
   const ended = today > period.end;
   if (ended && period.menuCreated && period.requirements) {
     period.requirementsFrozen = true;
@@ -449,6 +452,7 @@ function forfeitOpen(state, period) {
     instance.criteriaDone = [];
   }
   period.closed = true;
+  period.requirementsFrozen = true;
 }
 
 export function materialize(state, today) {
@@ -502,6 +506,26 @@ export function periodQualifies(state, period) {
   return own.every((item) => item.status === "approved" && item.submittedOn && item.submittedOn <= period.end);
 }
 
+function addressedInTime(item, period) {
+  return item.status === "approved" || (item.status === "pending" && item.submittedOn && item.submittedOn <= period.end);
+}
+
+function waitingOnApproval(state, period) {
+  const own = state.instances.filter((item) => item.originPeriodId === period.id);
+  if (state.instances.some((item) => item.periodId === period.id && item.status === "missed")) return false;
+  if (!own.length && !(period.requirements?.fixedIds || []).length) return false;
+  if (!own.every((item) => addressedInTime(item, period))) return false;
+  const fixedOk = (period.requirements?.fixedIds || []).every((choreId) =>
+    state.instances.some((item) => item.periodId === period.id && item.choreId === choreId && addressedInTime(item, period)),
+  );
+  if (!fixedOk) return false;
+  for (const group of period.requirements?.groups || []) {
+    const picked = own.filter((item) => item.choiceGroup === group.name);
+    if (picked.length < group.pick || !picked.every((item) => addressedInTime(item, period))) return false;
+  }
+  return own.some((item) => item.status === "pending");
+}
+
 export function streakInfo(state, today) {
   const periods = Object.values(state.periods).sort((a, b) => a.start.localeCompare(b.start));
   let streak = 0;
@@ -515,26 +539,11 @@ export function streakInfo(state, today) {
       completedWeeks += 1;
       continue;
     }
-    const failed = state.instances.some((item) => item.periodId === period.id && item.status === "missed");
-    if (period.end < today || (period.closed && failed)) {
-      streak = 0;
+    if (waitingOnApproval(state, period)) {
+      pendingWouldQualify = true;
       continue;
     }
-    const own = state.instances.filter((item) => item.originPeriodId === period.id);
-    const allAddressed =
-      own.length > 0 &&
-      own.every((item) => item.status === "approved" || (item.status === "pending" && item.submittedOn <= period.end));
-    const fixedAddressed = (period.requirements?.fixedIds || []).every((choreId) =>
-      state.instances.some(
-        (item) =>
-          item.periodId === period.id &&
-          item.choreId === choreId &&
-          (item.status === "approved" || item.status === "pending") &&
-          item.submittedOn &&
-          item.submittedOn <= period.end,
-      ),
-    );
-    pendingWouldQualify = allAddressed && fixedAddressed && own.some((item) => item.status === "pending");
+    if (period.end < today || period.closed) streak = 0;
   }
   return { streak, completedWeeks, pendingWouldQualify };
 }
@@ -571,7 +580,7 @@ export function toggleInstance(state, id) {
   if (!instance || instance.status !== "open") return state;
   instance.checked = !instance.checked;
   instance.criteriaDone = instance.checked ? [...instance.doneCriteria] : [];
-  instance.reviewNote = instance.checked ? instance.reviewNote : instance.reviewNote;
+  if (instance.checked) instance.reviewNote = null;
   return state;
 }
 
@@ -658,6 +667,7 @@ export function submitWeek(state, periodId, today) {
     if (instance.checked) {
       instance.status = "pending";
       instance.submittedOn = today;
+      instance.reviewNote = null;
     } else {
       instance.status = "missed";
       instance.criteriaDone = [];
@@ -665,6 +675,7 @@ export function submitWeek(state, periodId, today) {
     }
   }
   period.closed = true;
+  period.requirementsFrozen = true;
   return { ok: true, instances: chosen, missed };
 }
 
@@ -687,6 +698,7 @@ export function approvePending(state, periodId, today, nowIso = new Date().toISO
   const detail = [];
   for (const instance of pending) {
     instance.status = "approved";
+    instance.reviewNote = null;
     choreKr += instance.amountKr;
     const weekItems = state.instances.filter((item) => item.periodId === periodId);
     detail.push({ title: occurrenceLabel(instance, weekItems, state.chores), amountKr: instance.amountKr });
@@ -794,7 +806,34 @@ export function upsertChore(state, input) {
   if (index >= 0) state.chores[index] = chore;
   else state.chores.push(chore);
   applyChoreToOpen(state, chore);
+  rememberPick(state, chore);
+  normalizePositions(state.chores);
   return { ok: true, chore };
+}
+
+function normalizePositions(items) {
+  items
+    .slice()
+    .sort((a, b) => a.position - b.position || String(a.title).localeCompare(String(b.title), "nb") || String(a.id).localeCompare(String(b.id)))
+    .forEach((item, index) => {
+      item.position = index;
+    });
+}
+
+function rememberPick(state, chore) {
+  const name = chore.egetOmrade ? null : String(chore.choiceGroup || "").trim() || null;
+  for (const period of Object.values(state.periods)) {
+    if (period.closed || period.requirementsFrozen) continue;
+    for (const [groupName, picks] of Object.entries(period.picks || {})) {
+      period.picks[groupName] = picks.filter((id) => id !== chore.id);
+    }
+    const openHere = state.instances.some((item) => item.periodId === period.id && item.choreId === chore.id && item.status === "open");
+    if (name && openHere) {
+      const picks = new Set(period.picks[name] || []);
+      picks.add(chore.id);
+      period.picks[name] = [...picks];
+    }
+  }
 }
 
 export function duplicateChore(state, id) {
@@ -810,6 +849,7 @@ export function duplicateChore(state, id) {
     if (chore.id !== source.id && chore.position >= copy.position) chore.position += 1;
   }
   state.chores.push(copy);
+  normalizePositions(state.chores);
   return { ok: true, chore: copy };
 }
 
@@ -821,6 +861,7 @@ export function deleteChore(state, id) {
       period.picks[groupName] = picks.filter((choreId) => choreId !== id);
     }
   }
+  normalizePositions(state.chores);
   return state;
 }
 
@@ -833,7 +874,8 @@ export function reorderChore(state, id, direction) {
   list[index].position = list[swap].position;
   list[swap].position = current;
   if (list[index].position === list[swap].position) list[index].position += direction;
-  for (const chore of list) {
+  normalizePositions(state.chores);
+  for (const chore of state.chores) {
     for (const instance of state.instances) {
       if (instance.choreId === chore.id && instance.status === "open") {
         instance.sortOrder = chore.position;
@@ -855,11 +897,13 @@ export function upsertDuty(state, input) {
   const index = state.duties.findIndex((item) => item.id === duty.id);
   if (index >= 0) state.duties[index] = duty;
   else state.duties.push(duty);
+  normalizePositions(state.duties);
   return { ok: true, duty };
 }
 
 export function deleteDuty(state, id) {
   state.duties = state.duties.filter((item) => item.id !== id);
+  normalizePositions(state.duties);
   return state;
 }
 
@@ -872,6 +916,7 @@ export function reorderDuty(state, id, direction) {
   list[index].position = list[swap].position;
   list[swap].position = current;
   if (list[index].position === list[swap].position) list[index].position += direction;
+  normalizePositions(state.duties);
   return state;
 }
 
@@ -958,8 +1003,10 @@ export function reminderPlan(state, today, hour, weekday, force = false) {
   const period = periodForDate(today, settings);
   if (!period) return { send: false, reason: "ikke-hos-nils" };
   if (!force && state.reminderLog.includes(today)) return { send: false, reason: "allerede-sendt" };
-  const hourMatches = hour === when.hour || hour === (when.hour + 1) % 24;
-  if (!force && (weekday !== when.weekday || !hourMatches)) return { send: false, reason: "feil-tid" };
+  const graceWeekday = when.hour === 23 ? (when.weekday + 1) % 7 : when.weekday;
+  const graceHour = (when.hour + 1) % 24;
+  const hourMatches = (weekday === when.weekday && hour === when.hour) || (weekday === graceWeekday && hour === graceHour);
+  if (!force && !hourMatches) return { send: false, reason: "feil-tid" };
   const open = state.instances.filter((item) => item.periodId === period.id && item.status === "open");
   if (!open.length) return { send: false, reason: "ingen-apne" };
   const topics = [settings.ntfyFugl, settings.ntfyNils, settings.ntfyMor].filter(Boolean);

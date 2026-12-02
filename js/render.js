@@ -49,7 +49,7 @@ function dayLabel(iso) {
 
 export function renderApp(vm) {
   if (vm.authView === "loading") return `<main class="login"><p>Laster…</p></main>`;
-  if (vm.authView === "login") return loginView();
+  if (vm.authView === "login") return `${notice(vm)}${loginView(vm)}`;
   if (vm.authView === "denied") return deniedView(vm);
   const role = vm.preview ? "child" : vm.role;
   const body = role === "parent" ? parentView(vm) : childView(vm);
@@ -71,14 +71,20 @@ function celebrateOverlay(vm) {
     </div>`;
 }
 
-function loginView() {
+function loginView(vm) {
   return `
     <main class="login">
       ${birdMarkup("base", "calm")}
       <h1>Fugls oppgaver</h1>
-      <p>Logg inn med Google-kontoen familien har lagt inn.</p>
-      <button class="primary" data-action="login" type="button">Logg inn med Google</button>
-      <p class="tiny">Åpne gjerne siden fra hjemskjermen, og logg inn der. Da husker telefonen deg.</p>
+      <p>På iPhone-hjemskjermen bruker du e-postkoden. Den logges inn her i appen.</p>
+      <label class="field"><span>E-post</span><input id="login-email" type="email" autocomplete="username" value="${e(vm.pendingEmail || "")}" placeholder="navn@gmail.com"></label>
+      <button class="primary" data-action="send-code" type="button">Send kode</button>
+      ${vm.codeSent ? `
+        <label class="field"><span>Kode fra e-posten</span><input id="login-code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></label>
+        <button class="ghost" data-action="verify-code" type="button">Logg inn med kode</button>
+      ` : ""}
+      <button class="text-btn" data-action="login" type="button">Logg inn med Google</button>
+      <p class="tiny">Google kan havne i Safari. Koden virker fra hjemskjerm-ikonet.</p>
     </main>`;
 }
 
@@ -164,6 +170,7 @@ function childView(vm) {
     ${streak.pendingWouldQualify ? `<p class="tiny">Streaken oppdateres når uken er godkjent.</p>` : ""}
     ${failed ? `<p class="tiny">Denne uken ble ikke hel, så streaken starter på nytt.</p>` : ""}
     ${current?.feedback ? `<div class="note"><strong>Fra en forelder</strong><p>${e(current.feedback)}</p></div>` : ""}
+    ${vm.preview ? `<div class="note">Forhåndsvisning. Ingenting lagres.</div>` : ""}
     ${current && isHere(today, state.settings) ? childLists(vm, current, open, pending, missed, approved, checked, unchecked) : `<p class="help">Når uken starter, får du en ny liste. Ingenting blir med fra forrige uke.</p>`}
     <section class="mascot">
       <div>
@@ -190,7 +197,7 @@ function childLists(vm, current, open, pending, missed, approved, checked, unche
   const closed = current.closed;
   const sum = checked.reduce((total, item) => total + item.amountKr, 0);
   return `
-    ${open.length ? `<h2 class="section-title">Denne uken</h2>${open.map((item) => choreCard(item, vm, true)).join("")}` : ""}
+    ${open.length ? `<h2 class="section-title">Denne uken</h2>${open.map((item) => choreCard(item, vm, !vm.preview)).join("")}` : ""}
     ${!closed ? choiceSection(vm.state, current) : ""}
     ${pending.length ? `<h2 class="section-title">Venter på godkjenning</h2>${pending.map((item) => choreCard(item, vm, false)).join("")}` : ""}
     ${approved.length ? `<h2 class="section-title">Godkjent</h2>${approved.map((item) => choreCard(item, vm, false)).join("")}` : ""}
@@ -198,9 +205,9 @@ function childLists(vm, current, open, pending, missed, approved, checked, unche
     ${dutiesBlock(vm)}
     ${closed ? `<p class="help">Uken er sendt inn. Neste uke starter med en helt ny liste.</p>` : `
       <p class="help">${unchecked.length ? `${unchecked.length} ${unchecked.length === 1 ? "oppgave" : "oppgaver"} som ikke er huket av, blir stengt og gir ingen penger.` : "Alt du har huket av, sendes til en forelder."} Neste uke starter på nytt.</p>
-      <button class="primary sticky" type="button" data-action="submit-week" data-period="${e(current.id)}" ${checked.length ? "" : "disabled"}>
+      ${vm.preview ? "" : `<button class="primary sticky" type="button" data-action="submit-week" data-period="${e(current.id)}" ${checked.length ? "" : "disabled"}>
         Fullfør uke${checked.length ? ` · ${e(formatKr(sum))}` : ""}
-      </button>
+      </button>`}
     `}
   `;
 }

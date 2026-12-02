@@ -268,6 +268,44 @@ test("samme oppgave to ganger er to egne rader", () => {
   assert.deepEqual(labels, ["Brett klær (1/3)", "Brett klær (2/3)", "Brett klær (3/3)"]);
 });
 
+test("innsendt uke fryser kravene, og streak venter på godkjenning", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  for (const instance of state.instances) toggleInstance(state, instance.id);
+  submitWeek(state, "2026-12-11", "2026-12-15");
+  approvePending(state, "2026-12-11", "2026-12-15", "2026-12-15T12:00:00Z");
+  materialize(state, "2026-12-26");
+  for (const instance of state.instances.filter((item) => item.periodId === "2026-12-25" && item.status === "open")) {
+    toggleInstance(state, instance.id);
+  }
+  submitWeek(state, "2026-12-25", "2027-01-01");
+  assert.equal(state.periods["2026-12-25"].requirementsFrozen, true);
+  const frozen = state.periods["2026-12-25"].requirements.fixedIds.length;
+  upsertChore(state, { title: "Ekstra vask", amountKr: 10, position: 20 });
+  materialize(state, "2027-01-02");
+  assert.equal(state.periods["2026-12-25"].requirements.fixedIds.length, frozen);
+  const info = streakInfo(state, "2027-01-02");
+  assert.equal(info.pendingWouldQualify, true);
+  assert.equal(info.streak, 1);
+});
+
+test("påminnelse klokken 23 venter til samme kveld", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  state.settings.ntfyFugl = "fugl-test";
+  state.settings.fuglReminderWeekday = null;
+  state.settings.reminderWeekday = 2;
+  state.settings.reminderHour = 23;
+  assert.equal(reminderPlan(state, "2026-12-15", 0, 2).send, false);
+  assert.equal(reminderPlan(state, "2026-12-15", 23, 2).send, true);
+  assert.equal(reminderPlan(state, "2026-12-16", 0, 3).send, true);
+});
+
+test("rekkefølge blir 0, 1, 2 etter sletting", () => {
+  const state = blankState();
+  deleteChore(state, "bad");
+  const positions = state.chores.map((chore) => chore.position).sort((a, b) => a - b);
+  assert.deepEqual(positions, positions.map((_, index) => index));
+});
+
 test("hun kan ikke sende inn før uken har startet", () => {
   const state = materialize(blankState(), "2026-12-02");
   assert.equal(state.instances.length, 0);

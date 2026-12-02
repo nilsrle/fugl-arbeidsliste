@@ -1,9 +1,10 @@
-import { markReminded, materialize, osloHour, osloToday, reminderPlan, weekdayOf } from "../js/logic.js";
-import { stateFromTables, tablesFromState } from "../js/map.js";
+import { osloHour, osloToday, reminderPlan, weekdayOf } from "../js/logic.js";
+import { stateFromTables } from "../js/map.js";
 import { publish } from "../js/notify.js";
 
 const url = process.env.SUPABASE_URL || "";
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const force = process.env.FORCE === "1";
 
 if (!url || !key) {
   console.log("Supabase-hemmeligheter mangler. Hopper over påminnelsen.");
@@ -27,31 +28,15 @@ async function rest(path, options = {}) {
   return text ? JSON.parse(text) : [];
 }
 
-async function loadTable(name) {
-  return rest(`${name}?select=*`, { method: "GET", headers: { Prefer: "return=representation" } });
-}
+await rest("rpc/maintain_periods", { method: "POST", body: "{}" });
 
-async function sync(name, rows, idKey = "id") {
-  const existing = await rest(`${name}?select=${idKey}`, { method: "GET", headers: { Prefer: "return=representation" } });
-  const keep = new Set(rows.map((row) => row[idKey]));
-  const remove = existing.map((row) => row[idKey]).filter((id) => !keep.has(id));
-  if (remove.length) {
-    const list = remove.map((id) => `"${String(id).replaceAll('"', "")}"`).join(",");
-    await rest(`${name}?${idKey}=in.(${list})`, { method: "DELETE" });
-  }
-  if (rows.length) await rest(name, { method: "POST", body: JSON.stringify(rows) });
-}
-
-const [settingsRows, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails] = await Promise.all([
-  loadTable("settings"),
-  loadTable("chores"),
-  loadTable("duties"),
-  loadTable("periods"),
-  loadTable("chore_instances"),
-  loadTable("payouts"),
-  loadTable("duty_checks"),
-  loadTable("reminder_log"),
-  loadTable("allowed_emails"),
+const read = { method: "GET", headers: { Prefer: "return=representation" } };
+const [settingsRows, chores, periods, instances, reminders] = await Promise.all([
+  rest("settings?select=*&id=eq.1", read),
+  rest("chores?select=*", read),
+  rest("periods?select=*", read),
+  rest("chore_instances?select=*", read),
+  rest("reminder_log?select=*", read),
 ]);
 
 if (!settingsRows.length) {
@@ -62,35 +47,31 @@ if (!settingsRows.length) {
 const state = stateFromTables({
   settings: settingsRows[0],
   chores,
-  duties,
+  duties: [],
   periods,
   instances,
-  payouts,
-  dutyChecks,
+  payouts: [],
+  dutyChecks: [],
   reminders,
-  emails,
+  emails: [],
 });
 
 const now = new Date();
 const today = osloToday(now);
-const before = JSON.stringify(state);
-materialize(state, today);
-const plan = reminderPlan(state, today, osloHour(now), weekdayOf(today), process.env.FORCE === "1");
-if (plan.send) {
-  const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "alarm_clock" });
-  if (!sent) throw new Error("ntfy svarte ikke.");
-  markReminded(state, today);
-  console.log(`Sendte påminnelse om ${plan.openCount} oppgaver.`);
-} else {
+const plan = reminderPlan(state, today, osloHour(now), weekdayOf(today), force);
+if (!plan.send) {
   console.log(`Ingen påminnelse: ${plan.reason}.`);
+  process.exit(0);
 }
 
-if (JSON.stringify(state) !== before) {
-  const tables = tablesFromState(state);
-  await sync("periods", tables.periods);
-  await sync("chore_instances", tables.instances);
-  await sync("duty_checks", tables.dutyChecks);
-  await sync("payouts", tables.payouts);
-  await sync("reminder_log", tables.reminders, "day");
-  await rest("settings", { method: "POST", body: JSON.stringify(tables.settings) });
+const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "alarm_clock" });
+if (!sent) {
+  console.error("ntfy svarte ikke på alle emnene. Dagen er ikke merket, så neste time kan prøve igjen.");
+  process.exit(1);
 }
+if (force) {
+  console.log(`Testvarsel sendt om ${plan.openCount} oppgaver. Kveldens påminnelse er ikke brukt opp.`);
+  process.exit(0);
+}
+await rest("reminder_log", { method: "POST", body: JSON.stringify({ day: today }), headers: { Prefer: "resolution=ignore-duplicates,return=minimal" } });
+console.log(`Sendte påminnelse om ${plan.openCount} oppgaver.`);

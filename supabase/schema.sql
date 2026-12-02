@@ -457,3 +457,476 @@ begin
     end;
   end loop;
 end $$;
+
+-- Medlemskap krever bekreftet e-post, og fjerning fra familien trekker tilgangen tilbake.
+create or replace function public.claim_membership()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  user_email text;
+  confirmed_at timestamptz;
+begin
+  select lower(email), email_confirmed_at into user_email, confirmed_at
+  from auth.users where id = auth.uid();
+  if user_email is null or confirmed_at is null then
+    delete from public.members where user_id = auth.uid();
+    return;
+  end if;
+  if not exists (select 1 from public.allowed_emails where lower(email) = user_email) then
+    delete from public.members where user_id = auth.uid();
+    return;
+  end if;
+  insert into public.members (user_id, email, role, display_name)
+  select auth.uid(), user_email, allowed.role, allowed.display_name
+  from public.allowed_emails allowed
+  where lower(allowed.email) = user_email
+  on conflict (user_id) do update
+    set email = excluded.email,
+        role = excluded.role,
+        display_name = excluded.display_name;
+end;
+$$;
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.email_confirmed_at is null then
+    return new;
+  end if;
+  insert into public.members (user_id, email, role, display_name)
+  select new.id, lower(new.email), allowed.role, allowed.display_name
+  from public.allowed_emails allowed
+  where lower(allowed.email) = lower(new.email)
+  on conflict (user_id) do nothing;
+  return new;
+end;
+$$;
+
+create or replace function public.sync_allowed_member()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'DELETE' or (tg_op = 'UPDATE' and lower(new.email) is distinct from lower(old.email)) then
+    delete from public.members where lower(email) = lower(old.email);
+  end if;
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  update public.members
+    set role = new.role, display_name = new.display_name, email = lower(new.email)
+    where lower(email) = lower(new.email);
+  return new;
+end;
+$$;
+
+drop trigger if exists sync_allowed_member on public.allowed_emails;
+create trigger sync_allowed_member
+  after update or delete on public.allowed_emails
+  for each row execute function public.sync_allowed_member();
+
+-- Barnet skriver ikke direkte i uker og oppgaver. Handlingene under sjekker reglene.
+drop policy if exists periods_insert on public.periods;
+create policy periods_insert on public.periods
+  for insert to authenticated with check (public.member_role() = 'parent');
+drop policy if exists periods_update on public.periods;
+create policy periods_update on public.periods
+  for update to authenticated
+  using (public.member_role() = 'parent')
+  with check (public.member_role() = 'parent');
+
+drop policy if exists instances_insert on public.chore_instances;
+create policy instances_insert on public.chore_instances
+  for insert to authenticated with check (public.member_role() = 'parent');
+drop policy if exists instances_update on public.chore_instances;
+create policy instances_update on public.chore_instances
+  for update to authenticated
+  using (public.member_role() = 'parent')
+  with check (public.member_role() = 'parent');
+drop policy if exists instances_delete on public.chore_instances;
+create policy instances_delete on public.chore_instances
+  for delete to authenticated using (public.member_role() = 'parent');
+
+drop policy if exists checks_write on public.duty_checks;
+create policy checks_write on public.duty_checks
+  for all to authenticated
+  using (public.member_role() = 'parent')
+  with check (public.member_role() = 'parent');
+
+create or replace function public.maintain_periods()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  s public.settings%rowtype;
+  today date := (now() at time zone 'Europe/Oslo')::date;
+  days int;
+  idx int;
+  pos int;
+  period_start date;
+  period_end date;
+  period_key text;
+  fixed_ids jsonb;
+  group_json jsonb;
+begin
+  perform set_config('fugl.trusted', '1', true);
+  if auth.uid() is not null and public.member_role() is null then
+    raise exception 'ikke medlem';
+  end if;
+  select * into s from public.settings where id = 1;
+  if s.id is null then
+    return;
+  end if;
+
+  update public.chore_instances i
+    set status = 'missed', checked = false, criteria_done = '[]'::jsonb
+    from public.periods p
+    where i.period_id = p.id and i.status = 'open' and p.end_date < today;
+  update public.periods
+    set closed = true, requirements_frozen = true
+    where end_date < today and closed = false;
+
+  if today < s.anchor_date then
+    return;
+  end if;
+  days := today - s.anchor_date;
+  idx := days / s.cycle_days;
+  pos := days % s.cycle_days;
+  if pos > s.stay_days then
+    return;
+  end if;
+  period_start := s.anchor_date + (idx * s.cycle_days);
+  period_end := period_start + s.stay_days;
+  period_key := period_start::text;
+
+  insert into public.periods (id, start_date, end_date, period_index)
+  values (period_key, period_start, period_end, idx)
+  on conflict (id) do nothing;
+
+  if exists (select 1 from public.periods where id = period_key and (closed or requirements_frozen)) then
+    return;
+  end if;
+
+  select coalesce(jsonb_agg(id order by position), '[]'::jsonb) into fixed_ids
+  from public.chores
+  where active and (eget_omrade or nullif(btrim(choice_group), '') is null);
+
+  select coalesce(jsonb_agg(jsonb_build_object('name', choice_group, 'pick', least(coalesce(pick, 1), chores))), '[]'::jsonb)
+    into group_json
+  from (
+    select choice_group,
+           min(choice_pick) as pick,
+           count(*) as chores
+    from public.chores
+    where active and not eget_omrade and nullif(btrim(choice_group), '') is not null
+    group by choice_group
+  ) grouped;
+
+  update public.periods
+    set requirements = jsonb_build_object('fixedIds', fixed_ids, 'groups', group_json),
+        menu_created = true
+    where id = period_key and not requirements_frozen and not closed;
+
+  insert into public.chore_instances (
+    id, period_id, chore_id, origin_period_id, title, amount_kr, done_criteria, criteria_done,
+    instructions, instruction_image, eget_omrade, choice_group, sort_order, status, checked
+  )
+  select
+    'i-' || period_key || '-' || c.id,
+    period_key, c.id, period_key, c.title, c.amount_kr, c.done_criteria, '[]'::jsonb,
+    c.instructions, c.instruction_image, c.eget_omrade, null, c.position, 'open', false
+  from public.chores c
+  where c.active and (c.eget_omrade or nullif(btrim(c.choice_group), '') is null)
+    and not exists (
+      select 1 from public.chore_instances i
+      where i.period_id = period_key and i.chore_id = c.id
+    );
+end;
+$$;
+
+create or replace function public.child_action(action text, payload jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  today date := (now() at time zone 'Europe/Oslo')::date;
+  instance public.chore_instances%rowtype;
+  period public.periods%rowtype;
+  chore public.chores%rowtype;
+  neighbor public.chore_instances%rowtype;
+  group_name text;
+  group_pick int;
+  picked int;
+  criterion text;
+  done_list jsonb;
+begin
+  perform set_config('fugl.trusted', '1', true);
+  if public.member_role() is distinct from 'child' then
+    raise exception 'bare Fugl kan gjøre dette';
+  end if;
+  perform public.maintain_periods();
+
+  if action = 'maintain' then
+    return;
+  elsif action = 'set_checked' then
+    select * into instance from public.chore_instances where id = payload->>'instance_id';
+    if instance.id is null or instance.status <> 'open' then
+      raise exception 'oppgaven kan ikke endres';
+    end if;
+    select * into period from public.periods where id = instance.period_id;
+    if period.closed or today < period.start_date or today > period.end_date then
+      raise exception 'uken er ikke åpen';
+    end if;
+    if coalesce((payload->>'checked')::boolean, false) then
+      update public.chore_instances
+        set checked = true, criteria_done = done_criteria, review_note = null
+        where id = instance.id;
+    else
+      update public.chore_instances
+        set checked = false, criteria_done = '[]'::jsonb
+        where id = instance.id;
+    end if;
+  elsif action = 'set_criterion' then
+    criterion := payload->>'criterion';
+    select * into instance from public.chore_instances where id = payload->>'instance_id';
+    if instance.id is null or instance.status <> 'open' or not (instance.done_criteria ? criterion) then
+      raise exception 'punktet finnes ikke';
+    end if;
+    select * into period from public.periods where id = instance.period_id;
+    if period.closed or today < period.start_date or today > period.end_date then
+      raise exception 'uken er ikke åpen';
+    end if;
+    if coalesce((payload->>'done')::boolean, false) then
+      select coalesce(jsonb_agg(distinct value), '[]'::jsonb) into done_list
+      from jsonb_array_elements_text(instance.criteria_done || jsonb_build_array(criterion));
+    else
+      select coalesce(jsonb_agg(value), '[]'::jsonb) into done_list
+      from jsonb_array_elements_text(instance.criteria_done) value
+      where value <> criterion;
+    end if;
+    update public.chore_instances
+      set criteria_done = done_list,
+          checked = not exists (
+            select 1 from jsonb_array_elements_text(done_criteria) needed
+            where not (done_list ? needed)
+          ),
+          review_note = case when not exists (
+            select 1 from jsonb_array_elements_text(done_criteria) needed
+            where not (done_list ? needed)
+          ) then null else review_note end
+      where id = instance.id;
+  elsif action = 'move' then
+    select * into instance from public.chore_instances where id = payload->>'instance_id' and status = 'open';
+    if instance.id is null then
+      raise exception 'oppgaven kan ikke flyttes';
+    end if;
+    select * into neighbor from public.chore_instances
+      where period_id = instance.period_id and status = 'open'
+        and (
+          ((payload->>'direction')::int < 0 and (sort_order < instance.sort_order or (sort_order = instance.sort_order and id < instance.id)))
+          or ((payload->>'direction')::int > 0 and (sort_order > instance.sort_order or (sort_order = instance.sort_order and id > instance.id)))
+        )
+      order by case when (payload->>'direction')::int < 0 then sort_order end desc,
+               case when (payload->>'direction')::int > 0 then sort_order end asc
+      limit 1;
+    if neighbor.id is not null then
+      update public.chore_instances set sort_order = neighbor.sort_order where id = instance.id;
+      update public.chore_instances set sort_order = instance.sort_order where id = neighbor.id;
+    end if;
+  elsif action = 'pick' then
+    select * into period from public.periods where id = payload->>'period_id';
+    select * into chore from public.chores where id = payload->>'chore_id' and active;
+    if period.id is null or chore.id is null or period.closed or today < period.start_date or today > period.end_date then
+      raise exception 'uken er ikke åpen';
+    end if;
+    group_name := nullif(btrim(chore.choice_group), '');
+    if chore.eget_omrade or group_name is null then
+      raise exception 'oppgaven er ikke et valg';
+    end if;
+    select least(coalesce(min(choice_pick), 1), count(*)::int) into group_pick
+    from public.chores
+    where active and not eget_omrade and btrim(choice_group) = group_name;
+    select count(*) into picked from public.chore_instances
+      where period_id = period.id and choice_group = group_name and status <> 'missed';
+    if picked >= group_pick then
+      raise exception 'du kan ikke velge flere';
+    end if;
+    if exists (select 1 from public.chore_instances where period_id = period.id and chore_id = chore.id) then
+      raise exception 'den er allerede valgt';
+    end if;
+    insert into public.chore_instances (
+      id, period_id, chore_id, origin_period_id, title, amount_kr, done_criteria, criteria_done,
+      instructions, instruction_image, eget_omrade, choice_group, sort_order, status, checked
+    ) values (
+      'i-' || period.id || '-' || chore.id, period.id, chore.id, period.id, chore.title, chore.amount_kr,
+      chore.done_criteria, '[]'::jsonb, chore.instructions, chore.instruction_image, false, group_name,
+      chore.position, 'open', false
+    );
+    update public.periods
+      set picks = jsonb_set(
+        coalesce(picks, '{}'::jsonb),
+        array[group_name],
+        coalesce(picks->group_name, '[]'::jsonb) || to_jsonb(chore.id),
+        true
+      )
+      where id = period.id;
+  elsif action = 'unpick' then
+    delete from public.chore_instances
+      where period_id = payload->>'period_id'
+        and chore_id = payload->>'chore_id'
+        and status = 'open'
+        and checked = false
+        and choice_group is not null;
+    update public.periods p
+      set picks = (
+        select coalesce(jsonb_object_agg(key, value), '{}'::jsonb)
+        from (
+          select key, jsonb_agg(item) as value
+          from jsonb_each(coalesce(p.picks, '{}'::jsonb)) groups(key, arr)
+          cross join lateral jsonb_array_elements(groups.arr) item
+          where item <> to_jsonb(payload->>'chore_id')
+          group by key
+        ) cleaned
+      )
+      where p.id = payload->>'period_id';
+  elsif action = 'submit_week' then
+    select * into period from public.periods where id = payload->>'period_id';
+    if period.id is null or period.closed or today < period.start_date or today > period.end_date then
+      raise exception 'uken kan ikke sendes inn';
+    end if;
+    if not exists (
+      select 1 from public.chore_instances
+      where period_id = period.id and status = 'open' and checked
+    ) then
+      raise exception 'huk av det du har gjort først';
+    end if;
+    if exists (
+      select 1
+      from public.chore_instances i
+      cross join lateral jsonb_array_elements_text(i.done_criteria) needed
+      where i.period_id = period.id and i.status = 'open' and i.checked
+        and not (i.criteria_done ? needed)
+    ) then
+      raise exception 'sjekk alle punktene først';
+    end if;
+    update public.chore_instances
+      set status = 'pending', submitted_on = today, review_note = null
+      where period_id = period.id and status = 'open' and checked;
+    update public.chore_instances
+      set status = 'missed', checked = false, criteria_done = '[]'::jsonb
+      where period_id = period.id and status = 'open';
+    update public.periods
+      set closed = true, requirements_frozen = true
+      where id = period.id;
+  elsif action = 'set_duty' then
+    if coalesce((payload->>'done')::boolean, false) then
+      insert into public.duty_checks (id, duty_id, day, done)
+      values (payload->>'duty_id' || '|' || today::text, payload->>'duty_id', today, true)
+      on conflict (id) do update set done = true;
+    else
+      delete from public.duty_checks
+        where duty_id = payload->>'duty_id' and day = today;
+    end if;
+  else
+    raise exception 'ukjent handling';
+  end if;
+end;
+$$;
+
+create or replace function public.guard_instance()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  chore public.chores%rowtype;
+begin
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.member_role() = 'parent' then
+    return new;
+  end if;
+  if public.member_role() is distinct from 'child' then
+    raise exception 'ikke medlem';
+  end if;
+  if tg_op = 'INSERT' then
+    raise exception 'bruk handlingene i appen';
+  end if;
+  if old.status = 'approved' or new.status = 'approved' or old.status = 'missed' then
+    raise exception 'denne oppgaven kan ikke endres';
+  end if;
+  if old.status = 'pending' and new.status is distinct from 'pending' then
+    raise exception 'bare en forelder kan sende tilbake';
+  end if;
+  new.amount_kr := old.amount_kr;
+  new.title := old.title;
+  new.origin_period_id := old.origin_period_id;
+  new.chore_id := old.chore_id;
+  new.period_id := old.period_id;
+  new.done_criteria := old.done_criteria;
+  new.instructions := old.instructions;
+  new.instruction_image := old.instruction_image;
+  new.eget_omrade := old.eget_omrade;
+  new.choice_group := old.choice_group;
+  if new.status = 'pending' and old.status is distinct from 'pending' then
+    if exists (
+      select 1 from jsonb_array_elements_text(new.done_criteria) needed
+      where not (new.criteria_done ? needed)
+    ) then
+      raise exception 'sjekk alle punktene';
+    end if;
+    new.submitted_on := (now() at time zone 'Europe/Oslo')::date;
+  else
+    new.submitted_on := old.submitted_on;
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function public.guard_period()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.member_role() = 'parent' then
+    return new;
+  end if;
+  if public.member_role() is distinct from 'child' then
+    raise exception 'ikke medlem';
+  end if;
+  if tg_op = 'INSERT' then
+    raise exception 'bruk handlingene i appen';
+  end if;
+  new.start_date := old.start_date;
+  new.end_date := old.end_date;
+  new.period_index := old.period_index;
+  new.bonus_awarded := old.bonus_awarded;
+  new.payer_override := old.payer_override;
+  new.feedback := old.feedback;
+  new.requirements := old.requirements;
+  if old.requirements_frozen then
+    new.requirements_frozen := true;
+  end if;
+  if old.closed and new.closed = false then
+    raise exception 'bare en forelder kan åpne uken igjen';
+  end if;
+  return new;
+end;
+$$;
+
+grant execute on function public.maintain_periods() to authenticated, service_role;
+grant execute on function public.child_action(text, jsonb) to authenticated;

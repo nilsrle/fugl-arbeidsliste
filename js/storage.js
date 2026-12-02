@@ -138,12 +138,24 @@ async function expectOk(result) {
   return result.data;
 }
 
-async function syncRows(client, table, rows, key = "id") {
-  const existing = await expectOk(client.from(table).select(key));
-  const keep = new Set(rows.map((row) => row[key]));
-  const remove = (existing || []).map((row) => row[key]).filter((id) => !keep.has(id));
+function rowDiff(beforeRows, afterRows, key = "id") {
+  const before = new Map((beforeRows || []).map((row) => [row[key], JSON.stringify(row)]));
+  const after = new Map((afterRows || []).map((row) => [row[key], row]));
+  const upserts = [];
+  const remove = [];
+  for (const [id, row] of after) {
+    if (before.get(id) !== JSON.stringify(row)) upserts.push(row);
+  }
+  for (const id of before.keys()) {
+    if (!after.has(id)) remove.push(id);
+  }
+  return { upserts, remove };
+}
+
+async function applyDiff(client, table, beforeRows, afterRows, key = "id") {
+  const { upserts, remove } = rowDiff(beforeRows, afterRows, key);
   if (remove.length) await expectOk(client.from(table).delete().in(key, remove));
-  if (rows.length) await expectOk(client.from(table).upsert(rows));
+  if (upserts.length) await expectOk(client.from(table).upsert(upserts));
 }
 
 export async function loadCloud(client) {
@@ -178,26 +190,21 @@ export async function loadCloud(client) {
   });
 }
 
-export async function saveCloud(client, state, role) {
-  const tables = tablesFromState(state);
-  if (role === "parent") {
-    await syncRows(client, "periods", tables.periods);
-    await syncRows(client, "chore_instances", tables.instances);
-    await syncRows(client, "duty_checks", tables.dutyChecks);
-    await syncRows(client, "chores", tables.chores);
-    await syncRows(client, "duties", tables.duties);
-    await syncRows(client, "payouts", tables.payouts);
-    await syncRows(client, "allowed_emails", tables.emails, "email");
-    await expectOk(client.from("settings").upsert(tables.settings));
-    return;
+export async function saveCloud(client, beforeState, afterState) {
+  const after = tablesFromState(afterState);
+  const before = beforeState
+    ? tablesFromState(beforeState)
+    : { chores: [], duties: [], periods: [], instances: [], payouts: [], dutyChecks: [], emails: [], settings: null };
+  await applyDiff(client, "chores", before.chores, after.chores);
+  await applyDiff(client, "duties", before.duties, after.duties);
+  await applyDiff(client, "periods", before.periods, after.periods);
+  await applyDiff(client, "chore_instances", before.instances, after.instances);
+  await applyDiff(client, "payouts", before.payouts, after.payouts);
+  await applyDiff(client, "duty_checks", before.dutyChecks, after.dutyChecks);
+  await applyDiff(client, "allowed_emails", before.emails, after.emails, "email");
+  if (!before.settings || JSON.stringify(before.settings) !== JSON.stringify(after.settings)) {
+    await expectOk(client.from("settings").upsert(after.settings));
   }
-  if (tables.periods.length) await expectOk(client.from("periods").upsert(tables.periods));
-  if (tables.instances.length) await expectOk(client.from("chore_instances").upsert(tables.instances));
-  await syncRows(client, "duty_checks", tables.dutyChecks);
-  const existing = await expectOk(client.from("chore_instances").select("id,status"));
-  const keep = new Set(tables.instances.map((row) => row.id));
-  const remove = (existing || []).filter((row) => row.status === "open" && !keep.has(row.id)).map((row) => row.id);
-  if (remove.length) await expectOk(client.from("chore_instances").delete().in("id", remove));
 }
 
 export function redirectUrl() {

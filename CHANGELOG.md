@@ -17,4 +17,7 @@ Første versjon av Fugls oppgaver.
 - Google-innlogging for Fugl, Mamma og Nils, med tillatte e-poster og RLS. Prøvemodus med localStorage når Supabase ikke er satt opp.
 - Uken omtales som hos Mamma og Nils. Maskoten heter fuglen, ikke kyllingen.
 - Standarduken har sju oppgaver: bad, gang, oppvask to ganger, brette klær to ganger, og hjelp til middag. Like navn vises som (1/2) og (2/2). Forelder kan trykke «En gang til».
+- Fugl lagrer via egne databasehandlinger, ikke ved å skrive hele historikken. Fjernet familiemedlem mister tilgangen. Ubekreftet e-post blir ikke medlem.
+- Innlogging fra hjemskjerm-ikonet kan gjøres med engangskode på e-post. Forelder lagrer bare det som er endret. Påminnelsen skriver ikke over andres data.
+- Innsendt uke fryser kravene til streaken. Fullfør uke spør før uferdige oppgaver stenges. Forhåndsvisningen til forelder lagrer ingenting.
 - Ukeplan fra fredag 11. desember 2026, annenhver uke, fredag til fredag. Kan endres i appen.

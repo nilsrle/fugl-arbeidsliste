@@ -149,9 +149,10 @@ Anon-nøkkelen er laget for å ligge i nettleseren. Service role-nøkkelen skal 
 1. Gå til https://supabase.com og opprett et gratis prosjekt.
 2. Åpne SQL Editor, lim inn hele `supabase/schema.sql`, og kjør.
 3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Mamma og Nils skal ha rollen `parent`. Fugl skal ha rollen `child`.
-4. Du kan også legge til adressene senere i appen, under Mer → Familien, når du selv er logget inn som forelder.
-5. Gå til Project Settings → API. Kopier Project URL og `anon` `public` nøkkelen.
-6. Lim dem inn i `js/config.js`:
+4. Du kan også legge til adressene senere i appen, under Mer → Familien, når du selv er logget inn som forelder. Fjerner du en e-post der, mister den kontoen tilgangen med en gang.
+5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger.
+6. Gå til Project Settings → API. Kopier Project URL og `anon` `public` nøkkelen.
+7. Lim dem inn i `js/config.js`:
 
 ```js
 window.FUGL_CONFIG = {
@@ -160,7 +161,7 @@ window.FUGL_CONFIG = {
 };
 ```
 
-7. Commit og push. Ikke lim inn `service_role`.
+8. Commit og push. Ikke lim inn `service_role`.
 
 Etter dette må alle logge inn. Prøvedata fra telefonen blir ikke kopiert over.
 
@@ -174,7 +175,8 @@ Etter dette må alle logge inn. Prøvedata fra telefonen blir ikke kopiert over.
    `https://DITT-PROSJEKT.supabase.co/auth/v1/callback`
 6. Kopier Client ID og Client secret.
 7. I Supabase: Authentication → Sign In / Providers → Google. Lim inn ID og secret, og slå provideren på.
-8. Authentication → URL Configuration:
+8. Authentication → Providers → Email. La e-post være på, og slå på **Confirm email**. Det er engangskoden Fugl og dere bruker fra hjemskjerm-ikonet. Ikke skru av bekreftelse: ellers kan noen registrere seg selv med en adresse som står i familielisten.
+9. Authentication → URL Configuration:
    - Site URL: `https://nilsrle.github.io/fugl-arbeidsliste/`
    - Redirect URLs, én per linje:
      - `https://nilsrle.github.io/fugl-arbeidsliste/`
@@ -185,10 +187,10 @@ På iPhone:
 
 1. Åpne https://nilsrle.github.io/fugl-arbeidsliste/ i Safari.
 2. Del → Legg til på Hjem-skjerm.
-3. Åpne ikonet, og logg inn derfra. Økten lagres i hjemskjerm-appen.
-4. Hvis telefonen åpner Safari i stedet, fullfør innloggingen der. Gå deretter tilbake til ikonet og logg inn én gang til, så husker ikonet deg.
+3. Åpne ikonet. Trykk **Send kode**, og skriv koden fra e-posten inn i appen. Ikke trykk på lenken i e-posten hvis den åpner Safari. Koden lagres i hjemskjerm-appen.
+4. Google-knappen kan fortsatt havne i Safari, fordi iPhone holder hjemskjerm-appen og Safari adskilt. Bruk koden fra ikonet.
 
-Fugl bør være innlogget med sin egen Google-konto på telefonen sin.
+E-postadressen må stå i familielisten, og den må være bekreftet. En ubekreftet registrering får ikke se oppgavene.
 
 ## Varsling og påminnelse
 
@@ -203,7 +205,7 @@ For at påminnelsen skal gå uten at noen har appen åpen:
 1. GitHub-repoet → Settings → Secrets and variables → Actions.
 2. Legg inn `SUPABASE_URL` (samme Project URL).
 3. Legg inn `SUPABASE_SERVICE_ROLE_KEY` fra Supabase → Project Settings → API. Dette er den hemmelige nøkkelen.
-4. Oppdraget «Påminnelse» kjører hver time. Du kan også kjøre det manuelt med Run workflow. Da sendes et varsel med en gang hvis det finnes åpne oppgaver, så du kan teste.
+4. Oppdraget «Påminnelse» kjører hver time. Du kan også kjøre det manuelt med Run workflow. Da sendes et testvarsel hvis det finnes åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag.
 
 Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen.
 

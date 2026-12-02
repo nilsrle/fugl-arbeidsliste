@@ -26,6 +26,7 @@ import {
   upsertDuty,
   formatKr,
   formatRange,
+  groupsOf,
 } from "./logic.js";
 import { publish } from "./notify.js";
 import { renderApp } from "./render.js";
@@ -45,6 +46,8 @@ const ui = {
   authView: "loading",
   email: "",
   memberName: "",
+  codeSent: false,
+  pendingEmail: "",
 };
 
 let state = null;
@@ -54,6 +57,9 @@ let member = null;
 let session = null;
 let quietUntil = 0;
 let celebrateTimer = null;
+let baseline = null;
+let bootstrapping = false;
+let refreshLock = Promise.resolve();
 
 function today() {
   const host = location.hostname;
@@ -85,6 +91,8 @@ function viewModel() {
     authView: ui.authView,
     email: ui.email,
     memberName: ui.memberName,
+    codeSent: ui.codeSent,
+    pendingEmail: ui.pendingEmail,
   };
 }
 
@@ -94,15 +102,32 @@ function render() {
   if (ui.celebrate) startConfetti();
 }
 
+function remember() {
+  baseline = state ? structuredClone(state) : null;
+}
+
 async function persist() {
   if (!state) return;
   materialize(state, today());
-  quietUntil = Date.now() + 1500;
   if (mode === "local") {
     saveLocal(state);
     return;
   }
-  await saveCloud(client, state, role());
+  if (role() !== "parent") return;
+  quietUntil = Date.now() + 1500;
+  await saveCloud(client, baseline, state);
+  remember();
+}
+
+function cloudChild() {
+  return mode === "cloud" && role() === "child";
+}
+
+async function childDo(action, payload = {}) {
+  const { error } = await client.rpc("child_action", { action, payload });
+  if (error) throw new Error(error.message || "Kunne ikke lagre.");
+  state = await loadCloud(client);
+  remember();
 }
 
 function changed(result) {
@@ -182,25 +207,44 @@ async function boot() {
     console.error(error);
     return;
   }
+  bootstrapping = true;
   client.auth.onAuthStateChange((_event, next) => {
     session = next;
-    refreshMember();
+    if (!bootstrapping) queueRefresh();
   });
   const { data } = await client.auth.getSession();
   session = data.session;
   if (location.search.includes("code=")) {
     history.replaceState({}, "", location.pathname);
   }
-  await refreshMember();
+  await queueRefresh();
+  bootstrapping = false;
   client.channel("fugl-live")
     .on("postgres_changes", { event: "*", schema: "public" }, () => scheduleReload())
     .subscribe();
 }
 
+function queueRefresh() {
+  const job = refreshLock.then(() => refreshMember());
+  refreshLock = job.catch(() => {});
+  return job;
+}
+
 async function refreshMember() {
+  try {
+    await refreshMemberBody();
+  } catch (error) {
+    ui.authView = session ? "denied" : "login";
+    ui.error = error.message || "Kunne ikke åpne listen. Kjør supabase/schema.sql på nytt.";
+    render();
+  }
+}
+
+async function refreshMemberBody() {
   if (!session) {
     member = null;
     state = null;
+    baseline = null;
     ui.authView = "login";
     render();
     return;
@@ -209,7 +253,7 @@ async function refreshMember() {
   const claim = await client.rpc("claim_membership");
   if (claim.error) {
     ui.authView = "denied";
-    ui.error = "Kunne ikke sjekke familielisten. Er SQL-filen kjørt?";
+    ui.error = "Kunne ikke sjekke familielisten. Kjør supabase/schema.sql på nytt.";
     render();
     return;
   }
@@ -223,10 +267,20 @@ async function refreshMember() {
   member = data;
   ui.memberName = data.display_name || data.email;
   ui.authView = "app";
+  if (data.role === "child") {
+    const maintained = await client.rpc("child_action", { action: "maintain", payload: {} });
+    if (maintained.error) throw new Error(maintained.error.message);
+  }
   state = await loadCloud(client);
-  const before = JSON.stringify(state);
-  materialize(state, today());
-  if (JSON.stringify(state) !== before) await persist();
+  if (data.role === "parent") {
+    const loaded = structuredClone(state);
+    materialize(state, today());
+    baseline = loaded;
+    if (JSON.stringify(state) !== JSON.stringify(loaded)) await persist();
+    else remember();
+  } else {
+    remember();
+  }
   maybeCelebrateApproval();
   render();
 }
@@ -283,11 +337,10 @@ function readChoreForm(form) {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
-  if (!button || !state && button.dataset.action !== "login" && button.dataset.action !== "logout") {
-    if (button?.dataset.action === "login" || button?.dataset.action === "logout") onAction(button);
-    return;
-  }
-  if (button) onAction(button);
+  if (!button) return;
+  const openActions = ["login", "logout", "send-code", "verify-code"];
+  if (!state && !openActions.includes(button.dataset.action)) return;
+  onAction(button);
 });
 
 document.addEventListener("submit", (event) => {
@@ -325,11 +378,8 @@ document.addEventListener("change", async (event) => {
 
 async function onAction(button) {
   const action = button.dataset.action;
-  if (action === "login") {
-    await client.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: redirectUrl(), queryParams: { prompt: "select_account" } },
-    });
+  if (action === "login" || action === "send-code" || action === "verify-code") {
+    await signIn(action);
     return;
   }
   if (action === "logout") {
@@ -352,6 +402,12 @@ async function onAction(button) {
   }
   if (action === "preview") {
     ui.preview = !ui.preview;
+    ui.notice = ui.preview ? "Forhåndsvisning. Ingenting lagres." : "";
+    render();
+    return;
+  }
+  if (ui.preview && ["toggle", "criterion", "up", "down", "pick", "unpick", "submit-week", "duty", "save-reminder", "clear-reminder"].includes(action)) {
+    ui.notice = "Dette er bare en forhåndsvisning. Ingenting lagres.";
     render();
     return;
   }
@@ -396,20 +452,43 @@ async function onAction(button) {
     return;
   }
   if (action === "toggle") {
+    if (cloudChild()) {
+      const instance = state.instances.find((item) => item.id === button.dataset.id);
+      await commit(() => childDo("set_checked", { instance_id: button.dataset.id, checked: !instance.checked }));
+      return;
+    }
     await commit(() => toggleInstance(state, button.dataset.id));
     return;
   }
   if (action === "criterion") {
-    await commit(() => toggleCriterion(state, button.dataset.id, decodeURIComponent(button.dataset.criterion)));
+    const criterion = decodeURIComponent(button.dataset.criterion);
+    if (cloudChild()) {
+      const instance = state.instances.find((item) => item.id === button.dataset.id);
+      await commit(() => childDo("set_criterion", {
+        instance_id: button.dataset.id,
+        criterion,
+        done: !instance.criteriaDone.includes(criterion),
+      }));
+      return;
+    }
+    await commit(() => toggleCriterion(state, button.dataset.id, criterion));
     return;
   }
   if (action === "up" || action === "down") {
+    if (cloudChild()) {
+      await commit(() => childDo("move", { instance_id: button.dataset.id, direction: action === "up" ? -1 : 1 }));
+      return;
+    }
     const period = state.instances.find((item) => item.id === button.dataset.id)?.periodId;
     await commit(() => reorderInstances(state, period, button.dataset.id, action === "up" ? -1 : 1));
     return;
   }
   if (action === "pick") {
     const current = periodForDate(today(), state.settings);
+    if (cloudChild()) {
+      await commit(() => childDo("pick", { period_id: current?.id, chore_id: button.dataset.id }));
+      return;
+    }
     await commit(() => {
       if (!changed(pickChore(state, current?.id, button.dataset.id))) return false;
     });
@@ -417,10 +496,19 @@ async function onAction(button) {
   }
   if (action === "unpick") {
     const instance = state.instances.find((item) => item.id === button.dataset.id);
+    if (cloudChild()) {
+      await commit(() => childDo("unpick", { period_id: instance.periodId, chore_id: instance.choreId }));
+      return;
+    }
     await commit(() => unpickChore(state, instance.periodId, instance.choreId));
     return;
   }
   if (action === "duty") {
+    if (cloudChild()) {
+      const done = !((state.dutyChecks[today()] || {})[button.dataset.id]);
+      await commit(() => childDo("set_duty", { duty_id: button.dataset.id, done }));
+      return;
+    }
     await commit(() => toggleDuty(state, button.dataset.id, today()));
     return;
   }
@@ -461,6 +549,25 @@ async function onAction(button) {
     return;
   }
   if (action === "submit-week") {
+    if (!confirmSubmit(button.dataset.period)) return;
+    if (cloudChild()) {
+      await commit(async () => {
+        await childDo("submit_week", { period_id: button.dataset.period });
+        const period = state.periods[button.dataset.period];
+        const pending = state.instances.filter((item) => item.periodId === button.dataset.period && item.status === "pending");
+        const missed = state.instances.filter((item) => item.periodId === button.dataset.period && item.status === "missed" && item.submittedOn == null);
+        const label = (item) => occurrenceLabel(item, state.instances.filter((row) => row.periodId === button.dataset.period), state.chores);
+        const lines = pending.map((item) => `${label(item)} (${formatKr(item.amountKr)})`).join("\n");
+        const missedText = missed.length ? `\n\nIkke gjort, og gir ikke penger:\n${missed.map((item) => label(item)).join("\n")}` : "";
+        await tell(topics(state.settings.ntfyNils, state.settings.ntfyMor), {
+          title: "Venter på godkjenning",
+          body: `Fugl har sendt inn uken ${formatRange(period.start, period.end)}.\n\n${lines}${missedText}`,
+          tags: "hatched_chick",
+        });
+        celebrate("Sendt!", "En forelder ser på det nå.");
+      });
+      return;
+    }
     await commit(async () => {
       const result = submitWeek(state, button.dataset.period, today());
       if (!changed(result)) return false;
@@ -527,15 +634,72 @@ async function onAction(button) {
     return;
   }
   if (action === "test-notify") {
-    const settings = readSettings(document.querySelector("[data-form=save-settings]"));
-    updateSettings(state, settings);
-    await persist();
-    const sent = await publish(topics(state.settings.ntfyNils, state.settings.ntfyMor, state.settings.ntfyFugl), {
-      title: "Test fra Fugls oppgaver",
-      body: "Varslet virker. Da er telefonen klar.",
-      tags: "hatched_chick",
+    try {
+      const settings = readSettings(document.querySelector("[data-form=save-settings]"));
+      updateSettings(state, settings);
+      await persist();
+      const sent = await publish(topics(state.settings.ntfyNils, state.settings.ntfyMor, state.settings.ntfyFugl), {
+        title: "Test fra Fugls oppgaver",
+        body: "Varslet virker. Da er telefonen klar.",
+        tags: "hatched_chick",
+      });
+      ui.notice = sent ? "Testvarselet er sendt." : "Fant ingen emner, eller ntfy svarte ikke.";
+    } catch (error) {
+      ui.error = error.message || "Varslet ble ikke sendt.";
+    }
+    render();
+  }
+}
+
+function confirmSubmit(periodId) {
+  const period = state.periods[periodId];
+  if (!period) return false;
+  const unchecked = state.instances.filter((item) => item.periodId === periodId && item.status === "open" && !item.checked).length;
+  const shortGroup = groupsOf(state.chores).some((group) => (period.picks[group.name] || []).length < group.pick);
+  if (!unchecked && !shortGroup) return true;
+  return window.confirm("Noen oppgaver er ikke gjort. De blir stengt og gir ingen penger. Vil du sende inn uken likevel?");
+}
+
+async function signIn(action) {
+  try {
+    if (!client) {
+      client = await createClient(window.FUGL_CONFIG.supabaseUrl.trim(), window.FUGL_CONFIG.supabaseAnonKey.trim());
+    }
+  } catch (error) {
+    ui.error = "Fikk ikke kontakt med innloggingen. Prøv igjen om litt.";
+    render();
+    return;
+  }
+  if (action === "login") {
+    const { error } = await client.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: redirectUrl(), queryParams: { prompt: "select_account" } },
     });
-    ui.notice = sent ? "Testvarselet er sendt." : "Fant ingen emner, eller ntfy svarte ikke.";
+    if (error) {
+      ui.error = "Google-innloggingen åpnet ikke. Bruk e-postkoden under.";
+      render();
+    }
+    return;
+  }
+  if (action === "send-code") {
+    const email = document.querySelector("#login-email")?.value.trim() || "";
+    if (!email.includes("@")) {
+      ui.error = "Skriv e-postadressen som er lagt inn i familien.";
+      render();
+      return;
+    }
+    const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+    ui.pendingEmail = email;
+    ui.codeSent = !error;
+    ui.error = error ? "Kunne ikke sende koden." : "";
+    ui.notice = error ? "" : "Skriv koden fra e-posten her. Ikke åpne lenken i en annen fane.";
+    render();
+    return;
+  }
+  const token = document.querySelector("#login-code")?.value.trim() || "";
+  const { error } = await client.auth.verifyOtp({ email: ui.pendingEmail, token, type: "email" });
+  if (error) {
+    ui.error = "Koden stemte ikke. Be om en ny og prøv igjen.";
     render();
   }
 }
