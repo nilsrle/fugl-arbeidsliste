@@ -1,0 +1,24 @@
+# Endringslogg
+
+## 1.0.0 – 2026-12-02
+
+Første versjon av Fugls oppgaver.
+
+- Mobil side på norsk, med fuglelogo, PWA-oppsett og publisering til GitHub Pages.
+- Fugls visning med store avhukinger, forklaring, «ferdig når», eget område og «velg X av Y».
+- Foreldre kan legge til, endre, slette og flytte oppgaver og hverdagsplikter fra telefonen.
+- Hver oppgave har sitt eget beløp. Standard er 80, 70 og 50 kr. Hun tjener bare det en forelder godkjenner.
+- Bonus når et valgt antall oppgaver er godkjent i uken. Standard er 50 kr ved 3 oppgaver. Ingen pengebonus for uker på rad.
+- Synlig teller for uker på rad, uten penger. Fuglen får nye antrekk etter hele uker, og reiret fylles med mynter.
+- Fullfør uke sender inn og stenger uken. Uferdige oppgaver gir ingen penger og flyttes ikke til neste uke. Neste uke starter med en ny liste. En uke som tar slutt uten innsending, stenges på samme måte.
+- Forelder godkjenner eller sender tilbake med én beskjed. Etter fristen gir tilbakesending ingen penger.
+- Utbetaling varsles til den som skal betale, via ntfy. Foreldre ser ubetalt beløp og kan markere som betalt.
+- Påminnelse midt i uken. Fugl kan velge sin egen dag og tid. Standard er tirsdag klokken 18.
+- Google-innlogging for Fugl, Mamma og Nils, med tillatte e-poster og RLS. Prøvemodus med localStorage når Supabase ikke er satt opp.
+- Uken omtales som hos Mamma og Nils. Maskoten heter fuglen, ikke kyllingen.
+- Standarduken har sju oppgaver: bad, gang, oppvask to ganger, brette klær to ganger, og hjelp til middag. Like navn vises som (1/2) og (2/2). Forelder kan trykke «En gang til».
+- Fugl lagrer via egne databasehandlinger, ikke ved å skrive hele historikken. Fjernet familiemedlem mister tilgangen. Ubekreftet e-post blir ikke medlem.
+- Innlogging fra hjemskjerm-ikonet kan gjøres med engangskode på e-post. Forelder lagrer bare det som er endret. Påminnelsen skriver ikke over andres data.
+- Innsendt uke fryser kravene til streaken. Fullfør uke spør før uferdige oppgaver stenges. Forhåndsvisningen til forelder lagrer ingenting.
+- Supabase er koblet på med publishable-nøkkelen. Klienten er `@supabase/supabase-js` 2.120.0, som godtar både `sb_publishable_...` og eldre anon-nøkkel.
+- Ukeplan fra fredag 11. desember 2026, annenhver uke, fredag til fredag. Kan endres i appen.
