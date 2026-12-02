@@ -71,10 +71,16 @@ function celebrateOverlay(vm) {
     </div>`;
 }
 
+function birdButton(kind, inner, hello, label = "Hei") {
+  const bubble = hello ? `<span class="speech" role="status">Du er en fugl!</span>` : "";
+  const mascot = kind === "mascot";
+  return `<button type="button" class="bird-hit${mascot ? " bird-hit-mascot" : ""}" data-action="bird-hello" aria-label="${e(label)}">${inner}${bubble}</button>`;
+}
+
 function loginView(vm) {
   return `
     <main class="login">
-      ${birdMarkup("base", "calm")}
+      ${birdButton("logo", birdMarkup("base", "calm", true), vm.birdHello === "logo")}
       <h1>Fugls oppgaver</h1>
       <p>På iPhone-hjemskjermen bruker du e-postkoden. Den logges inn her i appen.</p>
       <label class="field"><span>E-post</span><input id="login-email" type="email" autocomplete="username" value="${e(vm.pendingEmail || "")}" placeholder="navn@gmail.com"></label>
@@ -143,18 +149,13 @@ function childView(vm) {
   const checked = open.filter((item) => item.checked);
   const unchecked = open.filter((item) => !item.checked);
   const failed = current?.closed && missed.length > 0;
-  return `
-    <header class="top">
-      <img class="logo" src="./icons/icon-192.png" alt="Fuglen">
-      <div>
-        <h1>Hei, Fugl</h1>
-        <p class="lede">${e(bird.current.name)}</p>
-      </div>
-      ${birdMarkup(bird.current.id, vm.celebrate ? "happy" : "calm")}
-    </header>
-    ${vm.mode === "cloud" ? `<button class="text-btn" type="button" data-action="logout">Logg ut</button>` : ""}
-    ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button>` : ""}
-    ${weekBanner(state, today, "child")}
+  const tab = vm.tab === "meg" ? "meg" : "oppgaver";
+  const tasks = `
+    ${current?.feedback ? `<div class="note"><strong>Fra en forelder</strong><p>${e(current.feedback)}</p></div>` : ""}
+    ${vm.preview ? `<div class="note">Forhåndsvisning. Ingenting lagres.</div>` : ""}
+    ${current && isHere(today, state.settings) ? childLists(vm, current, open, pending, missed, approved, checked, unchecked) : `<p class="help">Når uken starter, får du en ny liste. Ingenting blir med fra forrige uke.</p>`}
+  `;
+  const mine = `
     <section class="hero">
       <article class="stat streak">
         <div class="badge">${flameMarkup()}<b>${streak.streak}</b></div>
@@ -169,17 +170,33 @@ function childView(vm) {
     </section>
     ${streak.pendingWouldQualify ? `<p class="tiny">Streaken oppdateres når uken er godkjent.</p>` : ""}
     ${failed ? `<p class="tiny">Denne uken ble ikke hel, så streaken starter på nytt.</p>` : ""}
-    ${current?.feedback ? `<div class="note"><strong>Fra en forelder</strong><p>${e(current.feedback)}</p></div>` : ""}
-    ${vm.preview ? `<div class="note">Forhåndsvisning. Ingenting lagres.</div>` : ""}
-    ${current && isHere(today, state.settings) ? childLists(vm, current, open, pending, missed, approved, checked, unchecked) : `<p class="help">Når uken starter, får du en ny liste. Ingenting blir med fra forrige uke.</p>`}
     <section class="mascot">
+      ${birdMarkup(bird.current.id, "calm", true)}
       <div>
-        <p class="tiny">${bird.next ? `Neste antrekk: ${e(bird.next.name)} etter ${bird.remaining} hele ${bird.remaining === 1 ? "uke" : "uker"}.` : "Alle antrekkene er låst opp."} En hel uke teller når alt er sendt inn innen fredagen og godkjent. Det gir ikke ekstra penger.</p>
+        ${bird.current.name === "Fuglen" ? "" : `<p class="lede">${e(bird.current.name)}</p>`}
+        <p class="tiny">${bird.next ? `Neste antrekk: ${e(bird.next.name)} etter ${bird.remaining} hele ${bird.remaining === 1 ? "uke" : "uker"}.` : "Alle antrekkene er låst opp."} En hel uke teller når alt er sendt inn innen fredagen og godkjent.</p>
         ${bonusBlock(bonus, numbers.pendingKr)}
         ${nestMarkup(coinCount(numbers.earned))}
       </div>
     </section>
     ${vm.role === "parent" ? "" : reminderCard(state)}
+  `;
+  return `
+    <header class="top compact">
+      ${birdButton("logo", `<img class="logo" src="./icons/icon-192.png" alt="">`, vm.birdHello === "logo")}
+      <div>
+        <h1>Hei, Fugl</h1>
+      </div>
+      ${birdButton("mascot", birdMarkup(bird.current.id, vm.celebrate ? "happy" : "calm", true), vm.birdHello === "mascot")}
+    </header>
+    ${vm.mode === "cloud" ? `<button class="text-btn" type="button" data-action="logout">Logg ut</button>` : ""}
+    ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button>` : ""}
+    ${weekBanner(state, today, "child").replace('class="banner', 'class="banner compact')}
+    ${tab === "meg" ? mine : tasks}
+    <nav class="dock two">
+      ${dockButton("oppgaver", "Oppgaver", tab)}
+      ${dockButton("meg", "Meg", tab)}
+    </nav>
   `;
 }
 
@@ -205,7 +222,7 @@ function childLists(vm, current, open, pending, missed, approved, checked, unche
     ${dutiesBlock(vm)}
     ${closed ? `<p class="help">Uken er sendt inn. Neste uke starter med en helt ny liste.</p>` : `
       <p class="help">${unchecked.length ? `${unchecked.length} ${unchecked.length === 1 ? "oppgave" : "oppgaver"} som ikke er huket av, blir stengt og gir ingen penger.` : "Alt du har huket av, sendes til en forelder."} Neste uke starter på nytt.</p>
-      ${vm.preview ? "" : `<button class="primary sticky" type="button" data-action="submit-week" data-period="${e(current.id)}" ${checked.length ? "" : "disabled"}>
+      ${vm.preview ? "" : `<button class="primary sticky above-dock" type="button" data-action="submit-week" data-period="${e(current.id)}" ${checked.length ? "" : "disabled"}>
         Fullfør uke${checked.length ? ` · ${e(formatKr(sum))}` : ""}
       </button>`}
     `}
@@ -315,7 +332,7 @@ function parentView(vm) {
   const pending = vm.state.instances.filter((item) => item.status === "pending").length;
   return `
     <header class="top">
-      <img class="logo" src="./icons/icon-192.png" alt="Fuglen">
+      ${birdButton("logo", `<img class="logo" src="./icons/icon-192.png" alt="">`, vm.birdHello === "logo")}
       <div>
         <h1>Forelder</h1>
         <p class="lede">${e(vm.memberName || "Mamma og Nils")}</p>

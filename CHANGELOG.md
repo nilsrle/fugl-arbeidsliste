@@ -1,5 +1,13 @@
 # Endringslogg
 
+## 1.0.1 – 2026-12-02
+
+- Teksten under antrekket sier ikke lenger «Det gir ikke ekstra penger.»
+- Trykk på fugleikonet eller maskoten viser en snakkeboble: «Du er en fugl!» Den forsvinner etter noen sekunder, eller ved nytt trykk.
+- Barnevisningen viser ikke etiketten «Fuglen» ved ikonet. Ikonet og maskoten er der fortsatt.
+- Første uke hos Mamma og Nils er 27. november–4. desember 2026. Deretter annenhver uke som før, med 11.–18. desember som neste aktive uke.
+- Barnets startside viser gjøremålene. Streak, penger, antrekk og forklaringer ligger i fanen Meg.
+
 ## 1.0.0 – 2026-12-02
 
 Første versjon av Fugls oppgaver.

@@ -2,6 +2,17 @@
 
 Dette er reglene appen følger. Brukerforklaringen står også i README.
 
+## Ukeplan
+
+Ankerdatoen er fredag 27. november 2026. Fugl er hos Mamma og Nils fra den fredagen til og med fredagen etter, og så annenhver uke:
+
+- 27. november–4. desember 2026 (denne uken, allerede i gang)
+- borte 5.–10. desember (uken mellom 4. og 11. desember)
+- 11.–18. desember
+- 25. desember–1. januar 2027
+
+Hver neste aktive uke starter 14 dager etter den forrige. Listen, «Fullfør uke» og påminnelsen følger den aktive uken hun er i.
+
 ## Uken stenges
 
 Fugl trykker **Fullfør uke** når hun vil sende inn. Knappen virker så snart minst én oppgave er huket av. Den krever ikke at alt er gjort.

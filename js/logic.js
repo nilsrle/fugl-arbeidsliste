@@ -11,7 +11,7 @@
  */
 
 export const DEFAULT_SETTINGS = {
-  anchorDate: "2026-12-11",
+  anchorDate: "2026-11-27",
   cycleDays: 14,
   stayDays: 7,
   bonusAmount: 50,
