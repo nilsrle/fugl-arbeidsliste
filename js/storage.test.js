@@ -52,15 +52,17 @@ test("avvist skriving og tomt svar blir en synlig feil", async () => {
   assert.doesNotMatch(explainSaveError({ message: "permission denied for table chores" }, "chores"), /utløpt/);
 });
 
-test("saveCloud skriver det nye beløpet, og en sletting som alt er borte er grei", async () => {
-  const before = materialize(blankState(), "2026-12-02");
-  const after = structuredClone(before);
-  upsertChore(after, { ...after.chores.find((item) => item.id === "gang"), amountKr: 15 });
-  deleteChore(after, "middag");
-  const writes = [];
-  const client = {
+function clientWithDeletes({ left = [], role = "parent", writes = [] } = {}) {
+  return {
+    rpc(name) {
+      assert.equal(name, "member_role");
+      return Promise.resolve({ data: role, error: null });
+    },
     from(table) {
-      return {
+      const api = {
+        select() {
+          return { in: async () => ({ data: left.map((id) => ({ id })), error: null }) };
+        },
         delete() {
           return {
             in(_column, ids) {
@@ -74,10 +76,29 @@ test("saveCloud skriver det nye beløpet, og en sletting som alt er borte er gre
           return { select: async () => ({ data: rows, error: null }) };
         },
       };
+      return api;
     },
   };
-  await saveCloud(client, before, after);
+}
+
+test("saveCloud skriver det nye beløpet, og en sletting som alt er borte er grei", async () => {
+  const before = materialize(blankState(), "2026-12-02");
+  const after = structuredClone(before);
+  upsertChore(after, { ...after.chores.find((item) => item.id === "gang"), amountKr: 15 });
+  deleteChore(after, "middag");
+  const writes = [];
+  await saveCloud(clientWithDeletes({ writes }), before, after);
   const gang = writes.find((item) => item.table === "chores" && item.op === "upsert");
   assert.ok(gang.ids.includes("gang"));
   assert.ok(writes.some((item) => item.table === "chores" && item.op === "delete" && item.ids.includes("middag")));
+});
+
+test("sletting som databasen bare filtrerer bort, blir en feil", async () => {
+  const before = materialize(blankState(), "2026-12-02");
+  const after = structuredClone(before);
+  deleteChore(after, "middag");
+  await assert.rejects(
+    () => saveCloud(clientWithDeletes({ left: ["middag"] }), before, after),
+    /avviste slettingen i chores/,
+  );
 });

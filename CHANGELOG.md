@@ -7,7 +7,8 @@
 - Hurtigbufferen for hjemskjerm-appen er `fugl-v3`, så iPhone henter den nye siden.
 - Endring av beløp må bekreftes av Supabase. Blir raden avvist, vises feilen sammen med hvem som er innlogget og hvilken rolle. Ugyldig beløp lagres ikke.
 - Appen viser «Innlogget som … · Forelder/Fugl». Uten innlogging står det tydelig at det er prøvemodus, og at ingenting skrives til Supabase.
-- Etter merge må hele `supabase/schema.sql` kjøres på nytt i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen.
+- Etter merge må hele `supabase/schema.sql` kjøres på nytt i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. `claim_membership` er definert bare én gang, så skriptet kan kjøres på nytt.
+- En sletting som databasen filtrerer uten feilmelding, vises som feil hvis raden fortsatt ligger der.
 - `claim_membership` returnerer `{ ok, message }` og sletter medlemsraden når e-posten ikke er bekreftet eller ikke står i familielisten. Slettingen blir stående. `member_role()` krever at e-posten fortsatt er i familielisten.
 - Mislykket lagring viser det forrige beløpet igjen. «80 kr» godtas som 80. «80,5» gjør ikke det.
 - `AGENTS.md`, `docs/arkitektur.md`, `CLAUDE.md`, `GEMINI.md` og `.github/copilot-instructions.md` beskriver hvordan appen er bygget.

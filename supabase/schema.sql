@@ -140,30 +140,6 @@ as $$
   where members.user_id = auth.uid()
 $$;
 
-create or replace function public.claim_membership()
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  user_email text;
-begin
-  select lower(email) into user_email from auth.users where id = auth.uid();
-  if user_email is null then
-    raise exception 'ikke innlogget';
-  end if;
-  insert into public.members (user_id, email, role, display_name)
-  select auth.uid(), user_email, allowed.role, allowed.display_name
-  from public.allowed_emails allowed
-  where lower(allowed.email) = user_email
-  on conflict (user_id) do update
-    set email = excluded.email,
-        role = excluded.role,
-        display_name = excluded.display_name;
-end;
-$$;
-
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -317,7 +293,6 @@ create trigger guard_period
 
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
-grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.set_my_reminder(int, int) to authenticated;
 revoke all on all tables in schema public from anon;
 
@@ -501,6 +476,7 @@ begin
   return jsonb_build_object('ok', true);
 end;
 $$;
+revoke all on function public.claim_membership() from public;
 grant execute on function public.claim_membership() to authenticated;
 
 create or replace function public.handle_new_user()

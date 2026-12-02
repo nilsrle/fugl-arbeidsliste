@@ -77,7 +77,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 
 Tabeller: `allowed_emails`, `members`, `settings`, `chores`, `duties`, `periods`, `chore_instances`, `payouts`, `duty_checks`, `reminder_log`.
 
-RLS: innlogget medlem kan lese. Bare `member_role() = 'parent'` kan skrive katalog, innstillinger, utbetalinger og e-poster. Barn skriver perioder og instanser via `child_action`, ikke direkte. `member_role()` er `security definer` og leser `members` for `auth.uid()`.
+RLS: innlogget medlem kan lese. Bare `member_role() = 'parent'` kan skrive katalog, innstillinger, utbetalinger og e-poster. Barn skriver perioder og instanser via `child_action`, ikke direkte. `member_role()` er `security definer`, kobler `members` med `allowed_emails` og returnerer `allowed.role`.
 
 RPC: `claim_membership`, `child_action` (`maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`), `maintain_periods`, `set_my_reminder`.
 

@@ -188,11 +188,30 @@ export function planCloudSave(beforeState, afterState) {
   };
 }
 
+function rejectedDelete(table) {
+  return new Error(`Supabase avviste slettingen i ${table}. Raden ligger fortsatt der. Bare en innlogget forelder kan slette.`);
+}
+
+async function confirmRemoved(client, table, key, ids) {
+  const still = await client.from(table).select(key).in(key, ids);
+  if (still.error) throw new Error(explainSaveError(still.error, table));
+  const left = new Set((still.data || []).map((row) => row[key]));
+  if (ids.some((id) => left.has(id))) throw rejectedDelete(table);
+  const role = await client.rpc("member_role");
+  if (role.error) throw new Error(explainSaveError(role.error, table));
+  if (role.data !== "parent") {
+    throw new Error(`Supabase bekreftet ikke slettingen i ${table}. Innlogget rolle er ikke forelder.`);
+  }
+}
+
 async function applyPlan(client, table, diff, key = "id") {
   const { upserts, remove } = diff;
   if (remove.length) {
     const deleted = await client.from(table).delete().in(key, remove).select(key);
     if (deleted.error) throw new Error(explainSaveError(deleted.error, table));
+    const gone = new Set((deleted.data || []).map((row) => row[key]));
+    const missing = remove.filter((id) => !gone.has(id));
+    if (missing.length) await confirmRemoved(client, table, key, missing);
   }
   if (upserts.length) {
     await expectWrite(await client.from(table).upsert(upserts, { onConflict: key }).select(), table, upserts.length);

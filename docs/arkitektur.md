@@ -22,16 +22,16 @@ Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 | Handling | Prøvemodus | Forelder i skyen | Fugl i skyen |
 | --- | --- | --- | --- |
 | Endre katalog, beløp, innstillinger | `localStorage` | `saveCloud` | ikke lov |
-| Huke av, velge, sende inn uke | `localStorage` | `saveCloud` i forhåndsvisning lagres ikke | `child_action` |
+| Huke av, velge, sende inn uke | `localStorage` | Bare forhåndsvisning, lagres ikke | `child_action` |
 | Godkjenne og betale | `localStorage` | `saveCloud` | ikke lov |
 
-`saveCloud` bruker `planCloudSave` og upsert-er med `onConflict`. Nye og endrede rader må komme tilbake. Færre rader enn forventet, eller feilkode `42501`, kaster. En sletting uten feil er ferdig selv om svaret er tomt, for en annen forelder kan ha slettet raden allerede. `js/app.js` legger e-post og rolle på feilen og viser den. Feiler lagringen, settes tilstanden tilbake til det som sist ble bekreftet, så skjermen ikke viser et beløp som ikke er lagret. En vellykket lagring setter et kort opphold før realtime får lese på nytt. Oppholdet nullstilles hvis lagringen feiler.
+`saveCloud` bruker `planCloudSave` og upsert-er med `onConflict`. Nye og endrede rader må komme tilbake. Færre rader enn forventet ved endring, eller feilkode `42501`, kaster. Kommer ikke alle slettede rader tilbake, leses de på nytt. Ligger en rad fortsatt der, kastes en feil. Er den borte og rollen er forelder, er slettingen ferdig. `js/app.js` legger e-post og rolle på feilen og viser den. Feiler lagringen, settes tilstanden tilbake til det som sist ble bekreftet, så skjermen ikke viser et beløp som ikke er lagret. En vellykket lagring setter et kort opphold før realtime får lese på nytt. Oppholdet nullstilles hvis lagringen feiler.
 
 `claim_membership` er `security definer` og returnerer `{ ok, message }`. Den leser `auth.users`, krever `email_confirmed_at`, og krever at små bokstaver av e-posten finnes i `allowed_emails`. Treffer den ikke, slettes `members`-raden, og funksjonen returnerer `ok: false` med e-posten i meldingen. Slettingen blir stående, fordi et unntak i samme transaksjon ville rullet den tilbake. Appen viser da «Ingen rolle». `member_role()` slår opp rollen i `allowed_emails` for den innloggede brukeren, så en gjenglemt medlemsrad uten familieliste ikke gir tilgang.
 
 ## RLS
 
-`member_role()` returnerer `members.role` for `auth.uid()` og er `security definer`, så den ikke låser seg mot RLS på `members`.
+`member_role()` er `security definer`. Den kobler `members` med `allowed_emails` på e-post og returnerer `allowed.role` for `auth.uid()`. Uten treff i familielisten er rollen tom.
 
 - Lesing: alle medlemmer.
 - Katalog, plikter, innstillinger, utbetalinger, tillatte e-poster: skriving bare for `parent`.
