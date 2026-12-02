@@ -1,6 +1,6 @@
 # Fugls oppgaver
 
-En enkel, mobil arbeidsliste for Fugl. Hun huker av oppgaver på telefonen sin. Nils og mamma godkjenner, ser hva som er tjent, og kan endre listen fra sin egen telefon.
+En enkel, mobil arbeidsliste for Fugl. Hun huker av oppgaver på telefonen sin. Mamma og Nils godkjenner, ser hva som er tjent, og kan endre listen fra sin egen telefon.
 
 Siden er statisk og skal ligge på GitHub Pages:
 
@@ -18,9 +18,9 @@ Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Derfra legger de ti
 
 ## Regler
 
-### Uker hos Nils
+### Uker hos Mamma og Nils
 
-Fugl er hos Nils annenhver uke, fra fredag til fredag. Første uke er fredag 11. desember 2026 til og med fredag 18. desember 2026. Neste uke starter fredag 25. desember 2026. Så hopper det 14 dager av gangen.
+Fugl er hos Mamma og Nils annenhver uke, fra fredag til fredag. Første uke er fredag 11. desember 2026 til og med fredag 18. desember 2026. Neste uke starter fredag 25. desember 2026. Så hopper det 14 dager av gangen. Når hun er der, sier appen: «Du er hos Mamma og Nils denne uken».
 
 En uke teller som «her» på ankomstdagen og på avreisedagen. Dagene imellom er hun et annet sted. Appen sier om hun er her, og når neste uke starter.
 
@@ -42,7 +42,7 @@ Foreldre kan endre beløpene. Beløpet som gjelder, er det som sto på oppgaven 
 
 Bonus: når et valgt antall oppgaver er godkjent i samme uke, legges et bonusbeløp på. Standard er 50 kr når 3 oppgaver er godkjent. Bonusen gis én gang per uke. Både antall og beløp kan endres. Det finnes ingen pengebonus for flere uker på rad.
 
-Hvem som betaler, kan være alltid Nils, alltid mamma, eller annenhver uke. En enkelt uke kan overstyres under Uker.
+Hvem som betaler, kan være alltid Nils, alltid Mamma, eller annenhver uke. En enkelt uke kan overstyres under Uker. Mamma og Nils er de voksne i husholdningen.
 
 ### Fullfør uke
 
@@ -108,7 +108,7 @@ python3 -m http.server 4173
 
 Åpne http://127.0.0.1:4173/
 
-På localhost kan du legge `?dato=2026-12-15` etter adressen for å se en uke hun er hos Nils. Det virker ikke på GitHub Pages.
+På localhost kan du legge `?dato=2026-12-15` etter adressen for å se en uke hun er hos Mamma og Nils. Det virker ikke på GitHub Pages.
 
 ## GitHub Pages
 
@@ -142,7 +142,7 @@ Anon-nøkkelen er laget for å ligge i nettleseren. Service role-nøkkelen skal 
 
 1. Gå til https://supabase.com og opprett et gratis prosjekt.
 2. Åpne SQL Editor, lim inn hele `supabase/schema.sql`, og kjør.
-3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Nils og mamma skal ha rollen `parent`. Fugl skal ha rollen `child`.
+3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Mamma og Nils skal ha rollen `parent`. Fugl skal ha rollen `child`.
 4. Du kan også legge til adressene senere i appen, under Mer → Familien, når du selv er logget inn som forelder.
 5. Gå til Project Settings → API. Kopier Project URL og `anon` `public` nøkkelen.
 6. Lim dem inn i `js/config.js`:
@@ -188,9 +188,9 @@ Fugl bør være innlogget med sin egen Google-konto på telefonen sin.
 
 1. Installer appen ntfy på telefonene som skal få beskjed.
 2. I Fugls oppgaver, under Mer, trykk Lag ved hvert emne. Det lager et langt, tilfeldig navn.
-3. I ntfy, abonner på emnet. Nils abonnerer på sitt, mamma på sitt, Fugl på sitt.
+3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, Fugl på sitt.
 4. Trykk «Send testvarsel».
-5. Standard påminnelse er tirsdag klokken 18, norsk tid. Fugl kan velge en annen dag og et annet klokkeslett på sin side. Beskjeden går til Fugl, Nils og mamma, hvis emnene er fylt inn, og bare når det fortsatt er åpne oppgaver i en uke hun er hos Nils.
+5. Standard påminnelse er tirsdag klokken 18, norsk tid. Fugl kan velge en annen dag og et annet klokkeslett på sin side. Beskjeden går til Fugl, Nils og Mamma, hvis emnene er fylt inn, og bare når det fortsatt er åpne oppgaver i en uke hun er hos Mamma og Nils.
 
 For at påminnelsen skal gå uten at noen har appen åpen:
 

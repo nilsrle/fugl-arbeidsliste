@@ -38,7 +38,7 @@ export function birdMarkup(unlockId = "base", mood = "calm") {
   const reached = Math.max(0, RANK.indexOf(unlockId));
   const extras = RANK.slice(1, reached + 1).map(accessory).join("");
   return `
-    <svg class="bird ${mood}" viewBox="0 0 220 200" role="img" aria-label="Fugl">
+    <svg class="bird ${mood}" viewBox="0 0 220 200" role="img" aria-label="Fuglen">
       <ellipse cx="110" cy="176" rx="58" ry="10" fill="#F0C48A"/>
       <path d="M48 150c8 28 116 30 128-4-10 18-112 20-128 4z" fill="#FFB347"/>
       <ellipse cx="108" cy="112" rx="72" ry="68" fill="#FFD24A" stroke="#FF7A59" stroke-width="7"/>

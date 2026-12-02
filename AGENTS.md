@@ -2,6 +2,8 @@
 
 Dette repoet er Fugls arbeidsliste. Brukergrensesnittet er norsk bokmål. Hold teksten kort og hverdagslig.
 
+Fugl er barnet. Maskoten heter fuglen, aldri kylling. Husholdningen hun er hos annenhver uke er Mamma og Nils. Nils er stefar, så kall ham ikke pappa eller far. Den andre voksne heter Mamma, ikke mor eller moren.
+
 Når du endrer oppførsel, oppdater i samme endring:
 
 - `README.md`

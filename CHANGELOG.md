@@ -4,7 +4,7 @@
 
 Første versjon av Fugls oppgaver.
 
-- Mobil side på norsk, med kyllinglogo, PWA-oppsett og publisering til GitHub Pages.
+- Mobil side på norsk, med fuglelogo, PWA-oppsett og publisering til GitHub Pages.
 - Fugls visning med store avhukinger, forklaring, «ferdig når», eget område og «velg X av Y».
 - Foreldre kan legge til, endre, slette og flytte oppgaver og hverdagsplikter fra telefonen.
 - Hver oppgave har sitt eget beløp. Standard er 80, 70 og 50 kr. Hun tjener bare det en forelder godkjenner.
@@ -14,5 +14,6 @@ Første versjon av Fugls oppgaver.
 - Forelder godkjenner eller sender tilbake med én beskjed. Etter fristen gir tilbakesending ingen penger.
 - Utbetaling varsles til den som skal betale, via ntfy. Foreldre ser ubetalt beløp og kan markere som betalt.
 - Påminnelse midt i uken. Fugl kan velge sin egen dag og tid. Standard er tirsdag klokken 18.
-- Google-innlogging for Fugl, Nils og mamma, med tillatte e-poster og RLS. Prøvemodus med localStorage når Supabase ikke er satt opp.
+- Google-innlogging for Fugl, Mamma og Nils, med tillatte e-poster og RLS. Prøvemodus med localStorage når Supabase ikke er satt opp.
+- Uken omtales som hos Mamma og Nils. Maskoten heter fuglen, ikke kyllingen.
 - Ukeplan fra fredag 11. desember 2026, annenhver uke, fredag til fredag. Kan endres i appen.

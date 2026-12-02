@@ -112,12 +112,12 @@ function weekBanner(state, today, role) {
   const next = nextPeriodStart(today, settings);
   const who = role === "parent" ? "Fugl er" : "Du er";
   if (here && current) {
-    return `<section class="banner"><strong>${who} hos Nils denne uken</strong><p>${e(formatRange(current.start, current.end))}</p></section>`;
+    return `<section class="banner"><strong>${who} hos Mamma og Nils denne uken</strong><p>${e(formatRange(current.start, current.end))}</p></section>`;
   }
   if (today < settings.anchorDate) {
     return `<section class="banner away"><strong>Første uke har ikke startet</strong><p>Den starter ${e(dayLabel(settings.anchorDate))}.</p></section>`;
   }
-  return `<section class="banner away"><strong>${who} ikke hos Nils denne uken</strong><p>Neste uke starter ${e(dayLabel(next))}.</p></section>`;
+  return `<section class="banner away"><strong>${who} ikke hos Mamma og Nils denne uken</strong><p>Neste uke starter ${e(dayLabel(next))}.</p></section>`;
 }
 
 function childView(vm) {
@@ -138,7 +138,7 @@ function childView(vm) {
   const failed = current?.closed && missed.length > 0;
   return `
     <header class="top">
-      <img class="logo" src="./icons/icon-192.png" alt="Fugl">
+      <img class="logo" src="./icons/icon-192.png" alt="Fuglen">
       <div>
         <h1>Hei, Fugl</h1>
         <p class="lede">${e(bird.current.name)}</p>
@@ -305,10 +305,10 @@ function parentView(vm) {
   const pending = vm.state.instances.filter((item) => item.status === "pending").length;
   return `
     <header class="top">
-      <img class="logo" src="./icons/icon-192.png" alt="Fugl">
+      <img class="logo" src="./icons/icon-192.png" alt="Fuglen">
       <div>
         <h1>Forelder</h1>
-        <p class="lede">${e(vm.memberName || "Nils og mamma")}</p>
+        <p class="lede">${e(vm.memberName || "Mamma og Nils")}</p>
       </div>
     </header>
     <button class="text-btn" type="button" data-action="preview">Se Fugls side</button>
@@ -486,9 +486,9 @@ function settingsTab(vm) {
       <label class="field"><span>Hvem betaler som standard?</span>
         <select name="payerMode">
           <option value="nils" ${settings.payerMode === "nils" ? "selected" : ""}>Alltid Nils</option>
-          <option value="mor" ${settings.payerMode === "mor" ? "selected" : ""}>Alltid mamma</option>
+          <option value="mor" ${settings.payerMode === "mor" ? "selected" : ""}>Alltid Mamma</option>
           <option value="alternate_nils" ${settings.payerMode === "alternate_nils" ? "selected" : ""}>Annenhver, Nils først</option>
-          <option value="alternate_mor" ${settings.payerMode === "alternate_mor" ? "selected" : ""}>Annenhver, mamma først</option>
+          <option value="alternate_mor" ${settings.payerMode === "alternate_mor" ? "selected" : ""}>Annenhver, Mamma først</option>
         </select>
       </label>
       <label class="field"><span>Standard påminnelse</span>
@@ -500,7 +500,7 @@ function settingsTab(vm) {
       <h3>Varsling med ntfy</h3>
       <p class="tiny">Lag et langt, hemmelig emne. Den som har emnet, kan lese varslene. Installer ntfy-appen og abonner på emnet.</p>
       ${topicField("ntfyNils", "Emne for Nils", settings.ntfyNils)}
-      ${topicField("ntfyMor", "Emne for mamma", settings.ntfyMor)}
+      ${topicField("ntfyMor", "Emne for Mamma", settings.ntfyMor)}
       ${topicField("ntfyFugl", "Emne for Fugl", settings.ntfyFugl)}
       <button class="primary" type="submit">Lagre innstillinger</button>
       <button class="ghost" type="button" data-action="test-notify">Send testvarsel</button>

@@ -3,7 +3,7 @@
  * Ingen DOM, nettverk eller lagring — den kan kjøres i nettleser og i tester.
  *
  * Begreper:
- * - Periode: en uke Fugl er hos Nils, fra anker-fredag til og med fredagen etter.
+ * - Periode: en uke Fugl er hos Mamma og Nils, fra anker-fredag til og med fredagen etter.
  * - Oppgavekatalog: det foreldrene redigerer. Gjelder åpne oppgaver og fremtidige uker.
  * - Instans: en konkret oppgave i en bestemt uke, med eget beløp og status.
  * - Uken stenges når Fugl trykker «Fullfør uke», eller når perioden er over.
@@ -70,7 +70,7 @@ export const SEED_CHORES = [
 ];
 
 export const BIRD_UNLOCKS = [
-  { at: 0, id: "base", name: "Kyllingen" },
+  { at: 0, id: "base", name: "Fuglen" },
   { at: 1, id: "bow", name: "Sløyfe" },
   { at: 3, id: "beanie", name: "Lue" },
   { at: 6, id: "scarf", name: "Skjerf" },
