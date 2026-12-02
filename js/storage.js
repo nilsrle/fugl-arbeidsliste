@@ -139,7 +139,7 @@ export function explainSaveError(error, table) {
   if (code === "42501" || /row-level security/i.test(raw)) {
     return `Databasen avviste lagringen av ${table}. Bare en innlogget forelder kan endre dette.`;
   }
-  if (/JWT|not authenticated|permission denied|PGRST301/i.test(raw)) {
+  if (/JWT|not authenticated|PGRST301|invalid claim/i.test(raw)) {
     return `Innloggingen er utløpt, så ${table} ble ikke lagret. Logg inn på nytt.`;
   }
   return `Kunne ikke lagre ${table}. ${raw || "Ukjent feil fra Supabase."}`;
@@ -188,10 +188,11 @@ export function planCloudSave(beforeState, afterState) {
   };
 }
 
-async function applyDiff(client, table, beforeRows, afterRows, key = "id") {
-  const { upserts, remove } = rowDiff(beforeRows, afterRows, key);
+async function applyPlan(client, table, diff, key = "id") {
+  const { upserts, remove } = diff;
   if (remove.length) {
-    await expectWrite(await client.from(table).delete().in(key, remove).select(key), table, remove.length);
+    const deleted = await client.from(table).delete().in(key, remove).select(key);
+    if (deleted.error) throw new Error(explainSaveError(deleted.error, table));
   }
   if (upserts.length) {
     await expectWrite(await client.from(table).upsert(upserts, { onConflict: key }).select(), table, upserts.length);
@@ -231,19 +232,16 @@ export async function loadCloud(client) {
 }
 
 export async function saveCloud(client, beforeState, afterState) {
-  const after = tablesFromState(afterState);
-  const before = beforeState
-    ? tablesFromState(beforeState)
-    : { chores: [], duties: [], periods: [], instances: [], payouts: [], dutyChecks: [], emails: [], settings: null };
-  await applyDiff(client, "chores", before.chores, after.chores);
-  await applyDiff(client, "duties", before.duties, after.duties);
-  await applyDiff(client, "periods", before.periods, after.periods);
-  await applyDiff(client, "chore_instances", before.instances, after.instances);
-  await applyDiff(client, "payouts", before.payouts, after.payouts);
-  await applyDiff(client, "duty_checks", before.dutyChecks, after.dutyChecks);
-  await applyDiff(client, "allowed_emails", before.emails, after.emails, "email");
-  if (!before.settings || JSON.stringify(before.settings) !== JSON.stringify(after.settings)) {
-    await expectWrite(await client.from("settings").upsert(after.settings, { onConflict: "id" }).select(), "settings", 1);
+  const plan = planCloudSave(beforeState, afterState);
+  await applyPlan(client, "chores", plan.chores);
+  await applyPlan(client, "duties", plan.duties);
+  await applyPlan(client, "periods", plan.periods);
+  await applyPlan(client, "chore_instances", plan.instances);
+  await applyPlan(client, "payouts", plan.payouts);
+  await applyPlan(client, "duty_checks", plan.dutyChecks);
+  await applyPlan(client, "allowed_emails", plan.emails, "email");
+  if (plan.settings) {
+    await expectWrite(await client.from("settings").upsert(plan.settings, { onConflict: "id" }).select(), "settings", 1);
   }
 }
 

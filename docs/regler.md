@@ -55,7 +55,7 @@ Startsiden er ukesbanneret og gjøremålene, med fanene Oppgaver og Meg fast ned
 
 Foreldre kan legge til, gi nytt navn, slette og flytte oppgaver med noen få trykk. Endringen lagres når de trykker Lagre, og bare hvis Supabase bekrefter raden.
 
-Appen viser hvem som er innlogget, og om rollen er Forelder eller Fugl. Uten innlogging står det at dette er prøvemodus, og at ingenting skrives til Supabase. Et beløp må være et helt tall. Blir lagringen avvist, vises feilen. Den vanlige årsaken er at Google-e-posten ikke ligger i familielisten, at e-posten ikke er bekreftet, eller at rollen ikke er forelder.
+Appen viser hvem som er innlogget, og om rollen er Forelder eller Fugl. Uten innlogging står det at dette er prøvemodus, og at ingenting skrives til Supabase. Et beløp må være et helt tall. «80 kr» leses som 80. «80,5» lagres ikke. Blir lagringen avvist, vises feilen, og beløpet på skjermen går tilbake til det som faktisk er lagret. Den vanlige årsaken er at Google-e-posten ikke ligger i familielisten, at e-posten ikke er bekreftet, eller at rollen ikke er forelder.
 
 - Åpen, ikke innsendt oppgave oppdateres med en gang.
 - Innsendt, godkjent eller stengt oppgave beholdes som den var.

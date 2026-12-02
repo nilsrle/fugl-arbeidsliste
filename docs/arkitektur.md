@@ -25,9 +25,9 @@ Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 | Huke av, velge, sende inn uke | `localStorage` | `saveCloud` i forhåndsvisning lagres ikke | `child_action` |
 | Godkjenne og betale | `localStorage` | `saveCloud` | ikke lov |
 
-`saveCloud` upsert-er med `onConflict` og ber om radene tilbake. Færre rader enn forventet, eller feilkode `42501`, kaster. `js/app.js` legger e-post og rolle på feilen og viser den. Et lagre setter også et kort opphold før realtime får lese på nytt, så et gammelt svar ikke tegner over det som nettopp ble skrevet.
+`saveCloud` bruker `planCloudSave` og upsert-er med `onConflict`. Nye og endrede rader må komme tilbake. Færre rader enn forventet, eller feilkode `42501`, kaster. En sletting uten feil er ferdig selv om svaret er tomt, for en annen forelder kan ha slettet raden allerede. `js/app.js` legger e-post og rolle på feilen og viser den. Feiler lagringen, settes tilstanden tilbake til det som sist ble bekreftet, så skjermen ikke viser et beløp som ikke er lagret. En vellykket lagring setter et kort opphold før realtime får lese på nytt. Oppholdet nullstilles hvis lagringen feiler.
 
-`claim_membership` er `security definer`. Den leser `auth.users`, krever `email_confirmed_at`, og krever at små bokstaver av e-posten finnes i `allowed_emails`. Treffer den ikke, slettes `members`-raden og funksjonen kaster med e-posten i meldingen. Appen viser da «Ingen rolle».
+`claim_membership` er `security definer` og returnerer `{ ok, message }`. Den leser `auth.users`, krever `email_confirmed_at`, og krever at små bokstaver av e-posten finnes i `allowed_emails`. Treffer den ikke, slettes `members`-raden, og funksjonen returnerer `ok: false` med e-posten i meldingen. Slettingen blir stående, fordi et unntak i samme transaksjon ville rullet den tilbake. Appen viser da «Ingen rolle». `member_role()` slår opp rollen i `allowed_emails` for den innloggede brukeren, så en gjenglemt medlemsrad uten familieliste ikke gir tilgang.
 
 ## RLS
 
@@ -62,4 +62,4 @@ Forelder har dock med Oppgaver, Godkjenn, Penger, Uker og Mer. Oppgavelisten åp
 
 ## Tester
 
-`npm test` kjører Node sitt innebygde testløp. Domenetester ligger i `js/logic.test.js`. `js/storage.test.js` bruker en falsk klient og sjekker at et nytt beløp kommer med i upsert-planen, og at RLS-feil og tomt svar kaster.
+`npm test` kjører Node sitt innebygde testløp. Domenetester ligger i `js/logic.test.js`. `js/storage.test.js` kjører `saveCloud` mot en falsk klient: nytt beløp skal sendes, tomt upsert-svar og RLS-feil skal kaste, og en sletting som alt er borte skal gå gjennom.

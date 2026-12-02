@@ -292,9 +292,9 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 4;
 }
-.primary.above-dock { bottom: calc(92px + env(safe-area-inset-bottom)); }
-.app.child-tabs { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
-.app.child-tabs:has(.primary.above-dock) { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
+.primary.above-dock { bottom: calc(108px + env(safe-area-inset-bottom)); }
+.app.child-tabs { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+.app.child-tabs:has(.primary.above-dock) { padding-bottom: calc(204px + env(safe-area-inset-bottom)); }
 .app { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
 .help { margin: 8px 4px 0; }
 
@@ -330,6 +330,9 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   width: min(480px, 100%);
   margin: 0;
   grid-template-columns: 1fr 1fr;
+  background: #fffaf3;
+  backdrop-filter: none;
+  padding: 8px 6px calc(12px + env(safe-area-inset-bottom));
 }
 .dock.two button { font-size: 1.05rem; min-height: 56px; padding: 12px 8px; }
 .dot {

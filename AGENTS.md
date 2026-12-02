@@ -33,12 +33,12 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 
 - `parent`: Mamma eller Nils. Kan skrive oppgaver, beløp, innstillinger, godkjenning og utbetaling.
 - `child`: Fugl. Skriver ikke tabellene selv. Alt går gjennom RPC `child_action`.
-- Medlemskap kommer fra `claim_membership`. E-posten må være bekreftet og finnes i `allowed_emails` (sammenlignes i små bokstaver). Ellers slettes medlemsraden, og funksjonen kaster en feil som sier hvilken e-post som mangler.
+- Medlemskap kommer fra `claim_membership`. Den returnerer `{ ok, message }` og kaster ikke. E-posten må være bekreftet og finnes i `allowed_emails` (små bokstaver). Ellers slettes medlemsraden i det samme kallet, og slettingen blir stående fordi funksjonen returnerer i stedet for å kaste. `member_role()` gir bare en rolle når e-posten fortsatt står i `allowed_emails`.
 - Forelder lagrer med diff i `saveCloud`: bare endrede rader upsertes, og svaret må inneholde like mange rader som ble sendt. Tomt svar eller RLS-feil (`42501`) blir en synlig feilmelding med e-post og rolle. Ikke svelg den feilen.
 - `persist` gjør ingenting stille hvis rollen ikke er forelder. Den kaster.
 - Prøvemodus (`mode === "local"`) skriver bare `localStorage`. Banneret skal si at brukeren ikke er innlogget.
 - Innlogget visning skal vise «Innlogget som <e-post> · Forelder» eller «· Fugl». Barnets startside viser ikke den linjen. Den ligger under Meg og i foreldrevisningen.
-- Et beløp må være et helt tall, `parseAmountKr`. «80 kr» og «80,5» skal avvises, ikke bli 0.
+- Et beløp må være et helt tall, `parseAmountKr`. Mellomrom og et avsluttende «kr» fjernes, så «80 kr» blir 80. «80,5» avvises og blir ikke 0.
 
 ## Filkart
 
@@ -70,7 +70,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 2. `loadCloud` leser tabellene. Forelder kjører `materialize` og lagrer hvis det mangler perioder eller instanser.
 3. Klikk og skjema går til `commit`. Den endrer tilstanden i `js/logic.js` og kaller `persist`.
 4. Barnet i skyen kaller `childDo` → `child_action`. Deretter leses tilstanden på nytt.
-5. Realtime kan laste på nytt, men ikke mens et lagre pågår, skjemaet er åpent, eller like etter et vellykket lagre.
+5. Realtime kan laste på nytt, men ikke mens en lagring pågår, skjemaet er åpent, eller like etter en vellykket lagring. Feiler lagringen, vises det forrige beløpet igjen.
 6. `renderApp` tegner på nytt. Barnets fane er `oppgaver` eller `meg`. Forelder har `oppgaver`, `godkjenning`, `penger`, `uker`, `mer`.
 
 ## Supabase, kort
@@ -102,7 +102,7 @@ Prøvemodus lokalt krever tom `supabaseUrl` og `supabaseAnonKey`. Den publiserte
 
 ## Deploy
 
-Push til `main` kjører `.github/workflows/pages.yml`, som laster opp rotmappen. Siden er https://nilsrle.github.io/fugl-arbeidsliste/ . Ikke innfør et byggesystem uten å endre workflow og README. Øk `CACHE` i `sw.js` når klientene skal slippe gammel kode.
+Push til `main` kjører `.github/workflows/pages.yml`, som laster opp rotmappen. Siden er https://nilsrle.github.io/fugl-arbeidsliste/ . Det oppdaterer bare frontend. Etter merge av databaseendringer må hele `supabase/schema.sql` kjøres på nytt i Supabase → SQL Editor. Ikke innfør et byggesystem uten å endre workflow og README. Øk `CACHE` i `sw.js` når klientene skal slippe gammel kode.
 
 ## Sikkerhet
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blankState, materialize, upsertChore } from "./logic.js";
+import { blankState, deleteChore, materialize, upsertChore } from "./logic.js";
 import { explainSaveError, planCloudSave, saveCloud } from "./storage.js";
 
 function fakeClient(onUpsert) {
@@ -49,4 +49,35 @@ test("avvist skriving og tomt svar blir en synlig feil", async () => {
     /tok ikke imot endringen i chores/,
   );
   assert.match(explainSaveError({ message: "JWT expired" }, "chores"), /Logg inn på nytt/);
+  assert.doesNotMatch(explainSaveError({ message: "permission denied for table chores" }, "chores"), /utløpt/);
+});
+
+test("saveCloud skriver det nye beløpet, og en sletting som alt er borte er grei", async () => {
+  const before = materialize(blankState(), "2026-12-02");
+  const after = structuredClone(before);
+  upsertChore(after, { ...after.chores.find((item) => item.id === "gang"), amountKr: 15 });
+  deleteChore(after, "middag");
+  const writes = [];
+  const client = {
+    from(table) {
+      return {
+        delete() {
+          return {
+            in(_column, ids) {
+              writes.push({ table, op: "delete", ids });
+              return { select: async () => ({ data: [], error: null }) };
+            },
+          };
+        },
+        upsert(rows) {
+          writes.push({ table, op: "upsert", ids: rows.map((row) => row.id) });
+          return { select: async () => ({ data: rows, error: null }) };
+        },
+      };
+    },
+  };
+  await saveCloud(client, before, after);
+  const gang = writes.find((item) => item.table === "chores" && item.op === "upsert");
+  assert.ok(gang.ids.includes("gang"));
+  assert.ok(writes.some((item) => item.table === "chores" && item.op === "delete" && item.ids.includes("middag")));
 });

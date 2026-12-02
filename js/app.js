@@ -135,6 +135,7 @@ async function persist() {
   try {
     await saveCloud(client, baseline, state);
   } catch (error) {
+    quietUntil = 0;
     throw new Error(`${error.message || "Kunne ikke lagre."} ${identityLine()}`);
   }
   remember();
@@ -174,6 +175,8 @@ async function commit(work) {
     await persist();
     render();
   } catch (error) {
+    if (baseline) state = structuredClone(baseline);
+    ui.notice = "";
     ui.error = error.message || "Kunne ikke lagre.";
     render();
   } finally {
@@ -274,11 +277,23 @@ async function refreshMemberBody() {
   ui.email = session.user.email || "";
   const claim = await client.rpc("claim_membership");
   if (claim.error) {
+    member = null;
+    state = null;
+    baseline = null;
     ui.authView = "denied";
     const message = claim.error.message || "";
     ui.error = /schema|claim_membership|function/i.test(message)
       ? "Kunne ikke sjekke familielisten. Kjør supabase/schema.sql på nytt."
       : message;
+    render();
+    return;
+  }
+  if (claim.data && claim.data.ok === false) {
+    member = null;
+    state = null;
+    baseline = null;
+    ui.authView = "denied";
+    ui.error = claim.data.message || `${ui.email || "Denne kontoen"} har ingen rolle.`;
     render();
     return;
   }
@@ -315,7 +330,8 @@ function scheduleReload() {
   if (ui.busy || Date.now() < quietUntil || ui.screen || typing()) return;
   clearTimeout(scheduleReload.timer);
   scheduleReload.timer = setTimeout(() => {
-    if (!ui.busy) queueRefresh();
+    if (ui.busy || Date.now() < quietUntil || ui.screen || typing()) return;
+    queueRefresh();
   }, 500);
 }
 
@@ -862,8 +878,10 @@ function startConfetti() {
 
 if ("serviceWorker" in navigator) {
   let reloading = false;
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (reloading) return;
+    if (!hadController || reloading) return;
+    if (document.querySelector("[data-form='save-chore'], [data-form='save-duty']")) return;
     reloading = true;
     location.reload();
   });
