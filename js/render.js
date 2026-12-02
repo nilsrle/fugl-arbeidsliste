@@ -162,6 +162,7 @@ function childTasks(vm) {
   const approved = current ? state.instances.filter((item) => item.periodId === current.id && item.status === "approved") : [];
   const here = current && isHere(today, state.settings);
   return `
+    ${childHeader(vm)}
     ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button>` : ""}
     ${weekBanner(state, today, "child").replace('class="banner', 'class="banner compact')}
     ${current?.feedback ? `<div class="note"><strong>Fra en forelder</strong><p>${e(current.feedback)}</p></div>` : ""}
@@ -181,11 +182,7 @@ function childMine(vm) {
   const unchecked = open.filter((item) => !item.checked);
   const failed = current?.closed && missed.length > 0;
   return `
-    <header class="top compact">
-      ${birdButton("logo", `<img class="logo" src="./icons/icon-192.png" alt="">`, vm.birdHello === "logo")}
-      <div><h1>Hei, Fugl</h1></div>
-      ${birdButton("mascot", birdMarkup(bird.current.id, vm.celebrate ? "happy" : "calm", true), vm.birdHello === "mascot")}
-    </header>
+    ${childHeader(vm)}
     ${vm.mode === "cloud" ? `<button class="text-btn" type="button" data-action="logout">Logg ut</button>` : ""}
     ${accountLine(vm)}
     ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button><div class="note">Forhåndsvisning. Ingenting lagres.</div>` : ""}
@@ -212,6 +209,17 @@ function childMine(vm) {
     </section>
     ${weekRules(current, today, state.settings, unchecked, failed, streak)}
     ${vm.role === "parent" ? "" : reminderCard(state)}
+  `;
+}
+
+function childHeader(vm) {
+  const bird = birdProgress(streakInfo(vm.state, vm.today).completedWeeks);
+  return `
+    <header class="top compact">
+      ${birdButton("logo", `<img class="logo" src="./icons/icon-192.png" alt="">`, vm.birdHello === "logo")}
+      <div><h1>Hei, Fugl</h1></div>
+      ${birdButton("mascot", birdMarkup(bird.current.id, vm.celebrate ? "happy" : "calm", true), vm.birdHello === "mascot")}
+    </header>
   `;
 }
 

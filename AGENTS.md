@@ -56,7 +56,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `js/map.js` | Tilstand ↔ database-rader. |
 | `js/bird.js` | SVG for fuglen. |
 | `js/notify.js` | POST til ntfy.sh. |
-| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v6`. |
+| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v7`. |
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. |
 | `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt. |
 | `scripts/remind.mjs` | Timevis påminnelse. Bruker service role bare her, aldri i nettleseren. |
@@ -85,7 +85,7 @@ Detaljene står i `docs/arkitektur.md`.
 
 ## Barnets skjerm
 
-- Oppgaver: kompakt ukesbanner, gjøremål, eventuelle valg, hverdagsplikter uten forklaringstekst, og «Fullfør uke». Ingenting annet.
+- Oppgaver: samme topp som Meg, med ikon, «Hei, Fugl» og fuglen. Trykk på fuglen sier «Du er en fugl!». Under det kommer det kompakte ukesbanneret, gjøremålene, eventuelle valg, hverdagsplikter uten forklaringstekst, og «Fullfør uke».
 - Meg: streak, opptjent, utbetalt, ikke utbetalt, fuglen og antrekk, reir, «Slik virker uken», påminnelse, og hvem som er innlogget.
 - Fanene ligger `position: fixed` nederst, to store knapper. Easter egg er snakkeboblen «Du er en fugl!» på fugleikonet under Meg.
 
