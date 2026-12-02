@@ -94,7 +94,7 @@ Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker. Reiret fylles med myn
 
 Alt brukeren ser, er statiske filer: `index.html`, `css/app.css` og `js/`. Det er ingen byggestein. Reglene for uker, penger, streak og stenging ligger i `js/logic.js`, og testes med `node --test`.
 
-Når `js/config.js` har Supabase-URL og anon-nøkkel, logger familien inn med Google via Supabase Auth. Bare e-postadresser i `allowed_emails` får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
+Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google via Supabase Auth. Bare e-postadresser i `allowed_emails` får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
 
 - begge roller kan lese familiens data
 - barnet kan huke av, velge rekkefølge, sende inn uken og sette sin egen påminnelse
@@ -137,12 +137,12 @@ Appen kan ikke opprette Google- eller Supabase-prosjektet for deg.
 
 1. Skru på GitHub Pages med kilde **GitHub Actions**, som over.
 2. Opprett et Supabase-prosjekt og kjør `supabase/schema.sql`. Bytt ut de tre eksempel-e-postene.
-3. Lim inn Project URL og anon-nøkkelen i `js/config.js`, og push til `main`.
+3. Lim inn Project URL og den offentlige nøkkelen i `js/config.js`, og push til `main`. Både ny publishable-nøkkel (`sb_publishable_...`) og eldre anon-nøkkel (`eyJ...`) virker. Secret- og service_role-nøkkelen skal aldri ligge der.
 4. Lag en Google OAuth-klient og slå på Google-innlogging i Supabase. Legg inn adressene under.
 5. Installer ntfy, lag tre hemmelige emner, og lim dem inn under Mer.
 6. Legg inn `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY` som hemmeligheter i GitHub, hvis påminnelsen skal gå av seg selv.
 
-Anon-nøkkelen er laget for å ligge i nettleseren. Service role-nøkkelen skal bare ligge som hemmelighet i GitHub, aldri i `js/config.js`.
+Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettleseren. Secret-nøkkelen og service_role-nøkkelen skal bare ligge som hemmelighet i GitHub, aldri i `js/config.js`.
 
 ## Supabase
 
@@ -151,17 +151,17 @@ Anon-nøkkelen er laget for å ligge i nettleseren. Service role-nøkkelen skal 
 3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Mamma og Nils skal ha rollen `parent`. Fugl skal ha rollen `child`.
 4. Du kan også legge til adressene senere i appen, under Mer → Familien, når du selv er logget inn som forelder. Fjerner du en e-post der, mister den kontoen tilgangen med en gang.
 5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger.
-6. Gå til Project Settings → API. Kopier Project URL og `anon` `public` nøkkelen.
-7. Lim dem inn i `js/config.js`:
+6. Gå til Project Settings → API Keys. Kopier Project URL og den offentlige nøkkelen. Det kan være den nye **publishable**-nøkkelen (`sb_publishable_...`) eller den eldre **anon**-nøkkelen (`eyJ...`). Begge virker i appen.
+7. Lim dem inn i `js/config.js` i feltet `supabaseAnonKey`:
 
 ```js
 window.FUGL_CONFIG = {
   supabaseUrl: "https://DITT-PROSJEKT.supabase.co",
-  supabaseAnonKey: "eyJ...",
+  supabaseAnonKey: "sb_publishable_...",
 };
 ```
 
-8. Commit og push. Ikke lim inn `service_role`.
+8. Commit og push. Ikke lim inn `sb_secret_...` eller `service_role`.
 
 Etter dette må alle logge inn. Prøvedata fra telefonen blir ikke kopiert over.
 

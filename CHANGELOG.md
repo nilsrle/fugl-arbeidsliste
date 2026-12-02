@@ -20,4 +20,5 @@ Første versjon av Fugls oppgaver.
 - Fugl lagrer via egne databasehandlinger, ikke ved å skrive hele historikken. Fjernet familiemedlem mister tilgangen. Ubekreftet e-post blir ikke medlem.
 - Innlogging fra hjemskjerm-ikonet kan gjøres med engangskode på e-post. Forelder lagrer bare det som er endret. Påminnelsen skriver ikke over andres data.
 - Innsendt uke fryser kravene til streaken. Fullfør uke spør før uferdige oppgaver stenges. Forhåndsvisningen til forelder lagrer ingenting.
+- Supabase er koblet på med publishable-nøkkelen. Klienten er `@supabase/supabase-js` 2.120.0, som godtar både `sb_publishable_...` og eldre anon-nøkkel.
 - Ukeplan fra fredag 11. desember 2026, annenhver uke, fredag til fredag. Kan endres i appen.

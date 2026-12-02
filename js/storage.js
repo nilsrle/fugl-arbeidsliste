@@ -121,7 +121,7 @@ export function saveLocal(state) {
 }
 
 export async function createClient(url, key) {
-  const { createClient: create } = await import("https://esm.sh/@supabase/supabase-js@2.49.1");
+  const { createClient: create } = await import("https://esm.sh/@supabase/supabase-js@2.120.0");
   return create(url, key, {
     auth: {
       persistSession: true,

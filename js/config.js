@@ -1,8 +1,8 @@
 // Fugls arbeidsliste — kobling til Supabase.
-// Lim inn Project URL og anon public-nøkkelen fra Supabase → Project Settings → API.
-// Anon-nøkkelen er ment å ligge i nettleseren. IKKE lim inn service_role-nøkkelen.
-// La feltene stå tomme for å bruke prøvemodus (bare denne telefonen).
+// Project URL og den offentlige nøkkelen fra Supabase → Project Settings → API Keys.
+// Både den nye publishable-nøkkelen (sb_publishable_...) og den eldre anon-nøkkelen (eyJ...) kan ligge her.
+// De er ment å være i nettleseren. ALDRI lim inn secret- eller service_role-nøkkelen.
 window.FUGL_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: "",
+  supabaseUrl: "https://qjkeohhskmhglyeozoxo.supabase.co",
+  supabaseAnonKey: "sb_publishable_UveDfzoDHSjepCYntsyW5w_WRDCAaHd",
 };
