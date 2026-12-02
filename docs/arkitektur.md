@@ -54,7 +54,13 @@ Forelder har dock med Oppgaver, Godkjenn, Penger, Uker og Mer. Oppgavelisten åp
 
 ## Service worker
 
-`sw.js` cacher med nettverk først og faller tilbake til cache når telefonen er offline. `CACHE` er `fugl-v3`. Øk den når en ny versjon skal erstatte det iPhone har lagret. Registreringen bruker `updateViaCache: "none"` og laster siden på nytt når en ny worker tar over.
+`sw.js` bruker `skipWaiting` og `clients.claim`. Nettverkskall til html, js, css og manifest går med `cache: "no-cache"`, så GitHub Pages sitt `max-age=600` ikke blir stående. Er telefonen offline, brukes den lagrede kopien. `CACHE` er `fugl-v5`. `index.html` har et importkart som gir `app.js`, `storage.js`, `logic.js`, `map.js`, `render.js`, `bird.js`, `notify.js` og `config.js` adressen `?v=5`. Uten det henter `app.js` `storage.js` uten versjon, og den gamle workeren eller HTTP-cachen kan levere den forrige lagringskoden.
+
+Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount` fra selve inputen, `upsertChore` setter `amountKr`, og et øyeblikksbilde tatt før endringen brukes som `before` i `planCloudSave`. Deler `before` og `after` samme objekt, blir diffen tom, ingenting sendes, og appen ville sagt «Lagret.» uten å røre `amount_kr`. `choreToRow` skriver kolonnen `amount_kr`, og `saveCloud` upsert-er raden i `public.chores` med `onConflict: id`. Svaret fra `.select()` må inneholde alle radene, og `amount_kr` må være det samme heltallet som ble sendt. `null` er ikke 0. Tom liste, som PostgREST gir når 0 rader treffes, er en feil. Før skrivingen sjekkes `member_role()`. Appen kan vise forelder fra `members.role` selv om den funksjonen ikke returnerer `parent`, og da oppdateres 0 rader uten at Postgres kaster.
+
+## Sjekk av innlogging
+
+`docs/diagnose.sql` kan kjøres i SQL Editor. Den viser `auth.users`, `allowed_emails`, `members` og `chores.amount_kr`. Rollen i appen kommer fra `members.role`. Skriving krever at `member_role()` finner samme e-post i `allowed_emails` og returnerer `parent`.
 
 ## Påminnelse
 

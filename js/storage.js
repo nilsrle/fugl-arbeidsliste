@@ -145,16 +145,44 @@ export function explainSaveError(error, table) {
   return `Kunne ikke lagre ${table}. ${raw || "Ukjent feil fra Supabase."}`;
 }
 
-function rejectedWrite(table) {
-  return new Error(`Supabase tok ikke imot endringen i ${table}. Ingenting ble bekreftet lagret.`);
+function storedAmount(value) {
+  if (typeof value === "number" && Number.isInteger(value)) return value;
+  if (typeof value === "string" && /^-?\d+$/.test(value)) return Number(value);
+  return null;
 }
 
-async function expectWrite(result, table, expected) {
-  if (result.error) throw new Error(explainSaveError(result.error, table));
-  if (expected > 0 && (!Array.isArray(result.data) || result.data.length < expected)) {
-    throw rejectedWrite(table);
+function rejectedWrite(table, sent, returned) {
+  const got = Array.isArray(returned) ? returned.length : 0;
+  return new Error(`Supabase returnerte ${got} av ${sent.length} rader for ${table}. Ingenting ble bekreftet lagret.`);
+}
+
+function confirmUpsert(sent, returned, table) {
+  if (!Array.isArray(returned) || returned.length < sent.length) throw rejectedWrite(table, sent, returned);
+  if (table !== "chores") return returned;
+  for (const row of sent) {
+    const back = returned.find((item) => item.id === row.id);
+    const wanted = storedAmount(row.amount_kr);
+    const actual = back ? storedAmount(back.amount_kr) : null;
+    if (!back || wanted === null || actual === null || wanted !== actual) {
+      const name = row.title || row.id;
+      const got = !back ? "ingen rad" : actual === null ? "et tomt beløp" : `${actual} kr`;
+      throw new Error(`Beløpet for ${name} ble ikke skrevet til public.chores. Supabase svarte med ${got}, ikke ${wanted ?? row.amount_kr} kr.`);
+    }
   }
-  return result.data;
+  return returned;
+}
+
+export function missingChoreAmount(before, after, chore) {
+  const previous = before?.chores?.find((item) => item.id === chore.id);
+  if (previous && storedAmount(previous.amountKr) === storedAmount(chore.amountKr)) return null;
+  const row = planCloudSave(before, after).chores.upserts.find((item) => item.id === chore.id);
+  if (row && storedAmount(row.amount_kr) === storedAmount(chore.amountKr)) return null;
+  return chore;
+}
+
+async function expectWrite(result, table, sent) {
+  if (result.error) throw new Error(explainSaveError(result.error, table));
+  return confirmUpsert(sent, result.data, table);
 }
 
 function rowDiff(beforeRows, afterRows, key = "id") {
@@ -214,7 +242,7 @@ async function applyPlan(client, table, diff, key = "id") {
     if (missing.length) await confirmRemoved(client, table, key, missing);
   }
   if (upserts.length) {
-    await expectWrite(await client.from(table).upsert(upserts, { onConflict: key }).select(), table, upserts.length);
+    await expectWrite(await client.from(table).upsert(upserts, { onConflict: key }).select(), table, upserts);
   }
 }
 
@@ -260,7 +288,7 @@ export async function saveCloud(client, beforeState, afterState) {
   await applyPlan(client, "duty_checks", plan.dutyChecks);
   await applyPlan(client, "allowed_emails", plan.emails, "email");
   if (plan.settings) {
-    await expectWrite(await client.from("settings").upsert(plan.settings, { onConflict: "id" }).select(), "settings", 1);
+    await expectWrite(await client.from("settings").upsert(plan.settings, { onConflict: "id" }).select(), "settings", [plan.settings]);
   }
 }
 
