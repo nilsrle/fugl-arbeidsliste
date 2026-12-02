@@ -162,6 +162,7 @@ function childTasks(vm) {
   const approved = current ? state.instances.filter((item) => item.periodId === current.id && item.status === "approved") : [];
   const here = current && isHere(today, state.settings);
   return `
+    ${childHeader(vm)}
     ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button>` : ""}
     ${weekBanner(state, today, "child").replace('class="banner', 'class="banner compact')}
     ${current?.feedback ? `<div class="note"><strong>Fra en forelder</strong><p>${e(current.feedback)}</p></div>` : ""}
@@ -181,11 +182,7 @@ function childMine(vm) {
   const unchecked = open.filter((item) => !item.checked);
   const failed = current?.closed && missed.length > 0;
   return `
-    <header class="top compact">
-      ${birdButton("logo", `<img class="logo" src="./icons/icon-192.png" alt="">`, vm.birdHello === "logo")}
-      <div><h1>Hei, Fugl</h1></div>
-      ${birdButton("mascot", birdMarkup(bird.current.id, vm.celebrate ? "happy" : "calm", true), vm.birdHello === "mascot")}
-    </header>
+    ${childHeader(vm)}
     ${vm.mode === "cloud" ? `<button class="text-btn" type="button" data-action="logout">Logg ut</button>` : ""}
     ${accountLine(vm)}
     ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button><div class="note">Forhåndsvisning. Ingenting lagres.</div>` : ""}
@@ -215,6 +212,17 @@ function childMine(vm) {
   `;
 }
 
+function childHeader(vm) {
+  const bird = birdProgress(streakInfo(vm.state, vm.today).completedWeeks);
+  return `
+    <header class="top compact">
+      ${birdButton("logo", `<img class="logo" src="./icons/icon-192.png" alt="">`, vm.birdHello === "logo")}
+      <div><h1>Hei, Fugl</h1></div>
+      ${birdButton("mascot", birdMarkup(bird.current.id, vm.celebrate ? "happy" : "calm", true), vm.birdHello === "mascot")}
+    </header>
+  `;
+}
+
 function weekRules(current, today, settings, unchecked, failed, streak) {
   const here = current && isHere(today, settings);
   const lines = [];
@@ -225,7 +233,6 @@ function weekRules(current, today, settings, unchecked, failed, streak) {
   else if (current.closed) lines.push("Uken er sendt inn. Neste uke starter med en helt ny liste.");
   else if (unchecked.length) lines.push(`${unchecked.length} ${unchecked.length === 1 ? "oppgave" : "oppgaver"} som ikke er huket av, blir stengt og gir ingen penger. Neste uke starter på nytt.`);
   else lines.push("Alt du har huket av, sendes til en forelder. Neste uke starter på nytt.");
-  lines.push("Hverdagsplikter hører med når du bor her. De gir ikke penger, og teller ikke på Fullfør uke.");
   return `<section class="card"><h3>Slik virker uken</h3>${lines.map((line) => `<p class="tiny">${e(line)}</p>`).join("")}</section>`;
 }
 

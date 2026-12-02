@@ -10,7 +10,7 @@ Før Supabase er koblet på, virker appen i prøvemodus. Da lagres alt bare på 
 
 ## Slik brukes den
 
-Fugl logger inn med Google-kontoen sin. Startsiden er bare et kompakt ukesbanner og listen over gjøremål. Nederst ligger fanene Oppgaver og Meg, alltid synlige. Fanen Meg har streak, opptjente penger, fuglen med antrekk, forklaringene og påminnelsen. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
+Fugl logger inn med Google-kontoen sin. Startsiden har toppen med ikon, «Hei, Fugl» og fuglen, og under det et kompakt ukesbanner og listen over gjøremål. Nederst ligger fanene Oppgaver og Meg, alltid synlige. Fanen Meg har streak, opptjente penger, fuglen med antrekk, forklaringene og påminnelsen. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
 
 Når hun er fornøyd, trykker hun **Fullfør uke**. Da sendes de avhukede oppgavene til godkjenning. En forelder godkjenner, eller sender tilbake med én konkret beskjed. Først når en forelder godkjenner, telles pengene.
 

@@ -49,7 +49,7 @@ Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgav
 
 ## Hva Fugl ser
 
-Startsiden er ukesbanneret og gjøremålene, med fanene Oppgaver og Meg fast nederst. Streak, opptjent beløp, fuglen med antrekk, forklaringer og påminnelse ligger under Meg. Trykk på fugleikonet der sier «Du er en fugl!».
+Startsiden har toppen med ikon, «Hei, Fugl» og fuglen, deretter ukesbanneret og gjøremålene. Fanene Oppgaver og Meg ligger fast nederst. Streak, opptjent beløp, antrekk, forklaringer og påminnelse ligger under Meg. Trykk på fugleikonet sier «Du er en fugl!».
 
 ## Redigering
 
