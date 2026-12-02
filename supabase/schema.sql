@@ -18,7 +18,7 @@ create table if not exists public.members (
 
 create table if not exists public.settings (
   id int primary key default 1 check (id = 1),
-  anchor_date date not null default '2026-12-11',
+  anchor_date date not null default '2026-11-27',
   cycle_days int not null default 14,
   stay_days int not null default 7,
   bonus_amount int not null default 50,
@@ -930,3 +930,7 @@ $$;
 
 grant execute on function public.maintain_periods() to authenticated, service_role;
 grant execute on function public.child_action(text, jsonb) to authenticated;
+
+-- Første uke er 27. nov–4. des 2026. Oppdater bare hvis den gamle standarden fortsatt står.
+alter table public.settings alter column anchor_date set default '2026-11-27';
+update public.settings set anchor_date = '2026-11-27' where id = 1 and anchor_date = '2026-12-11';

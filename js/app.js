@@ -48,6 +48,7 @@ const ui = {
   memberName: "",
   codeSent: false,
   pendingEmail: "",
+  birdHello: false,
 };
 
 let state = null;
@@ -57,6 +58,7 @@ let member = null;
 let session = null;
 let quietUntil = 0;
 let celebrateTimer = null;
+let birdTimer = null;
 let baseline = null;
 let bootstrapping = false;
 let refreshLock = Promise.resolve();
@@ -93,11 +95,13 @@ function viewModel() {
     memberName: ui.memberName,
     codeSent: ui.codeSent,
     pendingEmail: ui.pendingEmail,
+    birdHello: ui.birdHello,
   };
 }
 
 function render() {
   if (state) materialize(state, today());
+  root.classList.toggle("child-tabs", ui.authView === "app" && !!state && (role() === "child" || ui.preview));
   root.innerHTML = renderApp(viewModel());
   if (ui.celebrate) startConfetti();
 }
@@ -338,7 +342,7 @@ function readChoreForm(form) {
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
-  const openActions = ["login", "logout", "send-code", "verify-code"];
+  const openActions = ["login", "logout", "send-code", "verify-code", "bird-hello"];
   if (!state && !openActions.includes(button.dataset.action)) return;
   onAction(button);
 });
@@ -378,6 +382,19 @@ document.addEventListener("change", async (event) => {
 
 async function onAction(button) {
   const action = button.dataset.action;
+  if (action === "bird-hello") {
+    const where = button.classList.contains("bird-hit-mascot") ? "mascot" : "logo";
+    clearTimeout(birdTimer);
+    ui.birdHello = ui.birdHello === where ? false : where;
+    if (ui.birdHello) {
+      birdTimer = setTimeout(() => {
+        ui.birdHello = false;
+        render();
+      }, 3200);
+    }
+    render();
+    return;
+  }
   if (action === "login" || action === "send-code" || action === "verify-code") {
     await signIn(action);
     return;

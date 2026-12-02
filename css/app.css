@@ -46,6 +46,11 @@ img { max-width: 100%; }
   align-items: center;
   margin-bottom: 14px;
 }
+.top.compact { margin-bottom: 8px; }
+.top.compact h1 { font-size: 1.45rem; }
+.banner.compact { padding: 10px 12px; margin-bottom: 8px; }
+.banner.compact strong { font-size: 1rem; }
+.banner.compact p { margin-top: 2px; }
 .logo {
   width: 64px;
   height: 64px;
@@ -54,7 +59,65 @@ img { max-width: 100%; }
   box-shadow: var(--shadow);
   object-fit: cover;
 }
-.top .bird { width: 72px; margin-left: auto; }
+.top .bird { width: 72px; }
+.bird-hit {
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  line-height: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.bird-hit-mascot { margin-left: auto; }
+.speech {
+  position: absolute;
+  z-index: 6;
+  top: 50%;
+  left: calc(100% + 10px);
+  transform: translateY(-50%);
+  background: #fffaf3;
+  color: var(--ink);
+  border: 3px solid #ff7a59;
+  border-radius: 16px;
+  padding: 8px 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+.speech::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 7px solid transparent;
+  border-right-color: #ff7a59;
+}
+.bird-hit-mascot .speech {
+  left: auto;
+  right: calc(100% + 10px);
+}
+.bird-hit-mascot .speech::before {
+  left: auto;
+  right: -9px;
+  border-right-color: transparent;
+  border-left-color: #ff7a59;
+}
+.login .bird-hit { display: inline-block; margin: 0 auto 8px; }
+.login .speech { top: auto; bottom: calc(100% + 8px); left: 50%; right: auto; transform: translateX(-50%); }
+.login .speech::before {
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: -9px;
+  transform: translateX(-50%);
+  border: 7px solid transparent;
+  border-top-color: #ff7a59;
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
 h1, h2, h3, .num, .streak b { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; }
 h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
 .lede { margin: 2px 0 0; color: var(--muted); font-weight: 700; }
@@ -229,6 +292,8 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 4;
 }
+.primary.above-dock { bottom: calc(84px + env(safe-area-inset-bottom)); }
+.app.child-tabs { padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
 .app { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
 .help { margin: 8px 4px 0; }
 
@@ -255,6 +320,8 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   color: var(--muted);
 }
 .dock button.on { background: #ffe7c2; color: var(--ink); }
+.dock.two { grid-template-columns: 1fr 1fr; }
+.dock.two button { font-size: 1.05rem; min-height: 56px; padding: 12px 8px; }
 .dot {
   display: inline-block;
   min-width: 1.1rem;

@@ -10,7 +10,7 @@ Før Supabase er koblet på, virker appen i prøvemodus. Da lagres alt bare på 
 
 ## Slik brukes den
 
-Fugl logger inn med Google-kontoen sin og ser en stor liste. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
+Fugl logger inn med Google-kontoen sin. Startsiden er listen over gjøremål, med uken øverst. Fanen Meg har streak, opptjente penger, antrekk og påminnelse. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
 
 Når hun er fornøyd, trykker hun **Fullfør uke**. Da sendes de avhukede oppgavene til godkjenning. En forelder godkjenner, eller sender tilbake med én konkret beskjed. Først når en forelder godkjenner, telles pengene.
 
@@ -20,7 +20,7 @@ Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Derfra legger de ti
 
 ### Uker hos Mamma og Nils
 
-Fugl er hos Mamma og Nils annenhver uke, fra fredag til fredag. Første uke er fredag 11. desember 2026 til og med fredag 18. desember 2026. Neste uke starter fredag 25. desember 2026. Så hopper det 14 dager av gangen. Når hun er der, sier appen: «Du er hos Mamma og Nils denne uken».
+Fugl er hos Mamma og Nils annenhver uke, fra fredag til fredag. Første uke er fredag 27. november 2026 til og med fredag 4. desember 2026. Så er hun borte 4.–11. desember, hos Mamma og Nils 11.–18. desember, borte til 25. desember, og deretter 25. desember–1. januar. Så hopper det 14 dager av gangen. 2. desember 2026 er midt i den første uken, så appen sier «Du er hos Mamma og Nils denne uken». Listen og fristen hører til den uken, og påminnelsen kommer på tirsdagen i en uke hun er der.
 
 En uke teller som «her» på ankomstdagen og på avreisedagen. Dagene imellom er hun et annet sted. Appen sier om hun er her, og når neste uke starter.
 
