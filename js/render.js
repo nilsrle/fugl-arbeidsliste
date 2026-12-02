@@ -174,7 +174,7 @@ function childView(vm) {
     ${current && isHere(today, state.settings) ? childLists(vm, current, open, pending, missed, approved, checked, unchecked) : `<p class="help">Når uken starter, får du en ny liste. Ingenting blir med fra forrige uke.</p>`}
     <section class="mascot">
       <div>
-        <p class="tiny">${bird.next ? `Neste antrekk: ${e(bird.next.name)} etter ${bird.remaining} hele ${bird.remaining === 1 ? "uke" : "uker"}.` : "Alle antrekkene er låst opp."} En hel uke teller når alt er sendt inn innen fredagen og godkjent. Det gir ikke ekstra penger.</p>
+        <p class="tiny">${bird.next ? `Neste antrekk: ${e(bird.next.name)} etter ${bird.remaining} hele ${bird.remaining === 1 ? "uke" : "uker"}.` : "Alle antrekkene er låst opp."} En hel uke teller når alt er sendt inn innen fredagen og godkjent.</p>
         ${bonusBlock(bonus, numbers.pendingKr)}
         ${nestMarkup(coinCount(numbers.earned))}
       </div>

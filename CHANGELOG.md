@@ -1,5 +1,9 @@
 # Endringslogg
 
+## 1.0.1 – 2026-12-02
+
+- Teksten under antrekket sier ikke lenger «Det gir ikke ekstra penger.»
+
 ## 1.0.0 – 2026-12-02
 
 Første versjon av Fugls oppgaver.
