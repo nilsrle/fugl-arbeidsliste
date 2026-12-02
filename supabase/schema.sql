@@ -134,31 +134,10 @@ stable
 security definer
 set search_path = public
 as $$
-  select role from public.members where user_id = auth.uid()
-$$;
-
-create or replace function public.claim_membership()
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  user_email text;
-begin
-  select lower(email) into user_email from auth.users where id = auth.uid();
-  if user_email is null then
-    raise exception 'ikke innlogget';
-  end if;
-  insert into public.members (user_id, email, role, display_name)
-  select auth.uid(), user_email, allowed.role, allowed.display_name
-  from public.allowed_emails allowed
-  where lower(allowed.email) = user_email
-  on conflict (user_id) do update
-    set email = excluded.email,
-        role = excluded.role,
-        display_name = excluded.display_name;
-end;
+  select allowed.role
+  from public.members
+  join public.allowed_emails allowed on lower(allowed.email) = lower(members.email)
+  where members.user_id = auth.uid()
 $$;
 
 create or replace function public.handle_new_user()
@@ -314,7 +293,6 @@ create trigger guard_period
 
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
-grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.set_my_reminder(int, int) to authenticated;
 revoke all on all tables in schema public from anon;
 
@@ -458,9 +436,11 @@ begin
   end loop;
 end $$;
 
--- Medlemskap krever bekreftet e-post, og fjerning fra familien trekker tilgangen tilbake.
-create or replace function public.claim_membership()
-returns void
+-- Medlemskap krever bekreftet e-post. Slettingen må committes, så funksjonen
+-- returnerer jsonb i stedet for å kaste: en exception ville rullet slettingen tilbake.
+drop function if exists public.claim_membership();
+create function public.claim_membership()
+returns jsonb
 language plpgsql
 security definer
 set search_path = public
@@ -473,11 +453,17 @@ begin
   from auth.users where id = auth.uid();
   if user_email is null or confirmed_at is null then
     delete from public.members where user_id = auth.uid();
-    return;
+    return jsonb_build_object(
+      'ok', false,
+      'message', format('E-posten %s er ikke bekreftet, så kontoen fikk ingen rolle.', coalesce(user_email, 'ukjent'))
+    );
   end if;
   if not exists (select 1 from public.allowed_emails where lower(email) = user_email) then
     delete from public.members where user_id = auth.uid();
-    return;
+    return jsonb_build_object(
+      'ok', false,
+      'message', format('E-posten %s ligger ikke i familielisten, så kontoen fikk ingen rolle.', user_email)
+    );
   end if;
   insert into public.members (user_id, email, role, display_name)
   select auth.uid(), user_email, allowed.role, allowed.display_name
@@ -487,8 +473,11 @@ begin
     set email = excluded.email,
         role = excluded.role,
         display_name = excluded.display_name;
+  return jsonb_build_object('ok', true);
 end;
 $$;
+revoke all on function public.claim_membership() from public;
+grant execute on function public.claim_membership() to authenticated;
 
 create or replace function public.handle_new_user()
 returns trigger

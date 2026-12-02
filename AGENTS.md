@@ -1,17 +1,117 @@
-# For fremtidige agenter
+# For agenter
 
-Dette repoet er Fugls arbeidsliste. Brukergrensesnittet er norsk bokmål. Hold teksten kort og hverdagslig.
+Dette er inngangen for Cursor, Claude Code, Gemini, Copilot og andre agenter. Les denne filen før du endrer noe. `docs/arkitektur.md` har mer om dataflyt og database. `docs/regler.md` er reglene med brukerens ord. `README.md` er for mennesker.
 
-Fugl er barnet. Maskoten heter fuglen, aldri kylling. Husholdningen hun er hos annenhver uke er Mamma og Nils. Nils er stefar, så kall ham ikke pappa eller far. Den andre voksne heter Mamma, ikke mor eller moren.
+## Hva appen er
 
-Når du endrer oppførsel, oppdater i samme endring:
+Statisk, mobil PWA uten byggesteg. Fugl huker av gjøremål. Mamma og Nils godkjenner og endrer listen. GitHub Pages serverer rotmappen. Supabase er databasen når `js/config.js` er fylt ut. Uten det er appen i prøvemodus og bruker `localStorage`.
 
-- `README.md`
-- `docs/regler.md` hvis regelen endres
-- `CHANGELOG.md`
+## Språk og navn
 
-Ikke innfør at uferdige oppgaver flyttes til neste uke. Uken stenges ved «Fullfør uke» eller når perioden er over, og neste uke starter på nytt. Ikke knytt penger til uker på rad. Den eneste bonusen er «X godkjente oppgaver i perioden».
+- Brukergrensesnittet er norsk bokmål, kort og hverdagslig.
+- Maskoten heter fuglen. Skriv aldri kylling eller kyllingen.
+- Husholdningen er Mamma og Nils. Nils er stefar. Kall ham ikke pappa eller far. Den andre voksne heter Mamma, ikke mor eller moren.
+- Teksten i barnets uke er nøyaktig «Du er hos Mamma og Nils denne uken» når hun er der.
 
-Reglene som kan testes, ligger i `js/logic.js`. Kjør `node --test` etter endringer der. Fugls skriving i skyen går gjennom `child_action` i `supabase/schema.sql`, ikke gjennom å lagre hele tabellen. Ikke legg `service_role`- eller `sb_secret_`-nøkkelen i repoet. Feltet `supabaseAnonKey` i `js/config.js` er den offentlige nøkkelen, enten `sb_publishable_...` eller eldre anon-nøkkel, og skal være offentlig.
+## Forretningsregler
 
-GitHub Pages serverer rotmappen. Ikke innfør et byggesystem uten å oppdatere workflow og README.
+Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG.
+
+- Hver oppgave har sitt eget beløp i kroner. Bare det en forelder godkjenner, teller.
+- Bonus er et fast beløp når et valgt antall oppgaver er godkjent i perioden. Standard er 50 kr ved 3 oppgaver. Den gis én gang per periode.
+- Streak er antall hele perioder på rad. Den gir ikke penger. Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker.
+- En hel uke betyr at alt i den ukens liste ble sendt inn innen periodens sluttdato og senere godkjent. Én «ikke gjort» bryter streaken.
+- «Fullfør uke» krever minst én avhuket oppgave. Avhukede blir `pending`. Uavhukede blir `missed` og gir 0 kr. De flyttes ikke til neste uke.
+- Tar perioden slutt uten innsending, blir åpne oppgaver `missed`, også om de var huket av.
+- Neste periode bygges på nytt fra katalogen. Ingen carry-over.
+- Beløp på noe som er sendt inn, godkjent eller stengt, endres ikke når katalogen endres. Åpne rader oppdateres med en gang.
+- Samvær: ankerdato `2026-11-27`, `stayDays` 7, `cycleDays` 14. Aktiv uke er fra og med ankomstdag til og med avreisedag. 2. desember 2026 ligger i uken 27. november–4. desember. Neste aktive uke er 11.–18. desember.
+- Hverdagsplikter gir ikke penger og teller ikke på Fullfør uke. Avhukingen gjelder den dagen.
+- To oppgaver med samme navn er to rader, vist som (1/2) og (2/2). «En gang til» lager en kopi.
+
+## Roller og lagring
+
+- `parent`: Mamma eller Nils. Kan skrive oppgaver, beløp, innstillinger, godkjenning og utbetaling.
+- `child`: Fugl. Skriver ikke tabellene selv. Alt går gjennom RPC `child_action`.
+- Medlemskap kommer fra `claim_membership`. Den returnerer `{ ok, message }` og kaster ikke. E-posten må være bekreftet og finnes i `allowed_emails` (små bokstaver). Ellers slettes medlemsraden i det samme kallet, og slettingen blir stående fordi funksjonen returnerer i stedet for å kaste. `member_role()` gir bare en rolle når e-posten fortsatt står i `allowed_emails`.
+- Forelder lagrer med diff i `saveCloud`: bare endrede rader upsertes, og svaret må inneholde like mange rader som ble sendt. Tomt svar eller RLS-feil (`42501`) blir en synlig feilmelding med e-post og rolle. Ikke svelg den feilen.
+- `persist` gjør ingenting stille hvis rollen ikke er forelder. Den kaster.
+- Prøvemodus (`mode === "local"`) skriver bare `localStorage`. Banneret skal si at brukeren ikke er innlogget.
+- Innlogget visning skal vise «Innlogget som <e-post> · Forelder» eller «· Fugl». Barnets startside viser ikke den linjen. Den ligger under Meg og i foreldrevisningen.
+- Et beløp må være et helt tall, `parseAmountKr`. Mellomrom og et avsluttende «kr» fjernes, så «80 kr» blir 80. «80,5» avvises og blir ikke 0.
+
+## Filkart
+
+| Fil | Ansvar |
+| --- | --- |
+| `index.html` | Skall, PWA-meta, laster `js/config.js` og modulen `js/app.js`. |
+| `css/app.css` | Mobil layout, dock, prøvemodus-banner. |
+| `js/config.js` | Offentlig Supabase-URL og publishable/anon-nøkkel. Ingen hemmelighet. |
+| `js/app.js` | Oppstart, innlogging, hendelser, `persist`, `childDo`, service worker. |
+| `js/logic.js` | Rene regler: uker, beløp, bonus, streak, innsending, påminnelse. |
+| `js/logic.test.js` | Tester for `js/logic.js`. |
+| `js/render.js` | HTML for barn, forelder, innlogging og avvist konto. |
+| `js/storage.js` | `localStorage`, `loadCloud`, `saveCloud`, feiltekst når skriving avvises. |
+| `js/storage.test.js` | Tester at endret beløp er med i skriveplanen, og at avvist svar kaster. |
+| `js/map.js` | Tilstand ↔ database-rader. |
+| `js/bird.js` | SVG for fuglen. |
+| `js/notify.js` | POST til ntfy.sh. |
+| `sw.js` | Nettverk først, cache `fugl-v3`. Øk versjonen når iPhone-PWA skal hente ny kode. |
+| `manifest.webmanifest`, `icons/` | PWA-ikoner. |
+| `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt. |
+| `scripts/remind.mjs` | Timevis påminnelse. Bruker service role bare her, aldri i nettleseren. |
+| `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`. |
+| `.github/workflows/reminder.yml` | Kjører `scripts/remind.mjs` hver time. |
+| `.github/workflows/jekyll-gh-pages.yml` | GitHubs Jekyll-eksempel. Appen bygges ikke med Jekyll. Ikke flytt appen dit. |
+
+## Dataflyt
+
+1. `boot` i `js/app.js`. Uten URL og nøkkel i `window.FUGL_CONFIG`: prøvemodus og `loadLocal`. Med konfigurasjon: Supabase-klient, Google eller e-postkode, deretter `claim_membership`.
+2. `loadCloud` leser tabellene. Forelder kjører `materialize` og lagrer hvis det mangler perioder eller instanser.
+3. Klikk og skjema går til `commit`. Den endrer tilstanden i `js/logic.js` og kaller `persist`.
+4. Barnet i skyen kaller `childDo` → `child_action`. Deretter leses tilstanden på nytt.
+5. Realtime kan laste på nytt, men ikke mens en lagring pågår, skjemaet er åpent, eller like etter en vellykket lagring. Feiler lagringen, vises det forrige beløpet igjen.
+6. `renderApp` tegner på nytt. Barnets fane er `oppgaver` eller `meg`. Forelder har `oppgaver`, `godkjenning`, `penger`, `uker`, `mer`.
+
+## Supabase, kort
+
+Tabeller: `allowed_emails`, `members`, `settings`, `chores`, `duties`, `periods`, `chore_instances`, `payouts`, `duty_checks`, `reminder_log`.
+
+RLS: innlogget medlem kan lese. Bare `member_role() = 'parent'` kan skrive katalog, innstillinger, utbetalinger og e-poster. Barn skriver perioder og instanser via `child_action`, ikke direkte. `member_role()` er `security definer`, kobler `members` med `allowed_emails` og returnerer `allowed.role`.
+
+RPC: `claim_membership`, `child_action` (`maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`), `maintain_periods`, `set_my_reminder`.
+
+Detaljene står i `docs/arkitektur.md`.
+
+## Barnets skjerm
+
+- Oppgaver: kompakt ukesbanner, gjøremål, eventuelle valg, hverdagsplikter uten forklaringstekst, og «Fullfør uke». Ingenting annet.
+- Meg: streak, opptjent, utbetalt, ikke utbetalt, fuglen og antrekk, reir, «Slik virker uken», påminnelse, og hvem som er innlogget.
+- Fanene ligger `position: fixed` nederst, to store knapper. Easter egg er snakkeboblen «Du er en fugl!» på fugleikonet under Meg.
+
+## Kjøre og teste
+
+```bash
+npm test
+npm start
+```
+
+`npm test` er `node --test` og tar med `js/logic.test.js` og `js/storage.test.js`. Åpne http://127.0.0.1:4173/ . På localhost virker `?dato=2026-12-02`. Det virker ikke på GitHub Pages.
+
+Prøvemodus lokalt krever tom `supabaseUrl` og `supabaseAnonKey`. Den publiserte `js/config.js` er fylt ut, så den vanlige serveren viser innlogging. Ikke tøm nøkkelen i en commit for å teste.
+
+## Deploy
+
+Push til `main` kjører `.github/workflows/pages.yml`, som laster opp rotmappen. Siden er https://nilsrle.github.io/fugl-arbeidsliste/ . Det oppdaterer bare frontend. Etter merge av databaseendringer må hele `supabase/schema.sql` kjøres på nytt i Supabase → SQL Editor. Ikke innfør et byggesystem uten å endre workflow og README. Øk `CACHE` i `sw.js` når klientene skal slippe gammel kode.
+
+## Sikkerhet
+
+- `js/config.js` skal bare ha Project URL og offentlig nøkkel (`sb_publishable_...` eller eldre anon `eyJ...`).
+- Aldri legg `service_role`, `sb_secret_` eller en hemmelig nøkkel i frontend, repo eller logger.
+- `SUPABASE_SERVICE_ROLE_KEY` hører bare hjemme som GitHub Actions-hemmelighet for `scripts/remind.mjs`.
+- Ikke svekk RLS for å få en lagring til å virke. Fiks rollen eller feilmeldingen.
+- Barn skal ikke kunne godkjenne, endre beløp eller skrive hele tabellen.
+
+## Når du endrer oppførsel
+
+Oppdater i samme endring: `README.md`, `CHANGELOG.md`, og `docs/regler.md` hvis en regel endres. Oppdater denne filen og `docs/arkitektur.md` hvis flyten, filkartet eller databasen endres. Kjør `npm test`.

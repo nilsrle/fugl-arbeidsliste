@@ -110,6 +110,17 @@ function remember() {
   baseline = state ? structuredClone(state) : null;
 }
 
+function roleLabel(value) {
+  if (value === "parent") return "Forelder";
+  if (value === "child") return "Fugl";
+  return "ingen rolle";
+}
+
+function identityLine() {
+  if (mode === "local") return "Ikke innlogget. Prøvemodus lagrer bare på denne telefonen.";
+  return `Innlogget som ${ui.email || "ukjent e-post"} · ${roleLabel(role())}`;
+}
+
 async function persist() {
   if (!state) return;
   materialize(state, today());
@@ -117,10 +128,18 @@ async function persist() {
     saveLocal(state);
     return;
   }
-  if (role() !== "parent") return;
-  quietUntil = Date.now() + 1500;
-  await saveCloud(client, baseline, state);
+  if (role() !== "parent") {
+    throw new Error(`${identityLine()} Bare en forelder kan lagre beløp og oppgaver.`);
+  }
+  quietUntil = Date.now() + 4000;
+  try {
+    await saveCloud(client, baseline, state);
+  } catch (error) {
+    quietUntil = 0;
+    throw new Error(`${error.message || "Kunne ikke lagre."} ${identityLine()}`);
+  }
   remember();
+  if (!ui.notice) ui.notice = "Lagret.";
 }
 
 function cloudChild() {
@@ -156,6 +175,8 @@ async function commit(work) {
     await persist();
     render();
   } catch (error) {
+    if (baseline) state = structuredClone(baseline);
+    ui.notice = "";
     ui.error = error.message || "Kunne ikke lagre.";
     render();
   } finally {
@@ -256,8 +277,23 @@ async function refreshMemberBody() {
   ui.email = session.user.email || "";
   const claim = await client.rpc("claim_membership");
   if (claim.error) {
+    member = null;
+    state = null;
+    baseline = null;
     ui.authView = "denied";
-    ui.error = "Kunne ikke sjekke familielisten. Kjør supabase/schema.sql på nytt.";
+    const message = claim.error.message || "";
+    ui.error = /schema|claim_membership|function/i.test(message)
+      ? "Kunne ikke sjekke familielisten. Kjør supabase/schema.sql på nytt."
+      : message;
+    render();
+    return;
+  }
+  if (claim.data && claim.data.ok === false) {
+    member = null;
+    state = null;
+    baseline = null;
+    ui.authView = "denied";
+    ui.error = claim.data.message || `${ui.email || "Denne kontoen"} har ingen rolle.`;
     render();
     return;
   }
@@ -265,6 +301,7 @@ async function refreshMemberBody() {
   if (error || !data) {
     member = null;
     ui.authView = "denied";
+    ui.error = ui.error || `${ui.email || "Denne kontoen"} har ingen rolle. E-posten må ligge i familielisten som forelder eller Fugl.`;
     render();
     return;
   }
@@ -290,9 +327,12 @@ async function refreshMemberBody() {
 }
 
 function scheduleReload() {
-  if (Date.now() < quietUntil || ui.screen || typing()) return;
+  if (ui.busy || Date.now() < quietUntil || ui.screen || typing()) return;
   clearTimeout(scheduleReload.timer);
-  scheduleReload.timer = setTimeout(() => refreshMember(), 500);
+  scheduleReload.timer = setTimeout(() => {
+    if (ui.busy || Date.now() < quietUntil || ui.screen || typing()) return;
+    queueRefresh();
+  }, 500);
 }
 
 function typing() {
@@ -837,8 +877,16 @@ function startConfetti() {
 }
 
 if ("serviceWorker" in navigator) {
+  let reloading = false;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloading) return;
+    if (document.querySelector("[data-form='save-chore'], [data-form='save-duty']")) return;
+    reloading = true;
+    location.reload();
+  });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
   });
 }
 
