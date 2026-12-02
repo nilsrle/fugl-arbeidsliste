@@ -126,7 +126,7 @@ Det du må gjøre én gang i GitHub:
 2. Gå til Settings → Pages.
 3. Under Build and deployment, sett Source til **GitHub Actions**.
 4. Merge pull requesten til `main`.
-5. Vent til oppdraget «Publiser til GitHub Pages» er grønt.
+5. Vent til oppdraget «Publiser til GitHub Pages» er grønt. Oppdraget som heter Jekyll skal ikke publisere siden.
 6. Siden skal da ligge på https://nilsrle.github.io/fugl-arbeidsliste/
 
 Første gangen kan GitHub spørre om miljøet `github-pages` skal godkjennes. Godkjenn det.
@@ -211,7 +211,9 @@ Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men 
 
 ## Endre oppgaver, beløp og ukeplan
 
-Alt gjøres i appen, på en telefon som er logget inn som forelder. Øverst står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Ikke innlogget» og at endringene bare lagres på telefonen. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase.
+Alt gjøres i appen, på en telefon som er logget inn som forelder. Øverst står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Ikke innlogget» og at endringene bare lagres på telefonen. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase. Etter en ny versjon: lukk hjemskjerm-appen helt og åpne den igjen, så telefonen ikke bruker et gammelt eksemplar.
+
+Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase → SQL Editor. Google-adressen må stå i `allowed_emails` med rollen `parent`, og den samme adressen må stå i `members`.
 
 - Oppgaver: pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, «ferdig når», forklaring, bilde, eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst.
 - Hverdagsplikter ligger under oppgavene.

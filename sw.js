@@ -1,4 +1,4 @@
-const CACHE = "fugl-v3";
+const CACHE = "fugl-v4";
 const ASSETS = [
   "./",
   "./index.html",

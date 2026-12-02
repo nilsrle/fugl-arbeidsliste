@@ -52,6 +52,21 @@ test("avvist skriving og tomt svar blir en synlig feil", async () => {
   assert.doesNotMatch(explainSaveError({ message: "permission denied for table chores" }, "chores"), /utløpt/);
 });
 
+test("svar med gammelt beløp og tomt svar uten feil blir avvist", async () => {
+  const before = materialize(blankState(), "2026-12-02");
+  const after = structuredClone(before);
+  upsertChore(after, { ...after.chores.find((item) => item.id === "gang"), amountKr: 15 });
+  const stale = (table, rows) => {
+    if (table !== "chores") return { data: rows, error: null };
+    return { data: rows.map((row) => ({ ...row, amount_kr: row.id === "gang" ? 70 : row.amount_kr })), error: null };
+  };
+  await assert.rejects(() => saveCloud(fakeClient(stale), before, after), /gang ble ikke skrevet/);
+  await assert.rejects(
+    () => saveCloud(fakeClient(() => ({ data: null, error: null })), before, after),
+    /tok ikke imot endringen i chores/,
+  );
+});
+
 function clientWithDeletes({ left = [], role = "parent", writes = [] } = {}) {
   return {
     rpc(name) {

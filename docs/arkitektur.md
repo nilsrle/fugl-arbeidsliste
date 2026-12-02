@@ -54,7 +54,13 @@ Forelder har dock med Oppgaver, Godkjenn, Penger, Uker og Mer. Oppgavelisten åp
 
 ## Service worker
 
-`sw.js` cacher med nettverk først og faller tilbake til cache når telefonen er offline. `CACHE` er `fugl-v3`. Øk den når en ny versjon skal erstatte det iPhone har lagret. Registreringen bruker `updateViaCache: "none"` og laster siden på nytt når en ny worker tar over.
+`sw.js` cacher med nettverk først og faller tilbake til cache når telefonen er offline. `CACHE` er `fugl-v4`. `index.html` henter `app.js?v=4`. En adresse med spørretegn går utenom den gamle workeren, som bare fanger kall uten søkestreng. Registreringen bruker `updateViaCache: "none"` og laster siden på nytt når en ny worker tar over en side som allerede hadde en worker.
+
+Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount`, `upsertChore` setter `amountKr`, `choreToRow` skriver kolonnen `amount_kr`, og `saveCloud` upsert-er raden i `public.chores` med `onConflict: id`. Svaret fra `.select()` må inneholde raden, og `amount_kr` i svaret må være det samme tallet som ble sendt. Tomt svar eller et svar med det gamle beløpet, uten feilfelt, er likevel en feil. Det var slik den publiserte utgaven før `fugl-v4` kunne si at lagringen gikk bra selv om ingen rad ble endret.
+
+## Sjekk av innlogging
+
+`docs/diagnose.sql` kan kjøres i SQL Editor. Den viser `auth.users`, `allowed_emails`, `members` og `chores.amount_kr`. Rollen i appen kommer fra `members.role`. Skriving krever at `member_role()` finner samme e-post i `allowed_emails` og returnerer `parent`.
 
 ## Påminnelse
 

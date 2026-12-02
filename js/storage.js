@@ -149,12 +149,22 @@ function rejectedWrite(table) {
   return new Error(`Supabase tok ikke imot endringen i ${table}. Ingenting ble bekreftet lagret.`);
 }
 
-async function expectWrite(result, table, expected) {
-  if (result.error) throw new Error(explainSaveError(result.error, table));
-  if (expected > 0 && (!Array.isArray(result.data) || result.data.length < expected)) {
-    throw rejectedWrite(table);
+function confirmUpsert(sent, returned, table) {
+  if (!Array.isArray(returned) || returned.length < sent.length) throw rejectedWrite(table);
+  if (table !== "chores") return returned;
+  for (const row of sent) {
+    const back = returned.find((item) => item.id === row.id);
+    if (!back || Number(back.amount_kr) !== Number(row.amount_kr)) {
+      const got = back ? `${back.amount_kr} kr` : "ingen rad";
+      throw new Error(`Beløpet for ${row.id} ble ikke skrevet til public.chores. Supabase svarte med ${got}, ikke ${row.amount_kr} kr.`);
+    }
   }
-  return result.data;
+  return returned;
+}
+
+async function expectWrite(result, table, sent) {
+  if (result.error) throw new Error(explainSaveError(result.error, table));
+  return confirmUpsert(sent, result.data, table);
 }
 
 function rowDiff(beforeRows, afterRows, key = "id") {
@@ -214,7 +224,7 @@ async function applyPlan(client, table, diff, key = "id") {
     if (missing.length) await confirmRemoved(client, table, key, missing);
   }
   if (upserts.length) {
-    await expectWrite(await client.from(table).upsert(upserts, { onConflict: key }).select(), table, upserts.length);
+    await expectWrite(await client.from(table).upsert(upserts, { onConflict: key }).select(), table, upserts);
   }
 }
 
@@ -260,7 +270,7 @@ export async function saveCloud(client, beforeState, afterState) {
   await applyPlan(client, "duty_checks", plan.dutyChecks);
   await applyPlan(client, "allowed_emails", plan.emails, "email");
   if (plan.settings) {
-    await expectWrite(await client.from("settings").upsert(plan.settings, { onConflict: "id" }).select(), "settings", 1);
+    await expectWrite(await client.from("settings").upsert(plan.settings, { onConflict: "id" }).select(), "settings", [plan.settings]);
   }
 }
 

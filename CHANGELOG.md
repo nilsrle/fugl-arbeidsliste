@@ -1,5 +1,12 @@
 # Endringslogg
 
+## 1.0.3 – 2026-12-02
+
+- Den publiserte siden kjørte fortsatt JavaScript fra før lagringssjekken. Der ble et Supabase-svar uten feil godtatt selv om ingen rad kom tilbake, så beløpet i `public.chores` kunne bli stående.
+- Lagring krever nå at svaret inneholder raden, og at `amount_kr` i svaret er tallet som ble sendt. Hurtigbufferen er `fugl-v4`, og `index.html` henter skriptet med `?v=4` så den gamle workeren ikke serverer det.
+- Jekyll-oppdraget publiserer ikke lenger. Det kjørte etter den statiske publiseringen og la ut en eldre utgave.
+- `docs/diagnose.sql` viser om Google-e-posten ligger i familielisten som forelder, og hva `chores.amount_kr` er.
+
 ## 1.0.2 – 2026-12-02
 
 - Barnets startside er bare ukesbanneret og gjøremålene. Streak, opptjent beløp, fuglen med antrekk og forklaringene ligger i fanen Meg.
