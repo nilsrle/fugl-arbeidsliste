@@ -8,6 +8,7 @@ import {
   formatKr,
   formatRange,
   groupsOf,
+  occurrenceLabel,
   instanceSort,
   isHere,
   nextPeriodStart,
@@ -216,7 +217,7 @@ function choiceSection(state, period) {
     ${group.remaining.map((chore) => `
       <article class="chore">
         <div class="chore-body">
-          <div class="chore-top"><h2>${e(chore.title)}</h2><span class="price">${e(formatKr(chore.amountKr))}</span></div>
+          <div class="chore-top"><h2>${e(occurrenceLabel(chore, group.chores))}</h2><span class="price">${e(formatKr(chore.amountKr))}</span></div>
           <button class="ghost" type="button" data-action="pick" data-id="${e(chore.id)}">Velg denne</button>
         </div>
       </article>`).join("")}
@@ -224,6 +225,8 @@ function choiceSection(state, period) {
 }
 
 function choreCard(item, vm, interactive) {
+  const peers = vm.state.instances.filter((other) => other.periodId === item.periodId);
+  const title = occurrenceLabel(item, peers, vm.state.chores);
   const criteria = item.doneCriteria || [];
   const open = item.status === "open";
   const badge = item.status === "pending" ? `<span class="pill coral">Venter</span>`
@@ -235,11 +238,11 @@ function choreCard(item, vm, interactive) {
   const image = safeImage(item.instructionImage);
   return `
     <article class="chore ${e(item.status)}">
-      <button class="check" type="button" data-action="toggle" data-id="${e(item.id)}" aria-pressed="${item.checked ? "true" : "false"}" ${open && interactive ? "" : "disabled"} aria-label="${item.checked ? "Ferdig" : "Ikke ferdig"}: ${e(item.title)}">
+      <button class="check" type="button" data-action="toggle" data-id="${e(item.id)}" aria-pressed="${item.checked ? "true" : "false"}" ${open && interactive ? "" : "disabled"} aria-label="${item.checked ? "Ferdig" : "Ikke ferdig"}: ${e(title)}">
         <span class="box"></span>
       </button>
       <div class="chore-body">
-        <div class="chore-top"><h2>${e(item.title)}</h2>${badge}</div>
+        <div class="chore-top"><h2>${e(title)}</h2>${badge}</div>
         <div class="inline">${area}</div>
         ${item.reviewNote ? `<p class="warn">${e(item.reviewNote)}</p>` : ""}
         ${criteria.length && open ? `<div class="criteria">${criteria.map((line) => `
@@ -336,16 +339,16 @@ function choresTab(vm) {
   return `
     <section class="card">
       <h3>Oppgaver</h3>
-      <p class="tiny">${current ? `Fugl har huket av ${done} denne uken.` : "Ingen aktiv uke nå."} Endringer i åpne oppgaver sees med en gang. En innsendt eller stengt uke endres ikke. Neste uke får en ny liste.</p>
+      <p class="tiny">${current ? `Fugl har huket av ${done} denne uken.` : "Ingen aktiv uke nå."} Endringer i åpne oppgaver sees med en gang. En innsendt eller stengt uke endres ikke. Neste uke får en ny liste. Trykk «En gang til» for å ha samme oppgave to ganger. De vises som (1/2) og (2/2).</p>
       ${chores.map((chore) => `
         <div class="edit-row">
           <button class="tiny-btn" type="button" data-action="chore-up" data-id="${e(chore.id)}" aria-label="Flytt opp">↑</button>
           <button class="tiny-btn" type="button" data-action="chore-down" data-id="${e(chore.id)}" aria-label="Flytt ned">↓</button>
           <button class="edit-main" type="button" data-action="edit-chore" data-id="${e(chore.id)}">
-            <span>${e(chore.title)}</span><span class="price">${e(formatKr(chore.amountKr))}</span>
+            <span>${e(occurrenceLabel(chore, chores))}</span><span class="price">${e(formatKr(chore.amountKr))}</span>
           </button>
         </div>
-        <p class="tiny">${chore.egetOmrade ? "Eget område. " : ""}${chore.choiceGroup ? `Valggruppe ${e(chore.choiceGroup)}, velg ${chore.choicePick}.` : ""}</p>
+        <p class="tiny"><button class="text-btn" type="button" data-action="duplicate-chore" data-id="${e(chore.id)}">En gang til</button>${chore.egetOmrade ? " Eget område." : ""}${chore.choiceGroup ? ` Valggruppe ${e(chore.choiceGroup)}, velg ${chore.choicePick}.` : ""}</p>
       `).join("")}
       <form class="add-row" data-form="add-chore">
         <input name="title" placeholder="Ny oppgave" maxlength="80" required aria-label="Ny oppgave">
@@ -420,7 +423,7 @@ function approveTab(vm) {
         <h3>${e(formatRange(period.start, period.end))}</h3>
         <p class="tiny">${over ? "Uken er over. Hvis du sender tilbake, gir oppgaven ingen penger og flyttes ikke videre." : "Send tilbake først hvis noe må gjøres på nytt. Godkjenn tar alt som fortsatt venter."} ${e(payerName(payerFor(period, vm.state.settings)))} betaler det som godkjennes.</p>
         ${items.map((item) => `
-          <label class="checkline"><input type="checkbox" name="back" value="${e(item.id)}"> ${e(item.title)} · ${e(formatKr(item.amountKr))}</label>
+          <label class="checkline"><input type="checkbox" name="back" value="${e(item.id)}"> ${e(occurrenceLabel(item, items, vm.state.chores))} · ${e(formatKr(item.amountKr))}</label>
         `).join("")}
         <label class="field"><span>Beskjed hvis noe må gjøres på nytt</span><textarea name="note" rows="3" placeholder="Speilet er ikke klart."></textarea></label>
         <button class="primary" type="button" data-action="approve" data-period="${e(periodId)}">Godkjenn det som venter</button>
@@ -464,7 +467,7 @@ function weeksTab(vm) {
           <option value="mor" ${period.payerOverride === "mor" ? "selected" : ""}>Mamma</option>
         </select>
       </label>
-      ${instances.map((item) => `<p class="status-line"><span>${e(item.title)}</span><span>${e(STATUS_ITEM[item.status] || item.status)} · ${e(formatKr(item.amountKr))}</span></p>`).join("")}
+      ${instances.map((item) => `<p class="status-line"><span>${e(occurrenceLabel(item, instances, vm.state.chores))}</span><span>${e(STATUS_ITEM[item.status] || item.status)} · ${e(formatKr(item.amountKr))}</span></p>`).join("")}
     </details>
   `).join("")}</section>`;
 }

@@ -55,13 +55,65 @@ export const SEED_CHORES = [
     choicePick: null,
   },
   {
-    id: "oppvask",
+    id: "oppvask-1",
     title: "Ta ut av oppvaskmaskin",
     amountKr: 50,
     position: 2,
     active: true,
     doneCriteria: ["Alt er tatt ut", "Bestikk i skuffen"],
     instructions: "Tøm maskinen og sett ting der de pleier å stå.",
+    instructionImage: null,
+    egetOmrade: false,
+    choiceGroup: null,
+    choicePick: null,
+  },
+  {
+    id: "oppvask-2",
+    title: "Ta ut av oppvaskmaskin",
+    amountKr: 50,
+    position: 3,
+    active: true,
+    doneCriteria: ["Alt er tatt ut", "Bestikk i skuffen"],
+    instructions: "Tøm maskinen og sett ting der de pleier å stå.",
+    instructionImage: null,
+    egetOmrade: false,
+    choiceGroup: null,
+    choicePick: null,
+  },
+  {
+    id: "klaer-1",
+    title: "Brett klær",
+    amountKr: 40,
+    position: 4,
+    active: true,
+    doneCriteria: ["Klærne er brettet", "Lagt der de skal være"],
+    instructions: "Brett de rene klærne og legg dem i skapet eller skuffen.",
+    instructionImage: null,
+    egetOmrade: false,
+    choiceGroup: null,
+    choicePick: null,
+  },
+  {
+    id: "klaer-2",
+    title: "Brett klær",
+    amountKr: 40,
+    position: 5,
+    active: true,
+    doneCriteria: ["Klærne er brettet", "Lagt der de skal være"],
+    instructions: "Brett de rene klærne og legg dem i skapet eller skuffen.",
+    instructionImage: null,
+    egetOmrade: false,
+    choiceGroup: null,
+    choicePick: null,
+  },
+  {
+    id: "middag",
+    title: "Hjelp til med middag",
+    amountKr: 40,
+    position: 6,
+    active: true,
+    doneCriteria: ["Du har hjulpet med det du ble bedt om", "Ryddet etter deg"],
+    instructions: "Spør Mamma eller Nils hva du kan hjelpe med. Gjør det, og rydd det du har brukt.",
     instructionImage: null,
     egetOmrade: false,
     choiceGroup: null,
@@ -267,6 +319,21 @@ export function payerFor(period, settings) {
 
 export function payerName(payer) {
   return payer === "mor" ? "Mamma" : "Nils";
+}
+
+export function occurrenceLabel(item, items, chores = []) {
+  const key = item.title.trim().toLowerCase();
+  const same = items.filter((other) => other.title.trim().toLowerCase() === key);
+  if (same.length < 2) return item.title;
+  const rank = (entry) => {
+    if (Number.isFinite(entry.position)) return entry.position;
+    const chore = chores.find((candidate) => candidate.id === entry.choreId);
+    if (chore && Number.isFinite(chore.position)) return chore.position;
+    return entry.sortOrder ?? 0;
+  };
+  const ordered = same.slice().sort((a, b) => rank(a) - rank(b) || String(a.id).localeCompare(String(b.id)));
+  const index = ordered.findIndex((other) => other.id === item.id) + 1;
+  return `${item.title} (${index}/${ordered.length})`;
 }
 
 export function groupsOf(chores) {
@@ -621,7 +688,8 @@ export function approvePending(state, periodId, today, nowIso = new Date().toISO
   for (const instance of pending) {
     instance.status = "approved";
     choreKr += instance.amountKr;
-    detail.push({ title: instance.title, amountKr: instance.amountKr });
+    const weekItems = state.instances.filter((item) => item.periodId === periodId);
+    detail.push({ title: occurrenceLabel(instance, weekItems, state.chores), amountKr: instance.amountKr });
   }
   const approvedCount = state.instances.filter((item) => item.periodId === periodId && item.status === "approved").length;
   let bonusKr = 0;
@@ -727,6 +795,22 @@ export function upsertChore(state, input) {
   else state.chores.push(chore);
   applyChoreToOpen(state, chore);
   return { ok: true, chore };
+}
+
+export function duplicateChore(state, id) {
+  const source = state.chores.find((chore) => chore.id === id);
+  if (!source) return { ok: false, message: "Fant ikke oppgaven." };
+  const copy = {
+    ...source,
+    id: `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    doneCriteria: [...(source.doneCriteria || [])],
+    position: source.position + 1,
+  };
+  for (const chore of state.chores) {
+    if (chore.id !== source.id && chore.position >= copy.position) chore.position += 1;
+  }
+  state.chores.push(copy);
+  return { ok: true, chore: copy };
 }
 
 export function deleteChore(state, id) {

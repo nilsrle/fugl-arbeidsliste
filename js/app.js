@@ -2,8 +2,10 @@ import {
   approvePending,
   deleteChore,
   deleteDuty,
+  duplicateChore,
   markPaid,
   materialize,
+  occurrenceLabel,
   osloToday,
   payerName,
   periodForDate,
@@ -430,6 +432,13 @@ async function onAction(button) {
     await commit(() => reorderDuty(state, button.dataset.id, action === "duty-up" ? -1 : 1));
     return;
   }
+  if (action === "duplicate-chore") {
+    await commit(() => {
+      if (!changed(duplicateChore(state, button.dataset.id))) return false;
+      ui.notice = "Lagt til en gang til. Du kan endre beløp og tekst på kopien.";
+    });
+    return;
+  }
   if (action === "delete-chore") {
     if (!confirm("Slette oppgaven? Åpne uker mister den. Allerede innsendte uker beholdes.")) return;
     await commit(() => {
@@ -455,8 +464,10 @@ async function onAction(button) {
     await commit(async () => {
       const result = submitWeek(state, button.dataset.period, today());
       if (!changed(result)) return false;
-      const lines = result.instances.map((item) => `${item.title} (${formatKr(item.amountKr)})`).join("\n");
-      const missed = result.missed?.length ? `\n\nIkke gjort, og gir ikke penger:\n${result.missed.map((item) => item.title).join("\n")}` : "";
+      const weekItems = state.instances.filter((item) => item.periodId === button.dataset.period);
+      const label = (item) => occurrenceLabel(item, weekItems, state.chores);
+      const lines = result.instances.map((item) => `${label(item)} (${formatKr(item.amountKr)})`).join("\n");
+      const missed = result.missed?.length ? `\n\nIkke gjort, og gir ikke penger:\n${result.missed.map((item) => label(item)).join("\n")}` : "";
       await tell(topics(state.settings.ntfyNils, state.settings.ntfyMor), {
         title: "Venter på godkjenning",
         body: `Fugl har sendt inn uken ${formatRange(state.periods[button.dataset.period].start, state.periods[button.dataset.period].end)}.\n\n${lines}${missed}`,
@@ -587,7 +598,8 @@ async function onSubmit(form) {
       const result = sendBack(state, form.dataset.period, ids, form.note.value, today());
       if (!changed(result)) return false;
       const period = state.periods[form.dataset.period];
-      const names = result.instances.map((item) => item.title).join(", ");
+      const weekItems = state.instances.filter((item) => item.periodId === form.dataset.period);
+      const names = result.instances.map((item) => occurrenceLabel(item, weekItems, state.chores)).join(", ");
       const ending = result.missed ? " Uken er over, så dette gir ingen penger." : " Du kan rette det og sende inn på nytt.";
       await tell([state.settings.ntfyFugl], {
         title: "Se på oppgaven igjen",

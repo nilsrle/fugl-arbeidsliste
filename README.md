@@ -36,7 +36,13 @@ Standardoppgavene er:
 | --- | ---: |
 | Vask badet oppe | 80 kr |
 | Vask og rydd skogangen | 70 kr |
-| Ta ut av oppvaskmaskin | 50 kr |
+| Ta ut av oppvaskmaskin (1/2) | 50 kr |
+| Ta ut av oppvaskmaskin (2/2) | 50 kr |
+| Brett klær (1/2) | 40 kr |
+| Brett klær (2/2) | 40 kr |
+| Hjelp til med middag | 40 kr |
+
+Samme navn to ganger er to egne oppgaver. De vises som (1/2) og (2/2). Hver kan ha sitt beløp og sin forklaring. Forelder trykker «En gang til» for å legge inn en kopi.
 
 Foreldre kan endre beløpene. Beløpet som gjelder, er det som sto på oppgaven da den ble sendt inn. Senere endringer gjelder åpne oppgaver og fremtidige uker, ikke det som allerede er sendt inn eller godkjent.
 
@@ -205,7 +211,7 @@ Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men 
 
 Alt gjøres i appen, på en telefon som er logget inn som forelder.
 
-- Oppgaver: pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, «ferdig når», forklaring, bilde, eget område eller valggruppe. Legg til nederst.
+- Oppgaver: pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, «ferdig når», forklaring, bilde, eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst.
 - Hverdagsplikter ligger under oppgavene.
 - Bonus, startdato, hvem som betaler, og standard påminnelse ligger under Mer.
 - Hvem som betaler én bestemt uke, ligger under Uker.

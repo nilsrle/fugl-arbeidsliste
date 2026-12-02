@@ -44,6 +44,7 @@ Foreldre kan legge til, gi nytt navn, slette og flytte oppgaver med noen få try
 - Innsendt, godkjent eller stengt oppgave beholdes som den var.
 - En ny uke bygges når den starter, fra katalogen slik den er da.
 - Slettes en oppgave, forsvinner den fra åpne uker. Det som allerede er sendt inn, blir liggende til en forelder har tatt stilling til det.
+- «En gang til» lager en egen kopi. To oppgaver med samme navn vises som (1/2) og (2/2), og hver kan godkjennes for seg.
 
 ## Hverdagsplikter
 

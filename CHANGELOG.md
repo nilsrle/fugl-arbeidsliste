@@ -16,4 +16,5 @@ Første versjon av Fugls oppgaver.
 - Påminnelse midt i uken. Fugl kan velge sin egen dag og tid. Standard er tirsdag klokken 18.
 - Google-innlogging for Fugl, Mamma og Nils, med tillatte e-poster og RLS. Prøvemodus med localStorage når Supabase ikke er satt opp.
 - Uken omtales som hos Mamma og Nils. Maskoten heter fuglen, ikke kyllingen.
+- Standarduken har sju oppgaver: bad, gang, oppvask to ganger, brette klær to ganger, og hjelp til middag. Like navn vises som (1/2) og (2/2). Forelder kan trykke «En gang til».
 - Ukeplan fra fredag 11. desember 2026, annenhver uke, fredag til fredag. Kan endres i appen.

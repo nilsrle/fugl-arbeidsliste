@@ -422,8 +422,16 @@ insert into public.chores (id, title, amount_kr, position, done_criteria, instru
     'Spray speilet og vasken, tørk over, og heng håndkleet på kroken. Bytt pose hvis søppelet er fullt.'),
   ('gang', 'Vask og rydd skogangen', 70, 1, '["Sko på plass","Gulvet er ryddet"]'::jsonb,
     'Sett skoene på plass og kost eller tørk gulvet.'),
-  ('oppvask', 'Ta ut av oppvaskmaskin', 50, 2, '["Alt er tatt ut","Bestikk i skuffen"]'::jsonb,
-    'Tøm maskinen og sett ting der de pleier å stå.')
+  ('oppvask-1', 'Ta ut av oppvaskmaskin', 50, 2, '["Alt er tatt ut","Bestikk i skuffen"]'::jsonb,
+    'Tøm maskinen og sett ting der de pleier å stå.'),
+  ('oppvask-2', 'Ta ut av oppvaskmaskin', 50, 3, '["Alt er tatt ut","Bestikk i skuffen"]'::jsonb,
+    'Tøm maskinen og sett ting der de pleier å stå.'),
+  ('klaer-1', 'Brett klær', 40, 4, '["Klærne er brettet","Lagt der de skal være"]'::jsonb,
+    'Brett de rene klærne og legg dem i skapet eller skuffen.'),
+  ('klaer-2', 'Brett klær', 40, 5, '["Klærne er brettet","Lagt der de skal være"]'::jsonb,
+    'Brett de rene klærne og legg dem i skapet eller skuffen.'),
+  ('middag', 'Hjelp til med middag', 40, 6, '["Du har hjulpet med det du ble bedt om","Ryddet etter deg"]'::jsonb,
+    'Spør Mamma eller Nils hva du kan hjelpe med. Gjør det, og rydd det du har brukt.')
 on conflict (id) do nothing;
 
 -- Bytt ut adressene med de ekte Google-kontoene.
