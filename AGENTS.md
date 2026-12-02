@@ -60,7 +60,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. |
 | `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt. |
 | `scripts/remind.mjs` | Timevis påminnelse. Bruker service role bare her, aldri i nettleseren. |
-| `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`. Dette er den eneste publiseringen. |
+| `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`. Opplasting og publisering er to jobber i samme kjøring. Dette er den eneste publiseringen. |
 | `.github/workflows/reminder.yml` | Kjører `scripts/remind.mjs` hver time. |
 | `docs/diagnose.sql` | Spørringer Nils kan kjøre i SQL Editor for å se e-post, user_id, roller og beløp. |
 

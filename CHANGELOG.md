@@ -1,5 +1,9 @@
 # Endringslogg
 
+## 1.0.6 – 2026-12-02
+
+- GitHub Pages lastes opp i en egen jobb før publisering. Artifacten `github-pages` finnes først når opplastingsjobben er ferdig, så publisering i samme jobb fant 0 filer.
+
 ## 1.0.5 – 2026-12-02
 
 - Setningen om at hverdagsplikter ikke gir penger er tatt bort fra Fugls fane Meg. Foreldrenes tekst er uendret.
