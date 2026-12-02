@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Fugl med sjekkliste">
+  <rect width="512" height="512" fill="#fffaf3"/>
+  <ellipse cx="256" cy="430" rx="150" ry="22" fill="#f3d7b0"/>
+  <path d="M118 360c18 48 250 52 286 2-28 28-250 30-286-2z" fill="#ffb347"/>
+  <ellipse cx="250" cy="268" rx="168" ry="162" fill="#ffd24a" stroke="#ff7a59" stroke-width="16"/>
+  <path d="M214 118c10-36 28-48 36-16 10-40 40-44 42-4" fill="#ffd24a" stroke="#ff7a59" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M96 250c-36 16-48 70-12 86 32-12 44-50 28-82z" fill="#ff9a3c" stroke="#ff7a59" stroke-width="14"/>
+  <ellipse cx="196" cy="246" rx="34" ry="38" fill="#5c3a1e"/>
+  <ellipse cx="292" cy="246" rx="34" ry="38" fill="#5c3a1e"/>
+  <circle cx="208" cy="234" r="11" fill="#fff"/>
+  <circle cx="304" cy="234" r="11" fill="#fff"/>
+  <path d="M214 292c14 16 36 16 50 0" fill="none" stroke="#e8892a" stroke-width="10" stroke-linecap="round"/>
+  <path d="M224 296c8 18 28 18 36 0" fill="#ff8a3d"/>
+  <ellipse cx="150" cy="292" rx="22" ry="14" fill="#ffb3c0"/>
+  <ellipse cx="338" cy="292" rx="22" ry="14" fill="#ffb3c0"/>
+  <path d="M196 400c16 22 22 34 8 34s-22-12-26-30" fill="none" stroke="#ff7a59" stroke-width="12" stroke-linecap="round"/>
+  <path d="M292 400c16 22 26 34 8 34s-22-12-26-30" fill="none" stroke="#ff7a59" stroke-width="12" stroke-linecap="round"/>
+  <rect x="248" y="300" width="168" height="150" rx="18" fill="#fffaf3" stroke="#ff7a59" stroke-width="10"/>
+  <rect x="292" y="274" width="80" height="36" rx="10" fill="#ffb347" stroke="#ff7a59" stroke-width="8"/>
+  <circle cx="332" cy="292" r="6" fill="#fffaf3"/>
+  <circle cx="278" cy="348" r="16" fill="#3cb371"/>
+  <path d="M270 348l6 6 12-14" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="304" y="340" width="86" height="10" rx="5" fill="#ffc2c8"/>
+  <circle cx="278" cy="386" r="16" fill="#3cb371"/>
+  <path d="M270 386l6 6 12-14" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="304" y="378" width="74" height="10" rx="5" fill="#ffc2c8"/>
+  <circle cx="278" cy="424" r="16" fill="#3cb371"/>
+  <path d="M270 424l6 6 12-14" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="304" y="416" width="80" height="10" rx="5" fill="#ffc2c8"/>
+</svg>

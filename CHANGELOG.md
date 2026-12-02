@@ -1,0 +1,18 @@
+# Endringslogg
+
+## 1.0.0 – 2026-12-02
+
+Første versjon av Fugls oppgaver.
+
+- Mobil side på norsk, med kyllinglogo, PWA-oppsett og publisering til GitHub Pages.
+- Fugls visning med store avhukinger, forklaring, «ferdig når», eget område og «velg X av Y».
+- Foreldre kan legge til, endre, slette og flytte oppgaver og hverdagsplikter fra telefonen.
+- Hver oppgave har sitt eget beløp. Standard er 80, 70 og 50 kr. Hun tjener bare det en forelder godkjenner.
+- Bonus når et valgt antall oppgaver er godkjent i uken. Standard er 50 kr ved 3 oppgaver. Ingen pengebonus for uker på rad.
+- Synlig teller for uker på rad, uten penger. Fuglen får nye antrekk etter hele uker, og reiret fylles med mynter.
+- Fullfør uke sender inn og stenger uken. Uferdige oppgaver gir ingen penger og flyttes ikke til neste uke. Neste uke starter med en ny liste. En uke som tar slutt uten innsending, stenges på samme måte.
+- Forelder godkjenner eller sender tilbake med én beskjed. Etter fristen gir tilbakesending ingen penger.
+- Utbetaling varsles til den som skal betale, via ntfy. Foreldre ser ubetalt beløp og kan markere som betalt.
+- Påminnelse midt i uken. Fugl kan velge sin egen dag og tid. Standard er tirsdag klokken 18.
+- Google-innlogging for Fugl, Nils og mamma, med tillatte e-poster og RLS. Prøvemodus med localStorage når Supabase ikke er satt opp.
+- Ukeplan fra fredag 11. desember 2026, annenhver uke, fredag til fredag. Kan endres i appen.

@@ -1,1 +1,228 @@
-# fugl-arbeidsliste
+# Fugls oppgaver
+
+En enkel, mobil arbeidsliste for Fugl. Hun huker av oppgaver på telefonen sin. Nils og mamma godkjenner, ser hva som er tjent, og kan endre listen fra sin egen telefon.
+
+Siden er statisk og skal ligge på GitHub Pages:
+
+https://nilsrle.github.io/fugl-arbeidsliste/
+
+Før Supabase er koblet på, virker appen i prøvemodus. Da lagres alt bare på den telefonen du bruker.
+
+## Slik brukes den
+
+Fugl logger inn med Google-kontoen sin og ser en stor liste. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
+
+Når hun er fornøyd, trykker hun **Fullfør uke**. Da sendes de avhukede oppgavene til godkjenning. En forelder godkjenner, eller sender tilbake med én konkret beskjed. Først når en forelder godkjenner, telles pengene.
+
+Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp, ser historikk og markerer utbetaling som betalt.
+
+## Regler
+
+### Uker hos Nils
+
+Fugl er hos Nils annenhver uke, fra fredag til fredag. Første uke er fredag 11. desember 2026 til og med fredag 18. desember 2026. Neste uke starter fredag 25. desember 2026. Så hopper det 14 dager av gangen.
+
+En uke teller som «her» på ankomstdagen og på avreisedagen. Dagene imellom er hun et annet sted. Appen sier om hun er her, og når neste uke starter.
+
+Startdato, lengde på oppholdet og avstanden mellom ukene kan endres under Mer.
+
+### Penger
+
+Hver oppgave har sitt eget beløp i kroner. Fugl tjener beløpet for hver oppgave som blir godkjent, også når hun ikke gjør hele listen.
+
+Standardoppgavene er:
+
+| Oppgave | Beløp |
+| --- | ---: |
+| Vask badet oppe | 80 kr |
+| Vask og rydd skogangen | 70 kr |
+| Ta ut av oppvaskmaskin | 50 kr |
+
+Foreldre kan endre beløpene. Beløpet som gjelder, er det som sto på oppgaven da den ble sendt inn. Senere endringer gjelder åpne oppgaver og fremtidige uker, ikke det som allerede er sendt inn eller godkjent.
+
+Bonus: når et valgt antall oppgaver er godkjent i samme uke, legges et bonusbeløp på. Standard er 50 kr når 3 oppgaver er godkjent. Bonusen gis én gang per uke. Både antall og beløp kan endres. Det finnes ingen pengebonus for flere uker på rad.
+
+Hvem som betaler, kan være alltid Nils, alltid mamma, eller annenhver uke. En enkelt uke kan overstyres under Uker.
+
+### Fullfør uke
+
+Knappen sender inn det hun har huket av, og stenger uken.
+
+- Oppgaver hun har huket av, blir «venter på godkjenning».
+- Oppgaver hun ikke har huket av, blir «ikke gjort». De gir ingen penger.
+- Neste uke starter med en helt ny liste. Ingenting blir med videre.
+- Hun kan ikke åpne de stengte oppgavene igjen selv.
+
+Hvis uken tar slutt uten at hun har trykket Fullfør uke, stenges den likevel. Da gir ingen av de åpne oppgavene penger, heller ikke om hun hadde huket dem av uten å sende inn.
+
+En forelder kan sende en oppgave tilbake med én beskjed:
+
+- Er uken fortsatt i gang, åpnes akkurat den oppgaven igjen. Hun retter og trykker Fullfør uke på nytt.
+- Er uken over, blir oppgaven ikke godkjent. Den gir ingen penger, og den flyttes ikke til neste uke.
+
+Penger skrives først når en forelder godkjenner. Da varsles den som skal betale, og Fugl varsles om at det ble godkjent. Foreldre ser ubetalte beløp og kan markere dem som betalt.
+
+### Uker på rad
+
+Tallet på forsiden er antall uker på rad der hele listen ble sendt inn innen uken var slutt, og deretter godkjent. Det gir ikke penger. Det er bare for å se at hun holder det gående.
+
+En uke der noe ble stengt som «ikke gjort», bryter rekken. En uke som venter på godkjenning, kan fortsatt telle hvis alt var sendt inn i tide og blir godkjent.
+
+Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker. Reiret fylles med mynter etter hvor mye som er godkjent.
+
+### Valg, eget område og hverdagsplikter
+
+- Oppgaver uten valggruppe ligger alltid i ukens liste.
+- Oppgaver med samme valggruppenavn er en meny. Hun velger så mange som foreldrene har satt, for eksempel 1 av 2.
+- «Eget område» er en fast oppgave som legges inn på nytt hver uke. Den flyttes ikke over hvis den ikke blir gjort.
+- Hverdagsplikter er en egen, kort liste. De gir ikke penger og teller ikke på Fullfør uke. Avhukingen der gjelder bare den dagen.
+
+### Hva som skjer når foreldre endrer listen
+
+- Ny oppgave, nytt navn, nytt beløp, ny forklaring eller ny rekkefølge gjelder åpne oppgaver med en gang, og alle uker som ikke er stengt.
+- En uke som er sendt inn eller stengt, beholder oppgavene slik de var.
+- Sletting fjerner oppgaven fra åpne uker. Det som allerede er sendt inn, blir liggende til det er godkjent eller avvist.
+- Neste uke bygges fra listen slik den ser ut når uken starter.
+
+## Arkitektur
+
+Alt brukeren ser, er statiske filer: `index.html`, `css/app.css` og `js/`. Det er ingen byggestein. Reglene for uker, penger, streak og stenging ligger i `js/logic.js`, og testes med `node --test`.
+
+Når `js/config.js` har Supabase-URL og anon-nøkkel, logger familien inn med Google via Supabase Auth. Bare e-postadresser i `allowed_emails` får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
+
+- begge roller kan lese familiens data
+- barnet kan huke av, velge rekkefølge, sende inn uken og sette sin egen påminnelse
+- barnet ikke kan godkjenne, endre beløp, betale eller endre oppgavelisten
+- foreldre kan alt det
+
+Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter mellom Fugl og Forelder, så begge visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
+
+Varsler sendes til [ntfy.sh](https://ntfy.sh) rett fra telefonen når en uke sendes inn, godkjennes eller sendes tilbake. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag hver time (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender bare i den timen familien har valgt, eller timen etter hvis GitHub er sent ute. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen.
+
+## Kjøre lokalt
+
+```bash
+npm test
+python3 -m http.server 4173
+```
+
+Åpne http://127.0.0.1:4173/
+
+På localhost kan du legge `?dato=2026-12-15` etter adressen for å se en uke hun er hos Nils. Det virker ikke på GitHub Pages.
+
+## GitHub Pages
+
+Workflow-filen `.github/workflows/pages.yml` publiserer repoet når noe pushes til `main`.
+
+Det du må gjøre én gang i GitHub:
+
+1. Åpne repoet `nilsrle/fugl-arbeidsliste`.
+2. Gå til Settings → Pages.
+3. Under Build and deployment, sett Source til **GitHub Actions**.
+4. Merge pull requesten til `main`.
+5. Vent til oppdraget «Publiser til GitHub Pages» er grønt.
+6. Siden skal da ligge på https://nilsrle.github.io/fugl-arbeidsliste/
+
+Første gangen kan GitHub spørre om miljøet `github-pages` skal godkjennes. Godkjenn det.
+
+## Det du må gjøre selv
+
+Appen kan ikke opprette Google- eller Supabase-prosjektet for deg.
+
+1. Skru på GitHub Pages med kilde **GitHub Actions**, som over.
+2. Opprett et Supabase-prosjekt og kjør `supabase/schema.sql`. Bytt ut de tre eksempel-e-postene.
+3. Lim inn Project URL og anon-nøkkelen i `js/config.js`, og push til `main`.
+4. Lag en Google OAuth-klient og slå på Google-innlogging i Supabase. Legg inn adressene under.
+5. Installer ntfy, lag tre hemmelige emner, og lim dem inn under Mer.
+6. Legg inn `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY` som hemmeligheter i GitHub, hvis påminnelsen skal gå av seg selv.
+
+Anon-nøkkelen er laget for å ligge i nettleseren. Service role-nøkkelen skal bare ligge som hemmelighet i GitHub, aldri i `js/config.js`.
+
+## Supabase
+
+1. Gå til https://supabase.com og opprett et gratis prosjekt.
+2. Åpne SQL Editor, lim inn hele `supabase/schema.sql`, og kjør.
+3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Nils og mamma skal ha rollen `parent`. Fugl skal ha rollen `child`.
+4. Du kan også legge til adressene senere i appen, under Mer → Familien, når du selv er logget inn som forelder.
+5. Gå til Project Settings → API. Kopier Project URL og `anon` `public` nøkkelen.
+6. Lim dem inn i `js/config.js`:
+
+```js
+window.FUGL_CONFIG = {
+  supabaseUrl: "https://DITT-PROSJEKT.supabase.co",
+  supabaseAnonKey: "eyJ...",
+};
+```
+
+7. Commit og push. Ikke lim inn `service_role`.
+
+Etter dette må alle logge inn. Prøvedata fra telefonen blir ikke kopiert over.
+
+## Google-innlogging
+
+1. Gå til https://console.cloud.google.com og lag et prosjekt, eller bruk et du har.
+2. APIs & Services → OAuth consent screen. Velg External. Fyll inn appnavn, for eksempel «Fugls oppgaver», og din e-post.
+3. Mens appen står i test, legg inn de tre Gmail-adressene som testbrukere. Da slipper du Google-verifisering.
+4. APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.
+5. Under Authorized redirect URIs, legg inn nøyaktig:
+   `https://DITT-PROSJEKT.supabase.co/auth/v1/callback`
+6. Kopier Client ID og Client secret.
+7. I Supabase: Authentication → Sign In / Providers → Google. Lim inn ID og secret, og slå provideren på.
+8. Authentication → URL Configuration:
+   - Site URL: `https://nilsrle.github.io/fugl-arbeidsliste/`
+   - Redirect URLs, én per linje:
+     - `https://nilsrle.github.io/fugl-arbeidsliste/`
+     - `http://127.0.0.1:4173/`
+     - `http://localhost:4173/`
+
+På iPhone:
+
+1. Åpne https://nilsrle.github.io/fugl-arbeidsliste/ i Safari.
+2. Del → Legg til på Hjem-skjerm.
+3. Åpne ikonet, og logg inn derfra. Økten lagres i hjemskjerm-appen.
+4. Hvis telefonen åpner Safari i stedet, fullfør innloggingen der. Gå deretter tilbake til ikonet og logg inn én gang til, så husker ikonet deg.
+
+Fugl bør være innlogget med sin egen Google-konto på telefonen sin.
+
+## Varsling og påminnelse
+
+1. Installer appen ntfy på telefonene som skal få beskjed.
+2. I Fugls oppgaver, under Mer, trykk Lag ved hvert emne. Det lager et langt, tilfeldig navn.
+3. I ntfy, abonner på emnet. Nils abonnerer på sitt, mamma på sitt, Fugl på sitt.
+4. Trykk «Send testvarsel».
+5. Standard påminnelse er tirsdag klokken 18, norsk tid. Fugl kan velge en annen dag og et annet klokkeslett på sin side. Beskjeden går til Fugl, Nils og mamma, hvis emnene er fylt inn, og bare når det fortsatt er åpne oppgaver i en uke hun er hos Nils.
+
+For at påminnelsen skal gå uten at noen har appen åpen:
+
+1. GitHub-repoet → Settings → Secrets and variables → Actions.
+2. Legg inn `SUPABASE_URL` (samme Project URL).
+3. Legg inn `SUPABASE_SERVICE_ROLE_KEY` fra Supabase → Project Settings → API. Dette er den hemmelige nøkkelen.
+4. Oppdraget «Påminnelse» kjører hver time. Du kan også kjøre det manuelt med Run workflow. Da sendes et varsel med en gang hvis det finnes åpne oppgaver, så du kan teste.
+
+Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen.
+
+## Endre oppgaver, beløp og ukeplan
+
+Alt gjøres i appen, på en telefon som er logget inn som forelder.
+
+- Oppgaver: pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, «ferdig når», forklaring, bilde, eget område eller valggruppe. Legg til nederst.
+- Hverdagsplikter ligger under oppgavene.
+- Bonus, startdato, hvem som betaler, og standard påminnelse ligger under Mer.
+- Hvem som betaler én bestemt uke, ligger under Uker.
+
+Valggruppe: skriv samme gruppenavn på oppgavene hun kan velge mellom, og hvor mange hun skal velge. La feltet stå tomt hvis oppgaven alltid skal med.
+
+## Flytte til Vercel eller Netlify
+
+Siden har ingen byggestein og ingen absolutte stier. Du kan koble det samme repoet til Vercel eller Netlify og publisere rotmappen som den er.
+
+Etterpå:
+
+1. Sett den nye adressen som Site URL i Supabase.
+2. Legg den nye adressen inn under Redirect URLs. Behold GitHub Pages-adressen til du er ferdig med flyttingen.
+3. Google-klienten peker fortsatt bare på Supabase (`.../auth/v1/callback`). Den trenger ikke ny adresse.
+4. Du kan skru av GitHub Pages-oppdraget hvis du ikke lenger vil publisere der. Påminnelses-oppdraget kan bli stående.
+
+## Videre endringer
+
+Les `AGENTS.md` før du endrer noe. Oppdater README, `docs/regler.md` og `CHANGELOG.md` i samme endring når oppførselen endres.

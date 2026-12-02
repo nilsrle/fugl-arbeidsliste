@@ -1,0 +1,15 @@
+# For fremtidige agenter
+
+Dette repoet er Fugls arbeidsliste. Brukergrensesnittet er norsk bokmål. Hold teksten kort og hverdagslig.
+
+Når du endrer oppførsel, oppdater i samme endring:
+
+- `README.md`
+- `docs/regler.md` hvis regelen endres
+- `CHANGELOG.md`
+
+Ikke innfør at uferdige oppgaver flyttes til neste uke. Uken stenges ved «Fullfør uke» eller når perioden er over, og neste uke starter på nytt. Ikke knytt penger til uker på rad. Den eneste bonusen er «X godkjente oppgaver i perioden».
+
+Reglene som kan testes, ligger i `js/logic.js`. Kjør `node --test` etter endringer der. Ikke legg `service_role`-nøkkelen i repoet. Anon-nøkkelen i `js/config.js` er offentlig med vilje.
+
+GitHub Pages serverer rotmappen. Ikke innfør et byggesystem uten å oppdatere workflow og README.
