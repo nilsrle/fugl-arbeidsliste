@@ -56,7 +56,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `js/map.js` | Tilstand ↔ database-rader. |
 | `js/bird.js` | SVG for fuglen. |
 | `js/notify.js` | POST til ntfy.sh. |
-| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v5`. |
+| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v6`. |
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. |
 | `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt. |
 | `scripts/remind.mjs` | Timevis påminnelse. Bruker service role bare her, aldri i nettleseren. |

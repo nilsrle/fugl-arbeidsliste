@@ -1,5 +1,10 @@
 # Endringslogg
 
+## 1.0.5 – 2026-12-02
+
+- Setningen om at hverdagsplikter ikke gir penger er tatt bort fra Fugls fane Meg. Foreldrenes tekst er uendret.
+- Hurtigbufferen er `fugl-v6`, så iPhone henter den nye siden.
+
 ## 1.0.4 – 2026-12-02
 
 - Alle skriptene, også `storage.js`, hentes som `?v=5` og med `cache: no-cache`. Hurtigbufferen er `fugl-v5`. Offline bruker fortsatt den lagrede kopien.

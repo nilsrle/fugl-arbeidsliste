@@ -225,7 +225,6 @@ function weekRules(current, today, settings, unchecked, failed, streak) {
   else if (current.closed) lines.push("Uken er sendt inn. Neste uke starter med en helt ny liste.");
   else if (unchecked.length) lines.push(`${unchecked.length} ${unchecked.length === 1 ? "oppgave" : "oppgaver"} som ikke er huket av, blir stengt og gir ingen penger. Neste uke starter på nytt.`);
   else lines.push("Alt du har huket av, sendes til en forelder. Neste uke starter på nytt.");
-  lines.push("Hverdagsplikter hører med når du bor her. De gir ikke penger, og teller ikke på Fullfør uke.");
   return `<section class="card"><h3>Slik virker uken</h3>${lines.map((line) => `<p class="tiny">${e(line)}</p>`).join("")}</section>`;
 }
 
