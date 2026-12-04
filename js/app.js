@@ -48,6 +48,7 @@ import { renderApp } from "./render.js";
 import {
   OUTDATED_DATABASE,
   createClient,
+  familyRole,
   isConfigured,
   loadCloud,
   loadLocal,
@@ -89,7 +90,9 @@ const ui = {
 let state = null;
 let client = null;
 let mode = "local";
+// Medlemskapet i familien som er åpen. En konto kan være med i flere familier.
 let member = null;
+const FAMILY_KEY = "fugl-familie";
 let session = null;
 let quietUntil = 0;
 let celebrateTimer = null;
@@ -114,6 +117,21 @@ function today() {
 function role() {
   if (mode === "local") return ui.roleLocal;
   return member?.role || null;
+}
+
+function familyId() {
+  return member?.family_id || null;
+}
+
+// Leser familien som er åpen på nytt.
+function reloadCloud() {
+  return loadCloud(client, familyId());
+}
+
+// Familien som var åpen sist på denne enheten, ellers den første.
+function pickMembership(rows) {
+  const saved = localStorage.getItem(FAMILY_KEY);
+  return rows.find((row) => row.family_id === saved) || rows[0] || null;
 }
 
 // Barnekontoen er alltid sitt eget barn. Ellers barnet som er valgt, eller det første.
@@ -198,7 +216,7 @@ async function persist(before) {
     throw new Error(`${identityLine()} Bare en forelder kan lagre beløp og oppgaver.`);
   }
   const prior = before || (baseline ? structuredClone(baseline) : null);
-  const databaseRole = await client.rpc("member_role");
+  const databaseRole = await familyRole(client, familyId());
   if (databaseRole.error || databaseRole.data !== "parent") {
     const got = databaseRole.data || "ingen";
     throw new Error(`Databasen sier at rollen er «${got}», ikke forelder. ${identityLine()} Google-e-posten må stå i allowed_emails som parent, og members.user_id må være samme id som i auth.users. Se docs/diagnose.sql.`);
@@ -231,15 +249,16 @@ function sentence(text) {
   return /[.!?]$/.test(first) ? first : `${first}.`;
 }
 
+// Barnet sier hvilket barn det er, fordi samme konto kan være barn i flere familier.
 async function childDo(action, payload = {}) {
-  const { error } = await client.rpc("child_action", { action, payload });
+  const { error } = await client.rpc("child_action", { action, payload: { ...payload, child_id: member?.childId } });
   if (error) {
-    state = await loadCloud(client);
+    state = await reloadCloud();
     loadedDay = today();
     remember();
     throw new Error(outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message));
   }
-  state = await loadCloud(client);
+  state = await reloadCloud();
   loadedDay = today();
   remember();
 }
@@ -394,20 +413,22 @@ async function refreshMemberBody() {
     render();
     return;
   }
-  const { data, error } = await client.from("members").select("*").eq("user_id", session.user.id).maybeSingle();
-  if (error || !data) {
+  const { data: rows, error } = await client.from("members").select("*").eq("user_id", session.user.id).order("family_id");
+  if (error && outdatedDatabase(error)) throw new Error(OUTDATED_DATABASE);
+  if (error || !rows?.length) {
     member = null;
     ui.authView = "denied";
     ui.error = ui.error || `${ui.email || "Denne kontoen"} har ingen rolle. E-posten må ligge i familielisten som forelder eller barn.`;
     render();
     return;
   }
-  member = { ...data, childId: null };
+  if (rows.some((row) => !row.family_id)) throw new Error(OUTDATED_DATABASE);
+  const data = pickMembership(rows);
+  member = { ...data, childId: data.child_id || null };
+  localStorage.setItem(FAMILY_KEY, data.family_id);
   ui.memberName = data.display_name || data.email;
   if (data.role === "child") {
-    const mine = await client.rpc("my_child_id");
-    if (mine.error) throw new Error(outdatedDatabase(mine.error) ? OUTDATED_DATABASE : sentence(mine.error.message));
-    if (!mine.data) {
+    if (!member.childId) {
       member = null;
       state = null;
       baseline = null;
@@ -416,12 +437,11 @@ async function refreshMemberBody() {
       render();
       return;
     }
-    member.childId = mine.data;
-    const maintained = await client.rpc("child_action", { action: "maintain", payload: {} });
+    const maintained = await client.rpc("child_action", { action: "maintain", payload: { child_id: member.childId } });
     if (maintained.error) throw new Error(outdatedDatabase(maintained.error) ? OUTDATED_DATABASE : sentence(maintained.error.message));
   }
   ui.authView = "app";
-  state = await loadCloud(client);
+  state = await reloadCloud();
   loadedDay = today();
   if (data.role === "parent") {
     const loaded = structuredClone(state);
@@ -974,9 +994,9 @@ async function onAction(button) {
     const hour = clear ? null : Number(document.querySelector("#remind-hour").value);
     await commit(async () => {
       if (cloudChild()) {
-        const { error } = await client.rpc("set_my_reminder", { weekday, hour });
+        const { error } = await client.rpc("set_my_reminder", { weekday, hour, p_child: member?.childId || null });
         if (error) throw new Error(outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message));
-        state = await loadCloud(client);
+        state = await reloadCloud();
         loadedDay = today();
         remember();
       } else {

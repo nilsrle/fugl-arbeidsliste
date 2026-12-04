@@ -29,6 +29,8 @@ export function hydrate(raw) {
   const state = blankState();
   if (!raw || typeof raw !== "object") return state;
   const parsed = upgradeLegacyState(raw);
+  if (typeof parsed.familyId === "string" && parsed.familyId) state.familyId = parsed.familyId;
+  if (typeof parsed.familyName === "string") state.familyName = parsed.familyName;
   state.settings = normalizeSettings(parsed.settings || {});
   const children = asArray(parsed.children, []).map((child, index) => normalizeChild(child, index));
   if (children.length) state.children = children;
@@ -253,36 +255,47 @@ function rejectedDelete(table) {
   return new Error(`Supabase avviste slettingen i ${table}. Raden ligger fortsatt der. Bare en innlogget forelder kan slette.`);
 }
 
-async function confirmRemoved(client, table, key, ids) {
-  const still = await client.from(table).select(key).in(key, ids);
+// Med familie spør og sletter appen bare i familien som er åpen. Samme e-post kan stå i flere familier.
+function scoped(query, familyId) {
+  return familyId ? query.eq("family_id", familyId) : query;
+}
+
+// Rollen i familien som er åpen. Uten familie (eldre database) gjelder rollen kontoen har.
+export async function familyRole(client, familyId) {
+  return familyId ? client.rpc("family_role", { f: familyId }) : client.rpc("member_role");
+}
+
+async function confirmRemoved(client, table, key, ids, familyId) {
+  const still = await scoped(client.from(table).select(key).in(key, ids), familyId);
   if (still.error) throw new Error(explainSaveError(still.error, table));
   const left = new Set((still.data || []).map((row) => row[key]));
   if (ids.some((id) => left.has(id))) throw rejectedDelete(table);
-  const role = await client.rpc("member_role");
+  const role = await familyRole(client, familyId);
   if (role.error) throw new Error(explainSaveError(role.error, table));
   if (role.data !== "parent") {
     throw new Error(`Supabase bekreftet ikke slettingen i ${table}. Innlogget rolle er ikke forelder.`);
   }
 }
 
-async function applyPlan(client, table, diff, key = "id") {
+async function applyPlan(client, table, diff, key = "id", familyId = null) {
   const { upserts, remove } = diff;
   if (remove.length) {
-    const deleted = await client.from(table).delete().in(key, remove).select(key);
+    const deleted = await scoped(client.from(table).delete().in(key, remove), familyId).select(key);
     if (deleted.error) throw new Error(explainSaveError(deleted.error, table));
     const gone = new Set((deleted.data || []).map((row) => row[key]));
     const missing = remove.filter((id) => !gone.has(id));
-    if (missing.length) await confirmRemoved(client, table, key, missing);
+    if (missing.length) await confirmRemoved(client, table, key, missing, familyId);
   }
   if (upserts.length) {
-    await expectWrite(await client.from(table).upsert(upserts, { onConflict: key }).select(), table, upserts);
+    const conflict = key === "email" && familyId ? "family_id,email" : key;
+    await expectWrite(await client.from(table).upsert(upserts, { onConflict: conflict }).select(), table, upserts);
   }
 }
 
 // Svarer databasen at children-tabellen eller en ny kolonne mangler, er ikke schema.sql kjørt etter oppdateringen.
 export function outdatedDatabase(error) {
   const text = [error?.code, error?.message, error?.details, error?.hint].filter(Boolean).join(" ");
-  return /42P01|42703|PGRST204|PGRST205|schema cache|does not exist|children|child_id|missions|mission_id/i.test(text);
+  return /42P01|42703|PGRST202|PGRST204|PGRST205|schema cache|does not exist|children|child_id|missions|mission_id|families|family_id|family_role/i.test(text);
 }
 
 export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjonen av appen. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.";
@@ -302,10 +315,11 @@ export async function readAllPages(fetchPage, pageSize = PAGE_SIZE) {
 }
 
 // Sorterer på primærnøkkelen, så sidene ikke overlapper eller hopper over rader.
-export async function selectAll(client, table, order) {
+// Med familyId leses bare familiens rader. En konto kan være med i flere familier.
+export async function selectAll(client, table, order, familyId = null) {
   try {
     const data = await readAllPages(async (from, to) => {
-      let query = client.from(table).select("*", { count: "exact" });
+      let query = scoped(client.from(table).select("*", { count: "exact" }), familyId);
       for (const column of order) query = query.order(column);
       const { data: rows, error, count } = await query.range(from, to);
       if (error) throw error;
@@ -317,30 +331,32 @@ export async function selectAll(client, table, order) {
   }
 }
 
-export async function loadCloud(client) {
-  const [settings, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions] = await Promise.all([
-    client.from("settings").select("*").eq("id", 1).maybeSingle(),
-    selectAll(client, "children", ["position", "id"]),
-    selectAll(client, "chores", ["id"]),
-    selectAll(client, "duties", ["id"]),
-    selectAll(client, "periods", ["id"]),
-    selectAll(client, "chore_instances", ["id"]),
-    selectAll(client, "payouts", ["id"]),
-    selectAll(client, "duty_checks", ["id"]),
-    selectAll(client, "reminder_log", ["child_id", "day"]),
-    selectAll(client, "allowed_emails", ["email"]),
-    selectAll(client, "missions", ["id"]),
+// Leser familien som er åpen. Familiens rad i public.families har påminnelsen og emnene.
+export async function loadCloud(client, familyId) {
+  if (!familyId) throw new Error(OUTDATED_DATABASE);
+  const [family, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions] = await Promise.all([
+    client.from("families").select("*").eq("id", familyId).maybeSingle(),
+    selectAll(client, "children", ["position", "id"], familyId),
+    selectAll(client, "chores", ["id"], familyId),
+    selectAll(client, "duties", ["id"], familyId),
+    selectAll(client, "periods", ["id"], familyId),
+    selectAll(client, "chore_instances", ["id"], familyId),
+    selectAll(client, "payouts", ["id"], familyId),
+    selectAll(client, "duty_checks", ["id"], familyId),
+    selectAll(client, "reminder_log", ["child_id", "day"], familyId),
+    selectAll(client, "allowed_emails", ["email"], familyId),
+    selectAll(client, "missions", ["id"], familyId),
   ]);
-  for (const result of [settings, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions]) {
+  for (const result of [family, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions]) {
     if (result.error && outdatedDatabase(result.error)) throw new Error(OUTDATED_DATABASE);
     if (result.error) throw result.error;
   }
-  if (!settings.data) {
-    throw new Error("Fant ingen innstillinger. Kjør supabase/schema.sql i Supabase.");
+  if (!family.data) {
+    throw new Error("Fant ikke familien. Logg ut og inn igjen, eller kjør supabase/schema.sql på nytt i Supabase.");
   }
   const { stateFromTables } = await import("./map.js");
   return stateFromTables({
-    settings: settings.data,
+    family: family.data,
     children: children.data,
     chores: chores.data,
     duties: duties.data,
@@ -355,19 +371,26 @@ export async function loadCloud(client) {
 }
 
 export async function saveCloud(client, beforeState, afterState) {
+  const familyId = afterState.familyId || null;
+  if (!familyId) throw new Error(OUTDATED_DATABASE);
+  if (beforeState?.familyId && beforeState.familyId !== familyId) {
+    throw new Error("Familien ble byttet under lagringen. Ingenting ble lagret. Prøv igjen.");
+  }
   const plan = planCloudSave(beforeState, afterState);
-  await applyPlan(client, "children", plan.children);
-  await applyPlan(client, "chores", plan.chores);
-  await applyPlan(client, "duties", plan.duties);
-  await applyPlan(client, "periods", plan.periods);
+  await applyPlan(client, "children", plan.children, "id", familyId);
+  await applyPlan(client, "chores", plan.chores, "id", familyId);
+  await applyPlan(client, "duties", plan.duties, "id", familyId);
+  await applyPlan(client, "periods", plan.periods, "id", familyId);
   // Et oppdrag lagres før oppgaven som peker på det.
-  await applyPlan(client, "missions", plan.missions);
-  await applyPlan(client, "chore_instances", plan.instances);
-  await applyPlan(client, "payouts", plan.payouts);
-  await applyPlan(client, "duty_checks", plan.dutyChecks);
-  await applyPlan(client, "allowed_emails", plan.emails, "email");
+  await applyPlan(client, "missions", plan.missions, "id", familyId);
+  await applyPlan(client, "chore_instances", plan.instances, "id", familyId);
+  await applyPlan(client, "payouts", plan.payouts, "id", familyId);
+  await applyPlan(client, "duty_checks", plan.dutyChecks, "id", familyId);
+  await applyPlan(client, "allowed_emails", plan.emails, "email", familyId);
   if (plan.settings) {
-    await expectWrite(await client.from("settings").upsert(plan.settings, { onConflict: "id" }).select(), "settings", [plan.settings]);
+    const { id, ...row } = plan.settings;
+    const result = await client.from("families").update(row).eq("id", id).select();
+    await expectWrite(result, "familiens innstillinger", [plan.settings]);
   }
 }
 

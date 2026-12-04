@@ -146,7 +146,7 @@ select test.logout();
 select test.ok((select status from public.chore_instances where child_id = 'ola' and chore_id = 'soppel') = 'taken', 'Søppelet kommer ikke tilbake i Olas stengte uke');
 
 -- En felles oppgave som kommer til etter at et søsken har tatt den, kommer som tatt.
-insert into public.chores (id, child_id, title, amount_kr, position) values ('post', null, 'Hent posten', 10, 14);
+insert into public.chores (id, family_id, child_id, title, amount_kr, position) values ('post', 'f-1', null, 'Hent posten', 10, 14);
 select public.maintain_periods();
 update public.chore_instances set checked = true where child_id = 'fugl' and chore_id = 'post';
 delete from public.chore_instances where child_id = 'ola' and chore_id = 'post';
@@ -157,7 +157,7 @@ select test.ok((select taken_by from public.chore_instances where child_id = 'ol
 update public.periods set closed = true, requirements_frozen = true where child_id = 'ola';
 
 -- En barnekonto uten barn får en tydelig feilmelding.
-insert into public.allowed_emails (email, role, display_name) values ('uten-barn@test.no', 'child', 'Uten barn');
+insert into public.allowed_emails (family_id, email, role, display_name) values ('f-1', 'uten-barn@test.no', 'child', 'Uten barn');
 insert into auth.users (id, email, email_confirmed_at) values
   ('66666666-6666-6666-6666-666666666666', 'uten-barn@test.no', now());
 set role authenticated;

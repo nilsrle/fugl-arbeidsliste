@@ -11,11 +11,12 @@ update public.chore_instances
 select test.ok((select status from public.chore_instances where chore_id = 'bad') = 'approved', 'Nils godkjenner badet');
 
 insert into public.payouts (id, period_id, child_id, amount_kr, chore_kr, bonus_kr, payer, paid, paid_at)
-select 'test-ukeslonn', id, child_id, 145, 95, 50, 'nils', true, '2026-12-04T18:00:00Z'
+select 'pay-' || id || '-test', id, child_id, 145, 95, 50, 'nils', true, '2026-12-04T18:00:00Z'
 from public.periods
 order by start_date
 limit 1;
-select test.ok((select paid from public.payouts where id = 'test-ukeslonn'), 'Nils betaler ukeslønnen');
+select test.ok((select paid from public.payouts where id like 'pay-%-test'), 'Nils betaler ukeslønnen');
+select test.ok((select family_id from public.payouts where id like 'pay-%-test') = 'f-1', 'Ukeslønnen hører til familien');
 
 update public.chores set icon = '🧽' where id = 'bad';
 select test.ok((select icon from public.chores where id = 'bad') = '🧽', 'Nils velger et ikon for badet');

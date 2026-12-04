@@ -180,6 +180,36 @@ alter table public.chore_instances add column if not exists mission_id text refe
 create unique index if not exists chore_instances_one_per_mission
   on public.chore_instances (mission_id) where mission_id is not null;
 
+-- Flere familier (fra 1.4.0). Alt hører til én familie. En konto kan være med i flere familier,
+-- med én rad i members per familie. Familiens innstillinger ligger i families. settings brukes ikke lenger.
+create table if not exists public.families (
+  id text primary key check (id ~ '^[a-z0-9][a-z0-9-]{0,39}$'),
+  name text not null default '' check (char_length(name) <= 60),
+  reminder_weekday int not null default 2 check (reminder_weekday between 0 and 6),
+  reminder_hour int not null default 18 check (reminder_hour between 0 and 23),
+  ntfy_nils text not null default '',
+  ntfy_mor text not null default '',
+  created_at timestamptz not null default now()
+);
+
+alter table public.children add column if not exists family_id text references public.families (id) on delete cascade;
+alter table public.chores add column if not exists family_id text references public.families (id) on delete cascade;
+alter table public.duties add column if not exists family_id text references public.families (id) on delete cascade;
+alter table public.periods add column if not exists family_id text references public.families (id) on delete cascade;
+alter table public.chore_instances add column if not exists family_id text references public.families (id) on delete cascade;
+alter table public.payouts add column if not exists family_id text references public.families (id) on delete cascade;
+alter table public.duty_checks add column if not exists family_id text references public.families (id) on delete cascade;
+alter table public.reminder_log add column if not exists family_id text references public.families (id) on delete cascade;
+alter table public.missions add column if not exists family_id text references public.families (id) on delete cascade;
+alter table public.allowed_emails add column if not exists family_id text references public.families (id) on delete cascade;
+alter table public.members add column if not exists family_id text references public.families (id) on delete cascade;
+-- Barnet en barnekonto er i familien, og hvordan kontoen kom inn. email: e-posten står i familielisten.
+alter table public.members add column if not exists child_id text references public.children (id) on delete set null;
+alter table public.members add column if not exists via text not null default 'email';
+alter table public.members drop constraint if exists members_via_check;
+alter table public.members add constraint members_via_check check (via in ('email', 'code', 'creator'));
+
+alter table public.families enable row level security;
 alter table public.allowed_emails enable row level security;
 alter table public.members enable row level security;
 alter table public.settings enable row level security;
@@ -193,6 +223,50 @@ alter table public.reminder_log enable row level security;
 alter table public.children enable row level security;
 alter table public.missions enable row level security;
 
+-- Familien et barn hører til.
+create or replace function public.child_family(target text)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select family_id from public.children where id = target
+$$;
+
+-- Om den innloggede kontoen er med i familien, og om den er forelder der.
+create or replace function public.is_member(f text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.members where user_id = auth.uid() and family_id = f)
+$$;
+
+create or replace function public.is_parent(f text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.members where user_id = auth.uid() and family_id = f and role = 'parent')
+$$;
+
+-- Rollen i én familie: parent, child eller tom.
+create or replace function public.family_role(f text)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select role from public.members where user_id = auth.uid() and family_id = f
+$$;
+
+-- Rollen når kontoen har samme rolle i alle familiene sine. For eldre versjoner av appen og docs/diagnose.sql.
 create or replace function public.member_role()
 returns text
 language sql
@@ -200,13 +274,12 @@ stable
 security definer
 set search_path = public
 as $$
-  select allowed.role
+  select case when count(distinct role) = 1 then min(role) end
   from public.members
-  join public.allowed_emails allowed on lower(allowed.email) = lower(members.email)
-  where members.user_id = auth.uid()
+  where user_id = auth.uid()
 $$;
 
--- Barnet den innloggede barnekontoen hører til. Tom for foreldre.
+-- Barnet en barnekonto hører til, når kontoen er barn i én familie. Tom for foreldre.
 create or replace function public.my_child_id()
 returns text
 language sql
@@ -214,13 +287,35 @@ stable
 security definer
 set search_path = public
 as $$
-  select allowed.child_id
+  select case when count(*) = 1 then min(child_id) end
   from public.members
-  join public.allowed_emails allowed on lower(allowed.email) = lower(members.email)
-  where members.user_id = auth.uid() and allowed.role = 'child'
+  where user_id = auth.uid() and role = 'child'
 $$;
 
--- Forelder ser alle barna. Et barn ser bare seg selv.
+-- Barnet kontoen handler som. Med p_child: bare hvis kontoen er det barnet.
+-- Uten: barnet, hvis kontoen er barn i én familie.
+create or replace function public.my_child(p_child text)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when nullif(p_child, '') is not null then (
+      select child_id from public.members
+      where user_id = auth.uid() and role = 'child' and child_id = p_child
+      limit 1
+    )
+    else (
+      select case when count(*) = 1 then min(child_id) end
+      from public.members
+      where user_id = auth.uid() and role = 'child'
+    )
+  end
+$$;
+
+-- En forelder ser alle barna i sin familie. Et barn ser bare seg selv.
 create or replace function public.sees_child(target text)
 returns boolean
 language sql
@@ -228,8 +323,12 @@ stable
 security definer
 set search_path = public
 as $$
-  select coalesce(public.member_role() = 'parent', false)
-    or (target is not null and target = public.my_child_id())
+  select target is not null and exists (
+    select 1
+    from public.members m
+    join public.children c on c.family_id = m.family_id
+    where m.user_id = auth.uid() and c.id = target and (m.role = 'parent' or m.child_id = target)
+  )
 $$;
 
 create or replace function public.handle_new_user()
@@ -239,11 +338,14 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.members (user_id, email, role, display_name)
-  select new.id, lower(new.email), allowed.role, allowed.display_name
+  if new.email_confirmed_at is null then
+    return new;
+  end if;
+  insert into public.members (user_id, family_id, email, role, display_name, child_id, via)
+  select new.id, allowed.family_id, lower(new.email), allowed.role, allowed.display_name, allowed.child_id, 'email'
   from public.allowed_emails allowed
-  where lower(allowed.email) = lower(new.email)
-  on conflict (user_id) do nothing;
+  where lower(allowed.email) = lower(new.email) and allowed.family_id is not null
+  on conflict do nothing;
   return new;
 end;
 $$;
@@ -259,16 +361,18 @@ exception
     raise notice 'Hoppet over trigger på auth.users. Appen kaller claim_membership ved innlogging.';
 end $$;
 
-create or replace function public.set_my_reminder(weekday int, hour int)
+-- p_child er barnet kontoen er i den familien som er åpen. Uten p_child gjelder barnet kontoen er i én familie.
+drop function if exists public.set_my_reminder(int, int);
+create or replace function public.set_my_reminder(weekday int, hour int, p_child text default null)
 returns void
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
-  me text := public.my_child_id();
+  me text := public.my_child(p_child);
 begin
-  if public.member_role() is distinct from 'child' or me is null then
+  if me is null then
     raise exception 'bare et barn kan velge sin egen påminnelse';
   end if;
   if weekday is null or hour is null then
@@ -389,30 +493,36 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 revoke all on all tables in schema public from anon;
 
+-- Alt er per familie. is_parent(family_id) er en forelder i radens familie, is_member(family_id) alle i den.
 drop policy if exists members_read on public.members;
 create policy members_read on public.members
   for select to authenticated
-  using (user_id = auth.uid() or public.member_role() = 'parent');
+  using (user_id = auth.uid() or public.is_parent(family_id));
+
+drop policy if exists families_read on public.families;
+create policy families_read on public.families
+  for select to authenticated using (public.is_member(id));
+drop policy if exists families_write on public.families;
+create policy families_write on public.families
+  for update to authenticated
+  using (public.is_parent(id))
+  with check (public.is_parent(id));
 
 -- Foreldre ser hele listen. Et barn ser bare kontoen som hører til seg selv, ikke søsknenes.
 drop policy if exists emails_read on public.allowed_emails;
 create policy emails_read on public.allowed_emails
   for select to authenticated
-  using (public.member_role() = 'parent' or (child_id is not null and public.sees_child(child_id)));
+  using (public.is_parent(family_id) or (child_id is not null and public.sees_child(child_id)));
 drop policy if exists emails_write on public.allowed_emails;
 create policy emails_write on public.allowed_emails
   for all to authenticated
-  using (public.member_role() = 'parent')
-  with check (public.member_role() = 'parent');
+  using (public.is_parent(family_id))
+  with check (public.is_parent(family_id));
 
+-- settings er erstattet av families. Uten policy kan ingen innlogget bruker lese eller endre den.
+-- Der står fortsatt ntfy-emnene fra før 1.4.0, og de skal ikke kunne leses av en annen familie.
 drop policy if exists settings_read on public.settings;
-create policy settings_read on public.settings
-  for select to authenticated using (public.member_role() is not null);
 drop policy if exists settings_write on public.settings;
-create policy settings_write on public.settings
-  for all to authenticated
-  using (public.member_role() = 'parent')
-  with check (public.member_role() = 'parent');
 
 drop policy if exists children_read on public.children;
 create policy children_read on public.children
@@ -420,62 +530,39 @@ create policy children_read on public.children
 drop policy if exists children_write on public.children;
 create policy children_write on public.children
   for all to authenticated
-  using (public.member_role() = 'parent')
-  with check (public.member_role() = 'parent');
+  using (public.is_parent(family_id))
+  with check (public.is_parent(family_id));
 
 drop policy if exists chores_read on public.chores;
 create policy chores_read on public.chores
   for select to authenticated
-  using (public.sees_child(child_id) or (child_id is null and public.member_role() is not null));
+  using (public.sees_child(child_id) or (child_id is null and public.is_member(family_id)));
 drop policy if exists chores_write on public.chores;
 create policy chores_write on public.chores
   for all to authenticated
-  using (public.member_role() = 'parent')
-  with check (public.member_role() = 'parent');
+  using (public.is_parent(family_id))
+  with check (public.is_parent(family_id));
 
 drop policy if exists duties_read on public.duties;
 create policy duties_read on public.duties
   for select to authenticated
-  using (public.sees_child(child_id) or (child_id is null and public.member_role() is not null));
+  using (public.sees_child(child_id) or (child_id is null and public.is_member(family_id)));
 drop policy if exists duties_write on public.duties;
 create policy duties_write on public.duties
   for all to authenticated
-  using (public.member_role() = 'parent')
-  with check (public.member_role() = 'parent');
+  using (public.is_parent(family_id))
+  with check (public.is_parent(family_id));
 
 drop policy if exists periods_read on public.periods;
 create policy periods_read on public.periods
   for select to authenticated using (public.sees_child(child_id));
-drop policy if exists periods_insert on public.periods;
-create policy periods_insert on public.periods
-  for insert to authenticated with check (public.member_role() is not null);
-drop policy if exists periods_update on public.periods;
-create policy periods_update on public.periods
-  for update to authenticated
-  using (public.member_role() is not null)
-  with check (public.member_role() is not null);
 drop policy if exists periods_delete on public.periods;
 create policy periods_delete on public.periods
-  for delete to authenticated using (public.member_role() = 'parent');
+  for delete to authenticated using (public.is_parent(family_id));
 
 drop policy if exists instances_read on public.chore_instances;
 create policy instances_read on public.chore_instances
   for select to authenticated using (public.sees_child(child_id));
-drop policy if exists instances_insert on public.chore_instances;
-create policy instances_insert on public.chore_instances
-  for insert to authenticated with check (public.member_role() is not null);
-drop policy if exists instances_update on public.chore_instances;
-create policy instances_update on public.chore_instances
-  for update to authenticated
-  using (public.member_role() is not null)
-  with check (public.member_role() is not null);
-drop policy if exists instances_delete on public.chore_instances;
-create policy instances_delete on public.chore_instances
-  for delete to authenticated
-  using (
-    public.member_role() = 'parent'
-    or (public.member_role() = 'child' and status = 'open')
-  );
 
 drop policy if exists payouts_read on public.payouts;
 create policy payouts_read on public.payouts
@@ -483,17 +570,12 @@ create policy payouts_read on public.payouts
 drop policy if exists payouts_write on public.payouts;
 create policy payouts_write on public.payouts
   for all to authenticated
-  using (public.member_role() = 'parent')
-  with check (public.member_role() = 'parent');
+  using (public.is_parent(family_id))
+  with check (public.is_parent(family_id));
 
 drop policy if exists checks_read on public.duty_checks;
 create policy checks_read on public.duty_checks
   for select to authenticated using (public.sees_child(child_id));
-drop policy if exists checks_write on public.duty_checks;
-create policy checks_write on public.duty_checks
-  for all to authenticated
-  using (public.member_role() is not null)
-  with check (public.member_role() is not null);
 
 drop policy if exists reminder_read on public.reminder_log;
 create policy reminder_read on public.reminder_log
@@ -506,8 +588,8 @@ create policy missions_read on public.missions
 drop policy if exists missions_write on public.missions;
 create policy missions_write on public.missions
   for all to authenticated
-  using (public.member_role() = 'parent')
-  with check (public.member_role() = 'parent');
+  using (public.is_parent(family_id))
+  with check (public.is_parent(family_id));
 
 -- Standardoppgavene og eksempeladressene legges bare inn første gang, når innstillingene ikke finnes.
 -- Ellers ville en oppgave eller adresse familien har slettet, kommet tilbake ved hver ny kjøring.
@@ -540,21 +622,21 @@ begin
     ('bytt-ut-nils@gmail.com', 'parent', 'Nils'),
     ('bytt-ut-mamma@gmail.com', 'parent', 'Mamma'),
     ('bytt-ut-fugl@gmail.com', 'child', 'Fugl')
-  on conflict (email) do nothing;
+  on conflict do nothing;
 end $$;
 
 -- Første uke er 27. nov–4. des 2026. Oppdater bare hvis den gamle standarden fortsatt står.
 alter table public.settings alter column anchor_date set default '2026-11-27';
 update public.settings set anchor_date = '2026-11-27' where id = 1 and anchor_date = '2026-12-11';
 
--- Fra ett barn til flere. Kjøres bare når det ikke finnes noe barn ennå: ved første kjøring etter
--- oppdateringen, og i en helt ny database. Det første barnet får ukeplan, bonus, betaler,
+-- Fra ett barn til flere. Kjøres bare når det ikke finnes noe barn eller noen familie ennå: ved første
+-- kjøring etter oppdateringen, og i en helt ny database. Det første barnet får ukeplan, bonus, betaler,
 -- egen påminnelse og varslingsemne fra innstillingene, og alle oppgaver og plikter blir hennes.
 do $$
 declare
   s public.settings%rowtype;
 begin
-  if exists (select 1 from public.children) then
+  if exists (select 1 from public.children) or exists (select 1 from public.families) then
     return;
   end if;
   select * into s from public.settings where id = 1;
@@ -649,12 +731,216 @@ begin
   end if;
 end $$;
 
+-- Flere familier: alt som fantes før 1.4.0, blir familien «Mamma og Nils» (f-1). Familiens
+-- påminnelse og ntfy-emner flyttes fra settings. En konto som ikke lenger står i familielisten,
+-- hadde ingen tilgang før heller, og blir ikke med.
+do $$
+begin
+  if not exists (select 1 from public.families)
+    and (exists (select 1 from public.settings) or exists (select 1 from public.children)) then
+    insert into public.families (id, name, reminder_weekday, reminder_hour, ntfy_nils, ntfy_mor)
+    select 'f-1', 'Mamma og Nils',
+      coalesce(s.reminder_weekday, 2), coalesce(s.reminder_hour, 18),
+      coalesce(s.ntfy_nils, ''), coalesce(s.ntfy_mor, '')
+    from (select 1) one
+    left join public.settings s on s.id = 1;
+  end if;
+  if not exists (select 1 from public.families where id = 'f-1') then
+    return;
+  end if;
+  update public.children set family_id = 'f-1' where family_id is null;
+  update public.chores set family_id = 'f-1' where family_id is null;
+  update public.duties set family_id = 'f-1' where family_id is null;
+  update public.periods set family_id = 'f-1' where family_id is null;
+  update public.chore_instances set family_id = 'f-1' where family_id is null;
+  update public.payouts set family_id = 'f-1' where family_id is null;
+  update public.duty_checks set family_id = 'f-1' where family_id is null;
+  update public.reminder_log set family_id = 'f-1' where family_id is null;
+  update public.missions set family_id = 'f-1' where family_id is null;
+  update public.allowed_emails set family_id = 'f-1' where family_id is null;
+  delete from public.members m
+    where m.family_id is null
+      and not exists (select 1 from public.allowed_emails a where lower(a.email) = lower(m.email));
+  update public.members m
+    set family_id = a.family_id, role = a.role, child_id = a.child_id, via = 'email'
+    from public.allowed_emails a
+    where m.family_id is null and lower(a.email) = lower(m.email);
+end $$;
+
+alter table public.children alter column family_id set not null;
+alter table public.chores alter column family_id set not null;
+alter table public.duties alter column family_id set not null;
+alter table public.periods alter column family_id set not null;
+alter table public.chore_instances alter column family_id set not null;
+alter table public.payouts alter column family_id set not null;
+alter table public.duty_checks alter column family_id set not null;
+alter table public.reminder_log alter column family_id set not null;
+alter table public.missions alter column family_id set not null;
+alter table public.allowed_emails alter column family_id set not null;
+alter table public.members alter column family_id set not null;
+
+-- Én rad per konto og familie. Samme e-post kan stå i familielisten til flere familier.
+do $$
+begin
+  if (select array_length(conkey, 1) from pg_constraint
+      where conname = 'members_pkey' and conrelid = 'public.members'::regclass) = 1 then
+    alter table public.members drop constraint members_pkey;
+    alter table public.members add constraint members_pkey primary key (user_id, family_id);
+  end if;
+  if (select array_length(conkey, 1) from pg_constraint
+      where conname = 'allowed_emails_pkey' and conrelid = 'public.allowed_emails'::regclass) = 1 then
+    alter table public.allowed_emails drop constraint allowed_emails_pkey;
+    alter table public.allowed_emails add constraint allowed_emails_pkey primary key (family_id, email);
+  end if;
+end $$;
+alter table public.members drop constraint if exists members_email_key;
+create unique index if not exists members_family_email on public.members (family_id, lower(email));
+
+create index if not exists members_user on public.members (user_id);
+create index if not exists children_family on public.children (family_id);
+create index if not exists chores_family on public.chores (family_id);
+create index if not exists duties_family on public.duties (family_id);
+create index if not exists periods_family on public.periods (family_id);
+create index if not exists chore_instances_family on public.chore_instances (family_id);
+create index if not exists payouts_family on public.payouts (family_id);
+create index if not exists duty_checks_family on public.duty_checks (family_id);
+create index if not exists missions_family on public.missions (family_id);
+
+-- Hver rad hører til familien til barnet den gjelder, og alt den peker på, må være i samme familie.
+-- En familie kan heller ikke ta en id den andre familien vil bruke senere: nye uker, oppgaver i uken,
+-- utbetalinger og avhukede plikter må ha id-en appen og databasen lager selv, med barnet eller uken i.
+-- Raden finnes fra før (upsert av en gammel rad): da sjekkes ikke id-en, bare familien.
+create or replace function public.guard_family()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  fam text;
+  other text;
+  other_child text;
+  known boolean := false;
+begin
+  if tg_op = 'UPDATE' and old.family_id is not null and new.family_id is distinct from old.family_id then
+    raise exception 'en rad kan ikke flyttes til en annen familie';
+  end if;
+  if tg_table_name <> 'children' then
+    if new.child_id is not null then
+      fam := public.child_family(new.child_id);
+      if fam is null then
+        raise exception 'barnet finnes ikke';
+      end if;
+      if new.family_id is not null and new.family_id <> fam then
+        raise exception 'barnet hører til en annen familie';
+      end if;
+      new.family_id := fam;
+    end if;
+  end if;
+  -- En eldre versjon av appen sender ikke familien. Er kontoen med i én familie, gjelder den.
+  if new.family_id is null and auth.uid() is not null then
+    select min(family_id) into fam from public.members where user_id = auth.uid() having count(*) = 1;
+    new.family_id := fam;
+  end if;
+  if new.family_id is null then
+    raise exception 'raden mangler familie';
+  end if;
+  fam := new.family_id;
+
+  if tg_table_name not in ('allowed_emails', 'reminder_log') then
+    execute format('select exists (select 1 from public.%I where id = $1)', tg_table_name) into known using new.id;
+  end if;
+
+  if tg_table_name in ('children', 'chores', 'duties') then
+    if tg_op = 'INSERT' and not known and new.id !~ '^[a-z0-9][a-z0-9-]{0,63}$' then
+      raise exception 'ugyldig id. Bruk små bokstaver, tall og bindestrek';
+    end if;
+  elsif tg_table_name = 'periods' then
+    if tg_op = 'INSERT' and not known and new.id is distinct from new.child_id || '_' || new.start_date::text then
+      raise exception 'uken må ha id-en barn_startdato';
+    end if;
+  elsif tg_table_name = 'chore_instances' then
+    select family_id, child_id into other, other_child from public.periods where id = new.period_id;
+    if other is distinct from fam or other_child is distinct from new.child_id then
+      raise exception 'oppgaven og uken hører ikke sammen';
+    end if;
+    if new.chore_id is not null then
+      select family_id into other from public.chores where id = new.chore_id;
+      if found and other <> fam then
+        raise exception 'oppgaven hører til en annen familie';
+      end if;
+    end if;
+    if new.mission_id is not null then
+      select family_id into other from public.missions where id = new.mission_id;
+      if found and other <> fam then
+        raise exception 'oppdraget hører til en annen familie';
+      end if;
+    end if;
+    if new.taken_by is not null and public.child_family(new.taken_by) is distinct from fam then
+      raise exception 'barnet som tok oppgaven, hører til en annen familie';
+    end if;
+    if new.origin_period_id is not null then
+      select family_id into other from public.periods where id = new.origin_period_id;
+      if found and other <> fam then
+        raise exception 'uken oppgaven startet i, hører til en annen familie';
+      end if;
+    end if;
+    if tg_op = 'INSERT' and not known
+      and new.id is distinct from 'i-' || new.period_id || '-' || coalesce(new.chore_id, new.mission_id, '') then
+      raise exception 'oppgaven i uken må ha id-en i-uke-oppgave';
+    end if;
+  elsif tg_table_name = 'payouts' then
+    select family_id, child_id into other, other_child from public.periods where id = new.period_id;
+    if found and (other <> fam or other_child is distinct from new.child_id) then
+      raise exception 'utbetalingen og uken hører ikke sammen';
+    end if;
+    if tg_op = 'INSERT' and not known and left(new.id, char_length('pay-' || new.period_id || '-')) is distinct from 'pay-' || new.period_id || '-' then
+      raise exception 'utbetalingen må ha id-en pay-uke-…';
+    end if;
+  elsif tg_table_name = 'duty_checks' then
+    select family_id into other from public.duties where id = new.duty_id;
+    if (found and other <> fam) or (not found and not known) then
+      raise exception 'plikten hører til en annen familie';
+    end if;
+    if tg_op = 'INSERT' and not known
+      and new.id is distinct from new.duty_id || '|' || new.child_id || '|' || new.day::text then
+      raise exception 'avhukingen må ha id-en plikt|barn|dag';
+    end if;
+  elsif tg_table_name = 'missions' then
+    if new.instance_id is not null then
+      select family_id into other from public.chore_instances where id = new.instance_id;
+      if found and other <> fam then
+        raise exception 'oppgaven hører til en annen familie';
+      end if;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
 do $$
 declare
   tab text;
 begin
   foreach tab in array array[
-    'allowed_emails', 'members', 'settings', 'children', 'chores', 'duties',
+    'children', 'chores', 'duties', 'periods', 'chore_instances', 'payouts',
+    'duty_checks', 'reminder_log', 'missions', 'allowed_emails'
+  ]
+  loop
+    execute format('drop trigger if exists guard_family on public.%I', tab);
+    execute format(
+      'create trigger guard_family before insert or update on public.%I for each row execute function public.guard_family()',
+      tab
+    );
+  end loop;
+end $$;
+
+do $$
+declare
+  tab text;
+begin
+  foreach tab in array array[
+    'families', 'allowed_emails', 'members', 'settings', 'children', 'chores', 'duties',
     'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log', 'missions'
   ]
   loop
@@ -668,6 +954,7 @@ end $$;
 
 -- Medlemskap krever bekreftet e-post. Slettingen må committes, så funksjonen
 -- returnerer jsonb i stedet for å kaste: en exception ville rullet slettingen tilbake.
+-- Kontoen får én rad i members for hver familie der e-posten står i familielisten.
 drop function if exists public.claim_membership();
 create function public.claim_membership()
 returns jsonb
@@ -682,27 +969,35 @@ begin
   select lower(email), email_confirmed_at into user_email, confirmed_at
   from auth.users where id = auth.uid();
   if user_email is null or confirmed_at is null then
-    delete from public.members where user_id = auth.uid();
+    delete from public.members where user_id = auth.uid() and via = 'email';
     return jsonb_build_object(
       'ok', false,
       'message', format('E-posten %s er ikke bekreftet, så kontoen fikk ingen rolle.', coalesce(user_email, 'ukjent'))
     );
   end if;
-  if not exists (select 1 from public.allowed_emails where lower(email) = user_email) then
-    delete from public.members where user_id = auth.uid();
+  -- En familie som har fjernet e-posten fra familielisten, gir ikke lenger tilgang.
+  delete from public.members m
+    where m.user_id = auth.uid() and m.via = 'email'
+      and not exists (
+        select 1 from public.allowed_emails a
+        where a.family_id = m.family_id and lower(a.email) = user_email
+      );
+  insert into public.members (user_id, family_id, email, role, display_name, child_id, via)
+  select auth.uid(), allowed.family_id, user_email, allowed.role, allowed.display_name, allowed.child_id, 'email'
+  from public.allowed_emails allowed
+  where lower(allowed.email) = user_email
+  on conflict (user_id, family_id) do update
+    set email = excluded.email,
+        role = excluded.role,
+        display_name = excluded.display_name,
+        child_id = excluded.child_id
+    where public.members.via = 'email';
+  if not exists (select 1 from public.members where user_id = auth.uid()) then
     return jsonb_build_object(
       'ok', false,
       'message', format('E-posten %s ligger ikke i familielisten, så kontoen fikk ingen rolle.', user_email)
     );
   end if;
-  insert into public.members (user_id, email, role, display_name)
-  select auth.uid(), user_email, allowed.role, allowed.display_name
-  from public.allowed_emails allowed
-  where lower(allowed.email) = user_email
-  on conflict (user_id) do update
-    set email = excluded.email,
-        role = excluded.role,
-        display_name = excluded.display_name;
   return jsonb_build_object('ok', true);
 end;
 $$;
@@ -717,11 +1012,11 @@ begin
   if new.email_confirmed_at is null then
     return new;
   end if;
-  insert into public.members (user_id, email, role, display_name)
-  select new.id, lower(new.email), allowed.role, allowed.display_name
+  insert into public.members (user_id, family_id, email, role, display_name, child_id, via)
+  select new.id, allowed.family_id, lower(new.email), allowed.role, allowed.display_name, allowed.child_id, 'email'
   from public.allowed_emails allowed
-  where lower(allowed.email) = lower(new.email)
-  on conflict (user_id) do nothing;
+  where lower(allowed.email) = lower(new.email) and allowed.family_id is not null
+  on conflict do nothing;
   return new;
 end;
 $$;
@@ -734,14 +1029,15 @@ set search_path = public
 as $$
 begin
   if tg_op = 'DELETE' or (tg_op = 'UPDATE' and lower(new.email) is distinct from lower(old.email)) then
-    delete from public.members where lower(email) = lower(old.email);
+    delete from public.members
+      where family_id = old.family_id and lower(email) = lower(old.email) and via = 'email';
   end if;
   if tg_op = 'DELETE' then
     return old;
   end if;
   update public.members
-    set role = new.role, display_name = new.display_name, email = lower(new.email)
-    where lower(email) = lower(new.email);
+    set role = new.role, display_name = new.display_name, email = lower(new.email), child_id = new.child_id
+    where family_id = new.family_id and lower(email) = lower(new.email) and via = 'email';
   return new;
 end;
 $$;
@@ -767,7 +1063,10 @@ begin
   if tg_op = 'UPDATE' and new.role = old.role and lower(new.email) = lower(old.email) then
     return new;
   end if;
-  if exists (select 1 from public.members where user_id = auth.uid() and lower(email) = lower(old.email)) then
+  if exists (
+    select 1 from public.members
+    where user_id = auth.uid() and family_id = old.family_id and lower(email) = lower(old.email)
+  ) then
     raise exception 'du kan ikke fjerne din egen konto eller endre rollen din. Be en annen forelder gjøre det';
   end if;
   return coalesce(new, old);
@@ -782,30 +1081,30 @@ create trigger guard_own_account
 -- Barnet skriver ikke direkte i uker og oppgaver. Handlingene under sjekker reglene.
 drop policy if exists periods_insert on public.periods;
 create policy periods_insert on public.periods
-  for insert to authenticated with check (public.member_role() = 'parent');
+  for insert to authenticated with check (public.is_parent(family_id));
 drop policy if exists periods_update on public.periods;
 create policy periods_update on public.periods
   for update to authenticated
-  using (public.member_role() = 'parent')
-  with check (public.member_role() = 'parent');
+  using (public.is_parent(family_id))
+  with check (public.is_parent(family_id));
 
 drop policy if exists instances_insert on public.chore_instances;
 create policy instances_insert on public.chore_instances
-  for insert to authenticated with check (public.member_role() = 'parent');
+  for insert to authenticated with check (public.is_parent(family_id));
 drop policy if exists instances_update on public.chore_instances;
 create policy instances_update on public.chore_instances
   for update to authenticated
-  using (public.member_role() = 'parent')
-  with check (public.member_role() = 'parent');
+  using (public.is_parent(family_id))
+  with check (public.is_parent(family_id));
 drop policy if exists instances_delete on public.chore_instances;
 create policy instances_delete on public.chore_instances
-  for delete to authenticated using (public.member_role() = 'parent');
+  for delete to authenticated using (public.is_parent(family_id));
 
 drop policy if exists checks_write on public.duty_checks;
 create policy checks_write on public.duty_checks
   for all to authenticated
-  using (public.member_role() = 'parent')
-  with check (public.member_role() = 'parent');
+  using (public.is_parent(family_id))
+  with check (public.is_parent(family_id));
 
 -- Barnet som har tatt en felles oppgave i en uke som overlapper. Avhuket, venter eller godkjent teller.
 create or replace function public.shared_claimer(p_chore text, p_child text, p_start date, p_end date)
@@ -819,6 +1118,7 @@ as $$
   from public.chore_instances o
   join public.periods op on op.id = o.period_id
   where o.chore_id = p_chore and o.shared and o.child_id <> p_child
+    and o.family_id = public.child_family(p_child)
     and ((o.status = 'open' and o.checked) or o.status in ('pending', 'approved'))
     and op.start_date <= p_end and op.end_date >= p_start
   order by o.child_id
@@ -876,20 +1176,27 @@ begin
     if coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', '') not in ('', 'service_role') then
       raise exception 'ikke innlogget';
     end if;
-  elsif public.member_role() is null then
+  elsif not exists (select 1 from public.members where user_id = auth.uid()) then
     raise exception 'ikke medlem';
   end if;
   perform set_config('fugl.trusted', '1', true);
 
+  -- En innlogget bruker vedlikeholder bare sine egne familier. Service-nøkkelen og SQL Editor tar alle.
   update public.chore_instances i
     set status = 'missed', checked = false, criteria_done = '[]'::jsonb
     from public.periods p
-    where i.period_id = p.id and i.status = 'open' and p.end_date < today;
+    where i.period_id = p.id and i.status = 'open' and p.end_date < today
+      and (auth.uid() is null or public.is_member(p.family_id));
   update public.periods
     set closed = true, requirements_frozen = true
-    where end_date < today and closed = false;
+    where end_date < today and closed = false
+      and (auth.uid() is null or public.is_member(family_id));
 
-  for kid in select * from public.children order by position, id loop
+  for kid in
+    select * from public.children
+    where auth.uid() is null or public.is_member(family_id)
+    order by family_id, position, id
+  loop
     if today < kid.anchor_date then
       continue;
     end if;
@@ -915,9 +1222,10 @@ begin
       continue;
     end if;
 
+    -- Felles oppgaver er bare barnets egen families.
     select coalesce(jsonb_agg(id order by position), '[]'::jsonb) into fixed_ids
     from public.chores
-    where active and (child_id is null or child_id = kid.id)
+    where active and family_id = kid.family_id and (child_id is null or child_id = kid.id)
       and (eget_omrade or nullif(btrim(choice_group), '') is null);
 
     select coalesce(jsonb_agg(jsonb_build_object('name', choice_group, 'pick', least(coalesce(pick, 1), chores))), '[]'::jsonb)
@@ -927,7 +1235,7 @@ begin
              min(choice_pick) as pick,
              count(*) as chores
       from public.chores
-      where active and (child_id is null or child_id = kid.id)
+      where active and family_id = kid.family_id and (child_id is null or child_id = kid.id)
         and not eget_omrade and nullif(btrim(choice_group), '') is not null
       group by choice_group
     ) grouped;
@@ -953,7 +1261,7 @@ begin
         then public.shared_claimer(c.id, kid.id, period_start, period_end)
       end as claimer
     ) claim
-    where c.active and (c.child_id is null or c.child_id = kid.id)
+    where c.active and c.family_id = kid.family_id and (c.child_id is null or c.child_id = kid.id)
       and (c.eget_omrade or nullif(btrim(c.choice_group), '') is null)
       and not exists (
         select 1 from public.chore_instances i
@@ -994,6 +1302,7 @@ begin
       set status = 'taken', taken_by = item.child_id, checked = false, criteria_done = '[]'::jsonb
       from public.periods op
       where op.id = o.period_id and o.chore_id = item.chore_id and o.shared
+        and o.family_id = item.family_id
         and o.child_id <> item.child_id and o.status = 'open'
         and op.start_date <= period.end_date and op.end_date >= period.start_date;
   else
@@ -1001,6 +1310,7 @@ begin
       set status = 'open', taken_by = null
       from public.periods op
       where op.id = o.period_id and o.chore_id = item.chore_id and o.status = 'taken'
+        and o.family_id = item.family_id
         and o.taken_by = item.child_id and not op.closed and op.end_date >= p_today
         and op.start_date <= period.end_date and op.end_date >= period.start_date;
   end if;
@@ -1015,7 +1325,8 @@ set search_path = public
 as $$
 declare
   today date := (now() at time zone 'Europe/Oslo')::date;
-  me text := public.my_child_id();
+  -- Barnet i payload.child_id, eller barnet kontoen er i én familie.
+  me text := public.my_child(payload->>'child_id');
   instance public.chore_instances%rowtype;
   period public.periods%rowtype;
   chore public.chores%rowtype;
@@ -1032,11 +1343,15 @@ declare
   m_solution text;
   m_price int;
 begin
-  if public.member_role() is distinct from 'child' then
-    raise exception 'bare barnet kan gjøre dette';
-  end if;
   if me is null then
-    raise exception 'kontoen er ikke koblet til et barn. En forelder må velge barnet under Mer → Familien.';
+    if not exists (select 1 from public.members where user_id = auth.uid() and role = 'child') then
+      raise exception 'bare barnet kan gjøre dette';
+    end if;
+    if nullif(payload->>'child_id', '') is null
+      and exists (select 1 from public.members where user_id = auth.uid() and role = 'child' and child_id is null) then
+      raise exception 'kontoen er ikke koblet til et barn. En forelder må velge barnet under Mer → Kontoer.';
+    end if;
+    raise exception 'velg hvilket barn du er';
   end if;
   perform set_config('fugl.trusted', '1', true);
   perform public.maintain_periods();
@@ -1047,7 +1362,9 @@ begin
     select * into instance from public.chore_instances where id = payload->>'instance_id' and child_id = me;
     if instance.id is not null and instance.shared then
       -- Lås alle kopiene i samme rekkefølge, så to søsken ikke tar samme oppgave samtidig.
-      perform 1 from public.chore_instances where chore_id = instance.chore_id and shared order by id for update;
+      perform 1 from public.chore_instances
+        where chore_id = instance.chore_id and shared and family_id = instance.family_id
+        order by id for update;
       select * into instance from public.chore_instances where id = instance.id;
     end if;
     if instance.status = 'taken' then
@@ -1199,6 +1516,7 @@ begin
     if not exists (
       select 1 from public.duties
       where id = payload->>'duty_id' and active and (child_id is null or child_id = me)
+        and family_id = public.child_family(me)
     ) then
       raise exception 'plikten finnes ikke';
     end if;
@@ -1284,10 +1602,10 @@ as $$
 declare
   chore public.chores%rowtype;
 begin
-  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.member_role() = 'parent' then
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
     return new;
   end if;
-  if public.member_role() is distinct from 'child' then
+  if not public.sees_child(new.child_id) then
     raise exception 'ikke medlem';
   end if;
   if tg_op = 'INSERT' then
@@ -1332,10 +1650,10 @@ security definer
 set search_path = public
 as $$
 begin
-  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.member_role() = 'parent' then
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
     return new;
   end if;
-  if public.member_role() is distinct from 'child' then
+  if not public.sees_child(new.child_id) then
     raise exception 'ikke medlem';
   end if;
   if tg_op = 'INSERT' then
@@ -1370,7 +1688,7 @@ begin
   if current_setting('fugl.trusted', true) = '1' or auth.uid() is null then
     return new;
   end if;
-  if public.member_role() is distinct from 'parent' then
+  if not public.is_parent(new.family_id) then
     raise exception 'bare en forelder kan svare på et anbud';
   end if;
   if tg_op = 'INSERT' then
@@ -1437,18 +1755,26 @@ create trigger guard_mission
 revoke execute on function public.member_role() from public, anon;
 revoke execute on function public.my_child_id() from public, anon;
 revoke execute on function public.sees_child(text) from public, anon;
+revoke execute on function public.is_member(text) from public, anon;
+revoke execute on function public.is_parent(text) from public, anon;
+revoke execute on function public.family_role(text) from public, anon;
 -- Bare for funksjonene over. Ingen innlogget bruker skal kalle disse direkte.
 revoke execute on function public.shared_claimer(text, text, date, date) from public, anon, authenticated;
 revoke execute on function public.apply_checked(text, boolean, jsonb, date) from public, anon, authenticated;
 revoke execute on function public.place_missions(text, text) from public, anon, authenticated;
-revoke execute on function public.set_my_reminder(int, int) from public, anon;
+revoke execute on function public.child_family(text) from public, anon, authenticated;
+revoke execute on function public.my_child(text) from public, anon, authenticated;
+revoke execute on function public.set_my_reminder(int, int, text) from public, anon;
 revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;
 revoke execute on function public.child_action(text, jsonb) from public, anon;
 grant execute on function public.member_role() to authenticated, service_role;
 grant execute on function public.my_child_id() to authenticated, service_role;
 grant execute on function public.sees_child(text) to authenticated, service_role;
-grant execute on function public.set_my_reminder(int, int) to authenticated;
+grant execute on function public.is_member(text) to authenticated, service_role;
+grant execute on function public.is_parent(text) to authenticated, service_role;
+grant execute on function public.family_role(text) to authenticated, service_role;
+grant execute on function public.set_my_reminder(int, int, text) to authenticated;
 grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.maintain_periods() to authenticated, service_role;
 grant execute on function public.child_action(text, jsonb) to authenticated;

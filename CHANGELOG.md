@@ -1,5 +1,20 @@
 # Endringslogg
 
+## 1.4.0 – 2026-12-04
+
+Databasen kan ha flere familier. Appen ser lik ut for Mamma og Nils.
+
+- Ny tabell `families`. Alt som fantes, blir familien «Mamma og Nils» (`f-1`) første gang `schema.sql` kjøres. Påminnelsen og emnene til Mamma og Nils flyttes fra `settings` til familien.
+- Alle tabellene med familiens data har `family_id`. En forelder ser og endrer bare sin egen familie, og et barn ser bare seg selv i sin familie. Felles oppgaver og plikter gjelder bare barna i samme familie.
+- En konto kan være med i flere familier, for eksempel et barn med to hjem. Samme e-post kan stå i familielisten til flere familier. `members` har én rad per konto og familie, med barnet kontoen hører til.
+- Ny vakt i databasen, `guard_family`. Den holder hver rad i én familie, sjekker at det raden peker på er i samme familie, og krever at nye uker, oppgaver i uken, utbetalinger og avhukede plikter har id-en appen lager. Da kan ingen familie ta en id den andre familien kommer til å bruke.
+- Appen åpner én familie og leser, lagrer og sletter bare i den. Barnet sier hvilket barn det er når det huker av og velger påminnelse. Å bytte familie og lage en ny familie i appen kommer i neste versjon. Til da lages en ny familie i SQL Editor (se README).
+- Påminnelsen går gjennom hver familie for seg.
+- `docs/diagnose.sql` viser familiene og hvilke familier hver konto er med i.
+- Nye tester: `06-familier.sql` med to familier, og at migreringen fra 1.0.12 gir familien `f-1`. JS-testene sjekker at familien følger med i alt som leses, lagres og slettes.
+- Hurtigbufferen er `fugl-v16`, og skriptene hentes som `?v=16`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor etter merge. Til det er gjort, sier appen at databasen ikke er oppdatert, og ingenting lagres. Påminnelsen feiler også til da.
+
 ## 1.3.0 – 2026-12-04
 
 Ny design for listen, ikoner og en lommebok.

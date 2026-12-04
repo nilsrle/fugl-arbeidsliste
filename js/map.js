@@ -5,12 +5,12 @@ function criteria(value) {
   return [];
 }
 
-// Bare det som gjelder hele familien. De gamle kolonnene for ukeplan, bonus og Fugls emne
-// står igjen i tabellen, men brukes ikke lenger. De ligger nå i public.children.
-export function settingsToRow(settings) {
+// Bare det som gjelder hele familien. Fra 1.4.0 står det i familiens rad i public.families.
+// Ukeplan, bonus og barnets emne ligger i public.children.
+export function settingsToRow(settings, familyId = null) {
   const value = normalizeSettings(settings);
   return {
-    id: 1,
+    id: familyId || 1,
     reminder_weekday: value.reminderWeekday,
     reminder_hour: value.reminderHour,
     ntfy_nils: value.ntfyNils,
@@ -311,9 +311,12 @@ export function stateFromTables(tables) {
   const children = (tables.children || [])
     .map((row, index) => childFromRow(row, index))
     .sort((a, b) => a.position - b.position);
+  const family = tables.family || null;
   return {
     seeded: true,
-    settings: settingsFromRow(tables.settings),
+    familyId: family?.id || null,
+    familyName: family?.name || "",
+    settings: settingsFromRow(family || tables.settings),
     children,
     chores: (tables.chores || []).map(choreFromRow),
     duties: (tables.duties || []).map(dutyFromRow),
@@ -327,7 +330,13 @@ export function stateFromTables(tables) {
   };
 }
 
+// Hver rad får familien den hører til. I prøvemodus finnes ingen familie, og da sendes ikke feltet.
+function inFamily(familyId) {
+  return familyId ? (row) => ({ ...row, family_id: familyId }) : (row) => row;
+}
+
 export function tablesFromState(state) {
+  const tag = inFamily(state.familyId);
   const dutyChecks = [];
   for (const [childId, days] of Object.entries(state.dutyChecks || {})) {
     for (const [day, checks] of Object.entries(days || {})) {
@@ -338,19 +347,19 @@ export function tablesFromState(state) {
     }
   }
   return {
-    settings: settingsToRow(state.settings),
-    children: (state.children || []).map(childToRow),
-    chores: state.chores.map(choreToRow),
-    duties: state.duties.map(dutyToRow),
-    periods: Object.values(state.periods).map(periodToRow),
-    instances: state.instances.map(instanceToRow),
-    payouts: state.payouts.map(payoutToRow),
-    dutyChecks,
+    settings: settingsToRow(state.settings, state.familyId),
+    children: (state.children || []).map(childToRow).map(tag),
+    chores: state.chores.map(choreToRow).map(tag),
+    duties: state.duties.map(dutyToRow).map(tag),
+    periods: Object.values(state.periods).map(periodToRow).map(tag),
+    instances: state.instances.map(instanceToRow).map(tag),
+    payouts: state.payouts.map(payoutToRow).map(tag),
+    dutyChecks: dutyChecks.map(tag),
     reminders: (state.reminderLog || []).map((key) => {
       const [childId, day] = String(key).split("|");
       return { child_id: childId, day };
-    }),
-    emails: (state.allowedEmails || []).map(emailToRow).filter((row) => row.email.includes("@")),
-    missions: (state.missions || []).map(missionToRow),
+    }).map(tag),
+    emails: (state.allowedEmails || []).map(emailToRow).filter((row) => row.email.includes("@")).map(tag),
+    missions: (state.missions || []).map(missionToRow).map(tag),
   };
 }

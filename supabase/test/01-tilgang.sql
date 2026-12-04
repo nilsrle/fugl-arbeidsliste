@@ -2,11 +2,11 @@
 -- Nils er forelder, Fugl er barn, Fremmed står ikke i familielisten,
 -- og Ubekreftet står der, men har ikke bekreftet e-posten.
 
-insert into public.allowed_emails (email, role, display_name, child_id) values
-  ('nils@test.no', 'parent', 'Nils', null),
-  ('fugl@test.no', 'child', 'Fugl', 'fugl'),
-  ('ubekreftet@test.no', 'parent', 'Ubekreftet', null)
-on conflict (email) do nothing;
+insert into public.allowed_emails (family_id, email, role, display_name, child_id) values
+  ('f-1', 'nils@test.no', 'parent', 'Nils', null),
+  ('f-1', 'fugl@test.no', 'child', 'Fugl', 'fugl'),
+  ('f-1', 'ubekreftet@test.no', 'parent', 'Ubekreftet', null)
+on conflict do nothing;
 
 -- Testene skal ikke avhenge av datoen de kjøres. Fugls uke starter i dag.
 update public.children set anchor_date = (now() at time zone 'Europe/Oslo')::date where id = 'fugl';
@@ -24,6 +24,7 @@ select test.login(null, 'anon');
 select test.throws('select count(*) from public.chores', 'anon leser oppgavene');
 select test.throws('select count(*) from public.allowed_emails', 'anon leser familielisten');
 select test.throws('select count(*) from public.settings', 'anon leser innstillingene');
+select test.throws('select count(*) from public.families', 'anon leser familiene');
 select test.throws('select public.maintain_periods()', 'anon kaller maintain_periods');
 select test.throws($$select public.child_action('maintain', '{}'::jsonb)$$, 'anon kaller child_action');
 select test.throws('select public.set_my_reminder(1, 18)', 'anon endrer påminnelsen');
@@ -40,6 +41,8 @@ select test.ok(public.member_role() is null, 'Fremmed har ingen rolle');
 select test.ok((select count(*) from public.chores) = 0, 'Fremmed ser ingen oppgaver');
 select test.ok((select count(*) from public.allowed_emails) = 0, 'Fremmed ser ikke familielisten');
 select test.ok((select count(*) from public.settings) = 0, 'Fremmed ser ikke innstillingene');
+select test.ok((select count(*) from public.families) = 0, 'Fremmed ser ingen familie');
+select test.ok((select count(*) from public.members) = 0, 'Fremmed ser ingen medlemmer');
 select test.throws('select public.maintain_periods()', 'Fremmed kaller maintain_periods');
 select test.throws($$select public.child_action('maintain', '{}'::jsonb)$$, 'Fremmed kaller child_action');
 select test.throws('select public.set_my_reminder(1, 18)', 'Fremmed endrer påminnelsen');
@@ -62,6 +65,12 @@ set role authenticated;
 select test.login('11111111-1111-1111-1111-111111111111');
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Nils får rolle');
 select test.ok(public.member_role() = 'parent', 'Nils er forelder');
+select test.ok(public.family_role('f-1') = 'parent', 'Nils er forelder i familien');
+select test.ok((select name from public.families) = 'Mamma og Nils', 'Nils ser familien sin');
+update public.families set reminder_hour = 20 where id = 'f-1';
+select test.ok((select reminder_hour from public.families where id = 'f-1') = 20, 'Nils endrer familiens påminnelse');
+update public.families set reminder_hour = 18 where id = 'f-1';
+select test.ok((select count(*) from public.settings) = 0, 'Ingen leser de gamle innstillingene direkte');
 select test.ok((select count(*) from public.chores) = 7, 'Nils ser oppgavene');
 select test.ok((select count(*) from public.allowed_emails) >= 3, 'Nils ser familielisten');
 update public.chores set amount_kr = 95 where id = 'bad';
@@ -89,8 +98,11 @@ update public.chores set amount_kr = 1000 where id = 'bad';
 select test.ok((select amount_kr from public.chores where id = 'bad') = 95, 'Fugl kan ikke endre beløpet');
 update public.children set bonus_amount = 1000 where id = 'fugl';
 select test.ok((select bonus_amount from public.children where id = 'fugl') = 60, 'Fugl kan ikke endre bonusen');
-update public.settings set reminder_hour = 3 where id = 1;
-select test.ok((select reminder_hour from public.settings where id = 1) <> 3, 'Fugl kan ikke endre familiens innstillinger');
+select test.ok(public.family_role('f-1') = 'child', 'Fugl er barn i familien');
+select test.ok((select count(*) from public.families) = 1, 'Fugl ser familien sin');
+update public.families set reminder_hour = 3, ntfy_nils = 'juks' where id = 'f-1';
+select test.ok((select reminder_hour from public.families where id = 'f-1') = 18, 'Fugl kan ikke endre familiens innstillinger');
+select test.throws($$insert into public.families (id, name) values ('juks', 'Juks')$$, 'Fugl lager en familie');
 update public.chore_instances set status = 'approved' where status <> 'approved';
 select test.ok((select count(*) from public.chore_instances where status = 'approved') = 0, 'Fugl kan ikke godkjenne selv');
 select test.throws($$insert into public.chores (id, title, amount_kr) values ('juks', 'Juks', 999)$$, 'Fugl lager en oppgave');

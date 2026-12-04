@@ -45,11 +45,10 @@ function restAll(table, order) {
 
 await rest("rpc/maintain_periods", { method: "POST", body: "{}" });
 
-const read = { method: "GET", headers: { Prefer: "return=representation" } };
 let rows;
 try {
   rows = await Promise.all([
-    rest("settings?select=*&id=eq.1", read),
+    restAll("families", "id"),
     restAll("children", "position,id"),
     restAll("chores", "id"),
     restAll("periods", "id"),
@@ -57,60 +56,67 @@ try {
     restAll("reminder_log", "child_id,day"),
   ]);
 } catch (error) {
-  if (/children|child_id/.test(error.message)) {
+  if (/children|child_id|families|family_id/.test(error.message)) {
     console.log("::error::Databasen er ikke oppdatert. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.");
   }
   throw error;
 }
-const [settingsRows, children, chores, periods, instances, reminders] = rows;
+const [families, children, chores, periods, instances, reminders] = rows;
 
-if (!settingsRows.length) {
-  console.log("Ingen innstillinger i databasen. Kjør supabase/schema.sql.");
+if (!families.length) {
+  console.log("Ingen familier i databasen. Kjør supabase/schema.sql.");
   process.exit(0);
 }
-
-const state = stateFromTables({
-  settings: settingsRows[0],
-  children,
-  chores,
-  duties: [],
-  periods,
-  instances,
-  payouts: [],
-  dutyChecks: [],
-  reminders,
-  emails: [],
-});
 
 const now = new Date();
 const today = osloToday(now);
 const hour = osloHour(now);
 let failed = false;
+let childCount = 0;
 
-// Hvert barn har sin egen uke, sin egen tid og sitt eget emne. Ett barn som feiler, stopper ikke de andre.
-for (const child of state.children) {
-  const plan = reminderPlan(state, child.id, today, hour, weekdayOf(today), force);
-  if (!plan.send) {
-    console.log(`${child.name}: ingen påminnelse (${plan.reason}).`);
-    continue;
-  }
-  const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "alarm_clock" });
-  if (!sent) {
-    console.error(`${child.name}: ntfy svarte ikke på alle emnene. Dagen er ikke merket, så neste kjøring kan prøve igjen.`);
-    failed = true;
-    continue;
-  }
-  if (force) {
-    console.log(`${child.name}: testvarsel sendt om ${plan.openCount} ${plan.openCount === 1 ? "oppgave" : "oppgaver"}. Kveldens påminnelse er ikke brukt opp.`);
-    continue;
-  }
-  await rest("reminder_log", {
-    method: "POST",
-    body: JSON.stringify({ child_id: child.id, day: today }),
-    headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+// Hver familie har sine egne barn, oppgaver og emner. Radene deles opp etter family_id.
+const inFamily = (list, familyId) => list.filter((row) => row.family_id === familyId);
+
+for (const family of families) {
+  const state = stateFromTables({
+    family,
+    children: inFamily(children, family.id),
+    chores: inFamily(chores, family.id),
+    duties: [],
+    periods: inFamily(periods, family.id),
+    instances: inFamily(instances, family.id),
+    payouts: [],
+    dutyChecks: [],
+    reminders: inFamily(reminders, family.id),
+    emails: [],
   });
-  console.log(`${child.name}: sendte påminnelse om ${plan.openCount} ${plan.openCount === 1 ? "oppgave" : "oppgaver"}.`);
+  childCount += state.children.length;
+
+  // Hvert barn har sin egen uke, sin egen tid og sitt eget emne. Ett barn som feiler, stopper ikke de andre.
+  for (const child of state.children) {
+    const plan = reminderPlan(state, child.id, today, hour, weekdayOf(today), force);
+    if (!plan.send) {
+      console.log(`${child.name}: ingen påminnelse (${plan.reason}).`);
+      continue;
+    }
+    const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "alarm_clock" });
+    if (!sent) {
+      console.error(`${child.name}: ntfy svarte ikke på alle emnene. Dagen er ikke merket, så neste kjøring kan prøve igjen.`);
+      failed = true;
+      continue;
+    }
+    if (force) {
+      console.log(`${child.name}: testvarsel sendt om ${plan.openCount} ${plan.openCount === 1 ? "oppgave" : "oppgaver"}. Kveldens påminnelse er ikke brukt opp.`);
+      continue;
+    }
+    await rest("reminder_log", {
+      method: "POST",
+      body: JSON.stringify({ family_id: family.id, child_id: child.id, day: today }),
+      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+    });
+    console.log(`${child.name}: sendte påminnelse om ${plan.openCount} ${plan.openCount === 1 ? "oppgave" : "oppgaver"}.`);
+  }
 }
 
-if (!state.children.length) console.log("Ingen barn i databasen. Legg til et barn under Mer → Barna.");
+if (!childCount) console.log("Ingen barn i databasen. Legg til et barn under Mer → Barna.");
 if (failed) process.exit(1);
