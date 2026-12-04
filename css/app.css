@@ -404,6 +404,7 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
   text-align: center;
 }
 .login .bird { width: 180px; }
+.login h1 { margin-bottom: 18px; }
 .login .login-logo { width: 148px; height: 148px; border-radius: 34px; margin: 4px 0 12px; }
 .login .field { display: block; margin-bottom: 14px; }
 .login .code-field { margin-top: 18px; }

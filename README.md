@@ -192,7 +192,7 @@ På iPhone:
 3. Åpne ikonet. Trykk **Send kode**, og skriv koden fra e-posten inn i appen. Ikke trykk på lenken i e-posten hvis den åpner Safari. Koden lagres i hjemskjerm-appen.
 4. Google-knappen kan fortsatt havne i Safari, fordi iPhone holder hjemskjerm-appen og Safari adskilt. Bruk koden fra ikonet.
 
-Innloggingssiden har e-postkoden øverst. Under en linje med «eller» ligger den store hvite knappen **Logg inn med Google** med Googles G.
+Innloggingssiden har e-postkoden øverst. Under en linje med «eller» ligger den store hvite knappen **Logg inn med Google** med Googles G. Åpnes appen fra hjemskjermen på iPhone eller iPad, står det under Google-knappen at Google kan åpne Safari, og at koden fra e-posten er det som virker. På Android, PC og i Safari står det ingen slik forklaring.
 
 Åpnes siden i Safari, viser appen «Legg appen på Hjem-skjerm» på innloggingssiden, under Meg og under Mer. Trykk på den for en kort veiledning. På Android og PC viser Chrome og Edge i stedet knappen **Installer app** når nettleseren tilbyr det. Valget er skjult når appen er åpnet fra hjemskjermen.
 

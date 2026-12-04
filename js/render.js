@@ -91,7 +91,6 @@ function loginView(vm) {
     <main class="login">
       ${birdButton("logo", `<img class="logo login-logo" src="./icons/icon-512.png" alt="">`, vm.birdHello === "logo")}
       <h1>Fugleappen</h1>
-      <p>På iPhone-hjemskjermen bruker du e-postkoden. Den logges inn her i appen.</p>
       ${installBlock(vm)}
       <label class="field"><span>E-post</span><input id="login-email" type="email" autocomplete="username" value="${e(vm.pendingEmail || "")}" placeholder="navn@gmail.com"></label>
       <button class="primary" data-action="send-code" type="button">Send kode</button>
@@ -101,7 +100,7 @@ function loginView(vm) {
       ` : ""}
       <div class="or"><span>eller</span></div>
       <button class="google-btn" data-action="login" type="button">${GOOGLE_G}<span>Logg inn med Google</span></button>
-      <p class="tiny google-hint">Google kan havne i Safari. Koden virker fra hjemskjerm-ikonet.</p>
+      ${vm.install?.apple && vm.install?.standalone ? `<p class="tiny google-hint">På iPhone kan Google åpne Safari, og da blir du ikke logget inn her. Bruk koden fra e-posten.</p>` : ""}
     </main>`;
 }
 

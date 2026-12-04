@@ -1,5 +1,11 @@
 # Endringslogg
 
+## 1.0.11 – 2026-12-04
+
+- Setningen «På iPhone-hjemskjermen bruker du e-postkoden. Den logges inn her i appen.» er fjernet fra innloggingssiden.
+- Forklaringen under Google-knappen vises bare på iPhone og iPad når appen er åpnet fra hjemskjermen. Den sier: «På iPhone kan Google åpne Safari, og da blir du ikke logget inn her. Bruk koden fra e-posten.» Android, PC og Safari viser ingen forklaring.
+- Hurtigbufferen er `fugl-v11`, og skriptene hentes som `?v=11`.
+
 ## 1.0.10 – 2026-12-04
 
 - Appen heter Fugleappen. Navnet står i fanen i nettleseren, under ikonet på hjemskjermen, øverst på innloggingssiden, i veiledningen for hjemskjermen og i testvarselet. «Hei, Fugl» og «Se Fugls side» handler om Fugl og er uendret.
