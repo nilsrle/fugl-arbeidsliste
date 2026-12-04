@@ -14,8 +14,14 @@ import {
   rejectMission,
   validateMission,
   withdrawMission,
+  CHORE_ICONS,
   childrenOf,
+  choreIcon,
   choresFor,
+  guessIcon,
+  instanceIcon,
+  MISSION_ICON,
+  walletFor,
   approvePending,
   birdProgress,
   blankState,
@@ -903,4 +909,79 @@ test("et søsken som alt har tatt en felles oppgave, beholder den når et kriter
   assert.equal(ola.status, "open");
   assert.equal(fugl.status, "taken");
   assert.equal(fugl.takenBy, "ola");
+});
+
+test("appen gjetter et ikon fra navnet, og forelderens valg vinner", () => {
+  assert.equal(guessIcon("Vask badet oppe"), "🛁");
+  assert.equal(guessIcon("Ta ut av oppvaskmaskin"), "🍽️");
+  assert.equal(guessIcon("Brett klær"), "👕");
+  assert.equal(guessIcon("Hjelp til med middag"), "🍳");
+  assert.equal(guessIcon("Vask og rydd skogangen"), "👟");
+  assert.equal(guessIcon("Tøm søppel"), "🗑️");
+  assert.equal(guessIcon("Vask do"), "🚽");
+  assert.equal(guessIcon("Noe helt annet"), "⭐");
+  assert.equal(guessIcon(""), "⭐");
+  for (const chore of blankState().chores) assert.ok(CHORE_ICONS.includes(choreIcon(chore)), chore.title);
+
+  const state = blankState();
+  const saved = upsertChore(state, { title: "Vask badet nede", amountKr: 60, childId: "fugl", icon: "🧽" });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.chore.icon, "🧽");
+  assert.equal(choreIcon(saved.chore), "🧽");
+  assert.equal(upsertChore(state, { ...saved.chore, amountKr: 60, icon: "<b>" }).chore.icon, null);
+  assert.equal(choreIcon(state.chores.find((chore) => chore.id === saved.chore.id)), "🛁");
+  assert.equal(upsertChore(state, { ...saved.chore, amountKr: 60, icon: "" }).chore.icon, null);
+});
+
+test("oppgaven i uken har oppgavens ikon, og et oppdrag har lyspæren", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  const chore = state.chores.find((item) => item.id === "bad");
+  chore.icon = "🧹";
+  assert.equal(instanceIcon(state, task(state, "bad")), "🧹");
+  assert.equal(instanceIcon(state, { title: "Brett klær", choreId: "borte" }), "👕");
+  const mission = proposeMission(state, "fugl", idea).mission;
+  approveMission(state, mission.id, "2026-12-15");
+  assert.equal(instanceIcon(state, missionTask(state, mission)), MISSION_ICON);
+});
+
+test("lommeboken viser til gode, denne uken, måneden og totalt", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  const empty = walletFor(state, "fugl", "2026-12-15");
+  assert.deepEqual(
+    { owed: empty.owed, earned: empty.earned, weekKr: empty.weekKr, monthKr: empty.monthKr, pendingKr: empty.pendingKr },
+    { owed: 0, earned: 0, weekKr: 0, monthKr: 0, pendingKr: 0 },
+  );
+  assert.equal(empty.weekLabel, "denne uken");
+  assert.equal(empty.monthLabel, "i desember");
+
+  // En gammel utbetaling fra november, som er betalt.
+  state.payouts.push({ id: "gammel", childId: "fugl", periodId: "fugl_2026-11-13", amountKr: 100, bonusKr: 0, payer: "mor", paid: true, paidAt: "2026-11-20T10:00:00Z", createdAt: "2026-11-19T18:00:00Z", detail: [] });
+  toggleInstance(state, task(state, "bad").id);
+  assert.equal(submitWeek(state, "fugl_2026-12-11", "2026-12-15").ok, true);
+  assert.equal(walletFor(state, "fugl", "2026-12-15").pendingKr, 80);
+  approvePending(state, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z");
+
+  const wallet = walletFor(state, "fugl", "2026-12-15");
+  assert.equal(wallet.owed, 80);
+  assert.equal(wallet.paid, 100);
+  assert.equal(wallet.earned, 180);
+  assert.equal(wallet.pendingKr, 0);
+  assert.equal(wallet.weekKr, 80);
+  assert.equal(wallet.monthKr, 80);
+  assert.deepEqual(wallet.payouts.map((item) => item.id), [wallet.payouts[0].id, "gammel"]);
+  assert.equal(walletFor(state, "fugl", "2026-11-25").monthLabel, "i november");
+  assert.equal(walletFor(state, "fugl", "2026-11-25").monthKr, 100);
+
+  // Godkjent rett før midnatt i Norge teller i den norske måneden.
+  state.payouts.push({ id: "nyttår", childId: "fugl", periodId: "fugl_2026-12-25", amountKr: 30, bonusKr: 0, payer: "mor", paid: false, paidAt: null, createdAt: "2026-12-31T23:30:00Z", detail: [] });
+  assert.equal(walletFor(state, "fugl", "2027-01-02").monthKr, 30);
+  assert.equal(walletFor(state, "fugl", "2026-12-31").monthKr, 80);
+});
+
+test("lommeboken sier «forrige uke» når barnet ikke er her", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  assert.equal(isHere("2026-12-20", state.children[0]), false);
+  assert.equal(walletFor(state, "fugl", "2026-12-18").weekLabel, "denne uken");
+  assert.equal(walletFor(state, "fugl", "2026-12-20").weekLabel, "forrige uke");
+  assert.equal(walletFor(state, "fugl", "2026-12-25").weekLabel, "denne uken");
 });

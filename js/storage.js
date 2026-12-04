@@ -45,6 +45,7 @@ export function hydrate(raw) {
     eget_omrade: chore.egetOmrade || chore.eget_omrade,
     choice_group: chore.choiceGroup || chore.choice_group || null,
     choice_pick: chore.choicePick ?? chore.choice_pick ?? null,
+    icon: chore.icon || null,
   }));
   state.duties = asArray(parsed.duties, []).map((duty) => dutyFromRow({
     id: duty.id,

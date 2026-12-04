@@ -12,11 +12,11 @@ Før Supabase er koblet på, virker appen i prøvemodus. Da lagres alt bare på 
 
 ## Slik brukes den
 
-Barnet logger inn med Google-kontoen sin eller en kode på e-post. Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, og under det et kompakt ukesbanner og listen over gjøremål. Nederst ligger fanene Oppgaver, Oppdrag og Meg, alltid synlige. Under Oppdrag kan barnet foreslå egne oppdrag med en pris. Fanen Meg har streak, opptjente penger, fuglen med antrekk, forklaringene og påminnelsen. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
+Barnet logger inn med Google-kontoen sin eller en kode på e-post. Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, og under det et kompakt ukesbanner og listen over gjøremål. Øverst i listen står hvor mange som er gjort, for eksempel «2 av 7 gjort», med en stolpe. Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden, så folder punktene i «ferdig når» og «Slik gjør du det» seg ut. Nederst ligger fanene Oppgaver, Oppdrag og Meg, alltid synlige. Under Oppdrag kan barnet foreslå egne oppdrag med en pris. Fanen Meg har lommeboken, streak, fuglen med antrekk, utbetalingene, forklaringene og påminnelsen. Lommeboken viser med store tall hva barnet har til gode, og under det hva det har tjent denne uken, denne måneden og totalt. Hun velger selv rekkefølge med «Endre rekkefølge» og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
 
 Når hun er fornøyd, trykker hun **Fullfør uke**. Da sendes de avhukede oppgavene til godkjenning. En forelder godkjenner, eller sender tilbake med én konkret beskjed. Først når en forelder godkjenner, telles pengene.
 
-Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp, ser historikk og markerer utbetaling som betalt. Med flere barn velger de barnet øverst i Oppgaver, Penger og Uker. Godkjenn viser det som venter fra alle barna, med navn, og anbudene barna har sendt.
+Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp og ikon, ser historikk og markerer utbetaling som betalt. Penger har den samme lommeboken som barnet ser, og under den utbetalingene. Med flere barn velger de barnet øverst i Oppgaver, Penger og Uker. Godkjenn viser det som venter fra alle barna, med navn, og anbudene barna har sendt.
 
 ## Regler
 
@@ -261,10 +261,14 @@ Alt gjøres i appen, på en telefon som er logget inn som forelder. Øverst stå
 
 Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase → SQL Editor. Der må `auth_user_id` være lik `member_user_id`, og `member_email` må være helt lik `allowed_email`, med rollen `parent` i begge. Appen kan vise forelder fra `members` selv om databasen ikke gir den rollen ved skriving. Da oppdateres ingen rad, og den nye versjonen sier ifra.
 
-- Oppgaver: med flere barn velger du barnet øverst. Listen viser barnets oppgaver og de felles. Pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, hvem som gjør den, «ferdig når», forklaring, bilde, eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
+- Oppgaver: med flere barn velger du barnet øverst. Listen viser barnets oppgaver og de felles. Pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, ikon, hvem som gjør den, «ferdig når», forklaring, bilde («Velg bilde»), eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
 - Hverdagsplikter ligger under oppgavene. Trykk på en plikt for å gjøre den felles for alle barna.
 - Bonus, startdato, hvem som betaler, påminnelse og emne for hvert barn ligger under Mer → Barna. Standard påminnelse og emnene til Nils og Mamma ligger under Mer → Familien.
 - Hvem som betaler én bestemt uke, ligger under Uker.
+
+Trykk på «?» ved en overskrift for å se forklaringen.
+
+Ikon: velg et av ikonene, eller «Auto». Med «Auto» gjetter appen ut fra navnet, for eksempel et badekar for «Vask badet» og en tallerken for oppvask. Finner den ingenting, blir det en stjerne. Et oppdrag barnet har foreslått, har alltid en lyspære.
 
 Valggruppe: skriv samme gruppenavn på oppgavene barnet kan velge mellom, og hvor mange det skal velge. Tallet du lagrer, gjelder alle oppgavene i gruppen. La feltet stå tomt hvis oppgaven alltid skal med.
 
