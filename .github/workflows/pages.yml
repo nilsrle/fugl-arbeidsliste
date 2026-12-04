@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -20,8 +18,6 @@ jobs:
     steps:
       - name: Hent koden
         uses: actions/checkout@v4
-      - name: Sett opp Pages
-        uses: actions/configure-pages@v5
       - name: Last opp siden
         uses: actions/upload-pages-artifact@v3
         with:
@@ -30,6 +26,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

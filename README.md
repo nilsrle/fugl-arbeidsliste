@@ -118,7 +118,7 @@ På localhost kan du legge `?dato=2026-12-15` etter adressen for å se en uke hu
 
 ## GitHub Pages
 
-Workflow-filen `.github/workflows/pages.yml` publiserer repoet når noe pushes til `main`.
+Workflow-filen `.github/workflows/pages.yml` publiserer repoet når noe pushes til `main`. Den har to jobber: `build` laster opp filene, og `deploy` publiserer dem.
 
 Det du må gjøre én gang i GitHub:
 
@@ -126,10 +126,12 @@ Det du må gjøre én gang i GitHub:
 2. Gå til Settings → Pages.
 3. Under Build and deployment, sett Source til **GitHub Actions**.
 4. Merge pull requesten til `main`.
-5. Vent til oppdraget «Publiser til GitHub Pages» er grønt. Oppdraget som heter Jekyll skal ikke publisere siden.
+5. Vent til oppdraget «Publiser til GitHub Pages» er grønt.
 6. Siden skal da ligge på https://nilsrle.github.io/fugl-arbeidsliste/
 
 Første gangen kan GitHub spørre om miljøet `github-pages` skal godkjennes. Godkjenn det.
+
+Hvis `deploy` feiler med «No artifacts named "github-pages"», har GitHub ikke rukket å vise opplastingen ennå. Åpne kjøringen under Actions og trykk **Re-run failed jobs**. Da publiseres de samme filene uten ny opplasting.
 
 ## Det du må gjøre selv
 
