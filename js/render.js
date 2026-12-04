@@ -57,6 +57,17 @@ const STATUS = {
   "ikke-fullfort": "Ikke fullført",
 };
 
+// En «?» ved en overskrift. app.js viser og skjuler forklaringen uten å tegne siden på nytt,
+// så det som er skrevet i et skjema, blir stående. ui.helpOpen husker hvilke som er åpne.
+function helpTitle(title, id, vm) {
+  const open = vm.helpOpen?.has(id);
+  return `<div class="help-head"><h3>${e(title)}</h3><button class="help-btn" type="button" data-action="help" data-id="${e(id)}" aria-expanded="${open ? "true" : "false"}" aria-controls="help-${e(id)}" aria-label="Forklaring: ${e(title)}">?</button></div>`;
+}
+
+function helpBox(id, vm, lines) {
+  return `<div class="help-box" id="help-${e(id)}" ${vm.helpOpen?.has(id) ? "" : "hidden"}>${lines.filter(Boolean).map((line) => `<p>${e(line)}</p>`).join("")}</div>`;
+}
+
 function dayLabel(iso) {
   return `${weekdayName(weekdayOf(iso))} ${formatDate(iso)}`;
 }
@@ -266,21 +277,17 @@ function childMissions(vm) {
         <button class="ghost" type="button" data-action="answer-offer" data-accept="0" data-id="${e(mission.id)}" ${locked}>Nei takk</button>
       </article>`).join("")}
     ${full
-      ? `<section class="card"><h3>Nytt anbud</h3><p>Du har ${MAX_OPEN_MISSIONS} anbud som venter på svar. Vent på svar før du sender flere.</p></section>`
+      ? `<section class="card">${helpTitle("Nytt anbud", "oppdrag", vm)}${missionHelp(vm)}<p>Du har ${MAX_OPEN_MISSIONS} anbud som venter på svar. Vent på svar før du sender flere.</p></section>`
       : `<form class="card stack" data-form="propose-mission">
-      <h3>Nytt anbud</h3>
-      <p class="tiny">Ser du noe som bør fikses? Skriv hva problemet er, hvordan du vil løse det og hva du vil ha for det. En forelder godkjenner, foreslår en annen pris eller sier nei.</p>
+      ${helpTitle("Nytt anbud", "oppdrag", vm)}
+      <p class="tiny">Ser du noe som bør fikses? Gi et anbud.</p>
+      ${missionHelp(vm)}
       <label class="field"><span>Hva vil du fikse?</span><input name="title" maxlength="80" value="${e(draft.title || "")}" placeholder="Den løse knotten på skapet" ${locked}></label>
       <label class="field"><span>Hva er problemet?</span><textarea name="problem" rows="3" maxlength="500" placeholder="Knotten faller av hver gang noen åpner skapet." ${locked}>${e(draft.problem || "")}</textarea></label>
       <label class="field"><span>Hvordan vil du løse det?</span><textarea name="solution" rows="3" maxlength="500" placeholder="Skru den fast med skrutrekker." ${locked}>${e(draft.solution || "")}</textarea></label>
       <label class="field"><span>Din pris i kroner</span><input name="price" inputmode="numeric" value="${e(draft.priceKr || "")}" placeholder="30" ${locked}></label>
       <button class="primary" type="submit" ${locked}>Send anbud</button>
     </form>`}
-    <section class="card">
-      <h3>Slik virker oppdrag</h3>
-      <p class="tiny">Et godkjent oppdrag kommer som en ekstra oppgave i listen din, denne uken eller neste gang du er hos Mamma og Nils. Du sender det inn med uken, og det teller mot bonusen.</p>
-      <p class="tiny">Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det ingen penger, men streaken brytes ikke.</p>
-    </section>
     ${rest.length ? `<h2 class="section-title">Dine anbud</h2>${rest.map((mission) => {
       const stage = missionStage(state, mission);
       const price = mission.status === "accepted" ? mission.amountKr : mission.priceKr;
@@ -294,6 +301,14 @@ function childMissions(vm) {
       </article>`;
     }).join("")}` : ""}
   `;
+}
+
+function missionHelp(vm) {
+  return helpBox("oppdrag", vm, [
+    "Skriv hva problemet er, hvordan du vil løse det og hva du vil ha for det. En forelder godkjenner, foreslår en annen pris eller sier nei.",
+    "Et godkjent oppdrag kommer som en ekstra oppgave i listen din, denne uken eller neste gang du er hos Mamma og Nils. Du sender det inn med uken, og det teller mot bonusen.",
+    "Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det ingen penger, men streaken brytes ikke.",
+  ]);
 }
 
 function childMine(vm) {
@@ -330,7 +345,7 @@ function childMine(vm) {
       </div>
     </section>
     ${payoutList(vm.state, wallet.payouts)}
-    ${weekRules(current, today, child, unchecked, failed, streak)}
+    ${weekRules(vm, current, unchecked, failed, streak)}
     ${vm.role === "parent" ? "" : reminderCard(state, child)}
     ${installBlock(vm, true)}
   `;
@@ -381,17 +396,23 @@ function childHeader(vm) {
   `;
 }
 
-function weekRules(current, today, child, unchecked, failed, streak) {
-  const here = current && isHere(today, child);
+// Det som gjelder denne uken, står synlig. Reglene ligger bak «?».
+function weekRules(vm, current, unchecked, failed, streak) {
+  const here = current && isHere(vm.today, vm.child);
   const lines = [];
   if (streak.pendingWouldQualify) lines.push("Streaken oppdateres når uken er godkjent.");
   if (failed) lines.push("Denne uken ble ikke hel, så streaken starter på nytt.");
-  lines.push("En hel uke teller når alt er sendt inn innen siste dag i uken og godkjent.");
-  if (!here) lines.push("Når uken starter, får du en ny liste. Ingenting blir med fra forrige uke.");
-  else if (current.closed) lines.push("Uken er sendt inn. Neste uke starter med en helt ny liste.");
-  else if (unchecked.length) lines.push(`${unchecked.length} ${unchecked.length === 1 ? "oppgave" : "oppgaver"} som ikke er huket av, blir stengt og gir ingen penger. Neste uke starter på nytt.`);
-  else lines.push("Alt du har huket av, sendes til en forelder. Neste uke starter på nytt.");
-  return `<section class="card"><h3>Slik virker uken</h3>${lines.map((line) => `<p class="tiny">${e(line)}</p>`).join("")}</section>`;
+  if (!here) lines.push("Når uken starter, får du en ny liste.");
+  else if (current.closed) lines.push("Uken er sendt inn.");
+  else if (unchecked.length) lines.push(`${unchecked.length} ${unchecked.length === 1 ? "oppgave" : "oppgaver"} er ikke huket av ennå.`);
+  else lines.push("Alt er huket av. Trykk Fullfør uke når du er ferdig.");
+  return `<section class="card">${helpTitle("Slik virker uken", "uke", vm)}
+    ${helpBox("uke", vm, [
+      "En hel uke teller når alt er sendt inn innen siste dag i uken og godkjent.",
+      "Det du har huket av, sendes til en forelder med Fullfør uke. Det som ikke er huket av når uken er over, blir stengt og gir ingen penger.",
+      "Neste uke starter med en helt ny liste. Ingenting blir med fra forrige uke.",
+    ])}
+    ${lines.map((line) => `<p class="tiny">${e(line)}</p>`).join("")}</section>`;
 }
 
 function bonusBlock(bonus, pendingKr) {
@@ -611,9 +632,13 @@ function choresTab(vm) {
   const total = week.filter((item) => item.status !== "missed").length;
   return `
     <section class="card">
-      <h3>${many ? `${e(possessive(child.name))} oppgaver` : "Oppgaver"}</h3>
-      <p class="tiny">${current ? `${e(child.name)} har huket av ${done} av ${total} denne uken.` : "Ingen aktiv uke nå."} Endringer i åpne oppgaver sees med en gang. En innsendt eller stengt uke endres ikke. Neste uke får en ny liste. Trykk «En gang til» for å ha samme oppgave to ganger. De vises som (1/2) og (2/2).</p>
-      ${many ? `<p class="tiny">Felles oppgaver står hos alle barna. Den som huker av først, tar oppgaven, og den forsvinner hos de andre.</p>` : ""}
+      ${helpTitle(many ? `${possessive(child.name)} oppgaver` : "Oppgaver", "oppgaver", vm)}
+      ${helpBox("oppgaver", vm, [
+        "Endringer i åpne oppgaver sees med en gang. En innsendt eller stengt uke endres ikke. Neste uke får en ny liste.",
+        "Trykk «En gang til» for å ha samme oppgave to ganger. De vises som (1/2) og (2/2).",
+        many ? "Felles oppgaver står hos alle barna. Den som huker av først, tar oppgaven, og den forsvinner hos de andre." : "",
+      ])}
+      <p class="tiny">${current ? `${e(child.name)} har huket av ${done} av ${total} denne uken.` : "Ingen aktiv uke nå."}</p>
       ${chores.map((chore) => `
         <div class="edit-row">
           <button class="tiny-btn" type="button" data-action="chore-up" data-id="${e(chore.id)}" aria-label="Flytt opp">↑</button>
@@ -631,8 +656,8 @@ function choresTab(vm) {
       </form>
     </section>
     <section class="card">
-      <h3>Hverdagsplikter</h3>
-      <p class="tiny">Korte ting som hører med i hverdagen. Ingen lønn, og de teller ikke på Fullfør uke.</p>
+      ${helpTitle("Hverdagsplikter", "plikter", vm)}
+      ${helpBox("plikter", vm, ["Korte ting som hører med i hverdagen. Ingen lønn, og de teller ikke på Fullfør uke."])}
       ${duties.map((duty) => `
         <div class="edit-row">
           <button class="tiny-btn" type="button" data-action="duty-up" data-id="${e(duty.id)}" aria-label="Flytt opp">↑</button>
@@ -658,6 +683,20 @@ function whoField(name, label, selected, vm, everyone) {
         <option value="" ${selected ? "" : "selected"}>${e(everyone)}</option>
       </select>
     </label>`;
+}
+
+// Filvelgeren er skjult bak knappen «Velg bilde». app.js bytter teksten og viser bildet.
+function imageField(chore) {
+  const image = safeImage(chore?.instructionImage) || "";
+  return `
+    <div class="field image-field">
+      <span>Bilde, hvis barnet trenger det</span>
+      <img class="preview" alt="" ${image ? `src="${e(image)}"` : "hidden"}>
+      <div class="inline">
+        <label class="ghost file-btn"><input name="image" type="file" accept="image/*"><span class="file-label">${image ? "Bytt bilde" : "Velg bilde"}</span></label>
+        <button class="text-btn" type="button" data-action="remove-image" ${image ? "" : "hidden"}>Fjern bildet</button>
+      </div>
+    </div>`;
 }
 
 // Ikonene som runde knapper. «Automatisk» bruker ikonet appen gjetter fra navnet.
@@ -688,9 +727,7 @@ function choreEditor(chore, vm) {
       ${whoField("who", "Hvem gjør den?", who, vm, "Felles: den som gjør den først, får den")}
       <label class="field"><span>Ferdig når (ett punkt per linje)</span><textarea name="criteria" rows="4" placeholder="Speil klart">${e(criteria)}</textarea></label>
       <label class="field"><span>Slik gjør du det</span><textarea name="instructions" rows="4">${e(chore?.instructions || "")}</textarea></label>
-      <label class="field"><span>Bilde, hvis barnet trenger det</span><input name="image" type="file" accept="image/*"></label>
-      <img class="preview" alt="" ${chore?.instructionImage ? `src="${e(safeImage(chore.instructionImage) || "")}"` : "hidden"}>
-      <button class="text-btn" type="button" data-action="remove-image">Fjern bildet</button>
+      ${imageField(chore)}
       <label class="checkline"><input name="eget" type="checkbox" ${chore?.egetOmrade ? "checked" : ""}> Eget område, samme hver uke</label>
       <div class="group-fields">
         <label class="field"><span>Valggruppe</span><input name="group" value="${e(chore?.choiceGroup || "")}" placeholder="La stå tom hvis den alltid skal med"></label>
@@ -740,8 +777,8 @@ function childEditor(child, vm) {
     <form class="card stack" data-form="save-child" data-id="${e(child?.id || "")}">
       <h3>${isNew ? "Nytt barn" : e(name)}</h3>
       <label class="field"><span>Navn</span><input name="name" required maxlength="40" value="${e(name)}"></label>
-      <h3>Ukeplan</h3>
-      <p class="tiny">Hvert barn har sin egen plan. Søsken kan være hos dere i ulike uker.</p>
+      ${helpTitle("Ukeplan", "ukeplan", vm)}
+      ${helpBox("ukeplan", vm, ["Hvert barn har sin egen plan. Søsken kan være hos dere i ulike uker.", "Setter du første dag tilbake i tid for å treffe samværet, lages ingen gamle uker."])}
       <label class="field"><span>Første dag i første uke</span><input name="anchorDate" type="date" required value="${e(child?.anchorDate || vm.today)}"></label>
       <label class="field"><span>Ny uke hver så mange dager</span><input name="cycleDays" inputmode="numeric" value="${child?.cycleDays ?? 14}"></label>
       <label class="field"><span>Siste dag er så mange dager etter start (7 = fredag til fredag)</span><input name="stayDays" inputmode="numeric" value="${child?.stayDays ?? 7}"></label>
@@ -889,8 +926,8 @@ function settingsTab(vm) {
   };
   return `
     <section class="card">
-      <h3>Barna</h3>
-      <p class="tiny">Hvert barn har egen ukeplan, bonus, betaler og varsel. Barna ser bare sine egne oppgaver og penger.</p>
+      ${helpTitle("Barna", "barna", vm)}
+      ${helpBox("barna", vm, ["Hvert barn har egen ukeplan, bonus, betaler og varsel. Barna ser bare sine egne oppgaver og penger."])}
       ${children.map((child) => `
         <div class="edit-row">
           <button class="edit-main" type="button" data-action="edit-child" data-id="${e(child.id)}">
@@ -907,8 +944,8 @@ function settingsTab(vm) {
           <select name="reminderHour" aria-label="Klokkeslett">${hourOptions(settings.reminderHour)}</select>
         </span>
       </label>
-      <h3>Varsling med ntfy</h3>
-      <p class="tiny">Lag et langt, hemmelig emne. Den som har emnet, kan lese varslene. Installer ntfy-appen og abonner på emnet. Barnas emner står på hvert barn.</p>
+      ${helpTitle("Varsling med ntfy", "ntfy", vm)}
+      ${helpBox("ntfy", vm, ["Lag et langt, hemmelig emne. Den som har emnet, kan lese varslene.", "Installer ntfy-appen og abonner på emnet. Barnas emner står på hvert barn."])}
       ${topicField("ntfyNils", "Emne for Nils", settings.ntfyNils)}
       ${topicField("ntfyMor", "Emne for Mamma", settings.ntfyMor)}
       <button class="primary" type="submit">Lagre innstillinger</button>
@@ -916,8 +953,8 @@ function settingsTab(vm) {
     </form>
     ${vm.mode === "cloud" ? `
       <section class="card">
-        <h3>Kontoer</h3>
-        <p class="tiny">Bare disse kontoene kommer inn. Legg inn e-posten før de logger inn første gang. En barnekonto må kobles til et barn.</p>
+        ${helpTitle("Kontoer", "kontoer", vm)}
+        ${helpBox("kontoer", vm, ["Bare disse kontoene kommer inn. Legg inn e-posten før de logger inn første gang.", "En barnekonto må kobles til et barn."])}
         ${emails.map((person) => `<div class="row"><span>${e(person.displayName || person.email)} · ${e(who(person))}<br><span class="tiny">${e(person.email)}</span></span><button class="tiny-btn" type="button" data-action="delete-email" data-email="${e(person.email)}">Fjern</button></div>`).join("")}
         <form class="stack" data-form="add-email">
           <input name="email" type="email" required placeholder="navn@gmail.com" aria-label="E-post">

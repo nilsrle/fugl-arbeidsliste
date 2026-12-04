@@ -70,6 +70,8 @@ const ui = {
   expandedId: null,
   // Barnet flytter oppgavene opp og ned.
   reorder: false,
+  // Forklaringene bak «?» som er åpne.
+  helpOpen: new Set(),
   roleLocal: localStorage.getItem("fugl-rolle") || "child",
   // Barnet forelderen ser på, eller barnet som prøves i prøvemodus.
   childId: localStorage.getItem("fugl-barn") || null,
@@ -137,6 +139,7 @@ function viewModel() {
     preview: ui.preview,
     expandedId: ui.expandedId,
     reorder: ui.reorder,
+    helpOpen: ui.helpOpen,
     authView: ui.authView,
     email: ui.email,
     memberName: ui.memberName,
@@ -553,6 +556,7 @@ document.addEventListener("change", async (event) => {
       const preview = target.form.querySelector(".preview");
       preview.src = image;
       preview.hidden = false;
+      showImageButtons(target.form, true);
     } catch (error) {
       ui.error = error.message;
       render();
@@ -564,6 +568,14 @@ document.addEventListener("change", async (event) => {
     });
   }
 });
+
+// «Velg bilde» blir «Bytt bilde», og «Fjern bildet» vises bare når det finnes et bilde.
+function showImageButtons(form, hasImage) {
+  const label = form.querySelector(".file-label");
+  if (label) label.textContent = hasImage ? "Bytt bilde" : "Velg bilde";
+  const remove = form.querySelector('[data-action="remove-image"]');
+  if (remove) remove.hidden = !hasImage;
+}
 
 async function onAction(button) {
   const action = button.dataset.action;
@@ -648,6 +660,17 @@ async function onAction(button) {
     render();
     return;
   }
+  if (action === "help") {
+    // Uten render(), så tekst som er skrevet i et skjema, ikke forsvinner.
+    const id = button.dataset.id;
+    const open = !ui.helpOpen.has(id);
+    if (open) ui.helpOpen.add(id);
+    else ui.helpOpen.delete(id);
+    const box = document.getElementById(`help-${id}`);
+    if (box) box.hidden = !open;
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+    return;
+  }
   if (action === "reorder") {
     ui.reorder = !ui.reorder;
     ui.expandedId = null;
@@ -667,6 +690,10 @@ async function onAction(button) {
     const preview = form.querySelector(".preview");
     preview.hidden = true;
     preview.removeAttribute("src");
+    // Tøm filvelgeren, så samme bilde kan velges igjen.
+    const input = form.querySelector('[name="image"]');
+    if (input) input.value = "";
+    showImageButtons(form, false);
     return;
   }
   if (action === "edit-chore") {

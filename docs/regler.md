@@ -80,7 +80,7 @@ Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgav
 
 ## Hva barnet ser
 
-Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, deretter ukesbanneret, «X av Y gjort» og gjøremålene. Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det». Rekkefølgen endres med «Endre rekkefølge». Fanene Oppgaver, Oppdrag og Meg ligger fast nederst. Under Oppdrag sender barnet anbud og svarer på motbud. Lommeboken, streak, antrekk, utbetalinger, forklaringer og påminnelse ligger under Meg.
+Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, deretter ukesbanneret, «X av Y gjort» og gjøremålene. Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det». Rekkefølgen endres med «Endre rekkefølge». Fanene Oppgaver, Oppdrag og Meg ligger fast nederst. Under Oppdrag sender barnet anbud og svarer på motbud. Lommeboken, streak, antrekk, utbetalinger, «Slik virker uken» og påminnelse ligger under Meg. Det som gjelder uken nå, står synlig. Reglene og andre lange forklaringer ligger bak en «?».
 
 Lommeboken viser det barnet har til gode: alt som er godkjent og ikke betalt. Under det står hva barnet har tjent denne uken (eller forrige uke, når barnet ikke er her), i måneden og totalt. Måneden er måneden da en forelder godkjente. Det som venter på godkjenning, står for seg og er ikke med i tallet. Trykk på fugleikonet sier «Du er en fugl!».
 

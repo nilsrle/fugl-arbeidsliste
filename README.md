@@ -261,10 +261,12 @@ Alt gjøres i appen, på en telefon som er logget inn som forelder. Øverst stå
 
 Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase → SQL Editor. Der må `auth_user_id` være lik `member_user_id`, og `member_email` må være helt lik `allowed_email`, med rollen `parent` i begge. Appen kan vise forelder fra `members` selv om databasen ikke gir den rollen ved skriving. Da oppdateres ingen rad, og den nye versjonen sier ifra.
 
-- Oppgaver: med flere barn velger du barnet øverst. Listen viser barnets oppgaver og de felles. Pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, ikon, hvem som gjør den, «ferdig når», forklaring, bilde, eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
+- Oppgaver: med flere barn velger du barnet øverst. Listen viser barnets oppgaver og de felles. Pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, ikon, hvem som gjør den, «ferdig når», forklaring, bilde («Velg bilde»), eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
 - Hverdagsplikter ligger under oppgavene. Trykk på en plikt for å gjøre den felles for alle barna.
 - Bonus, startdato, hvem som betaler, påminnelse og emne for hvert barn ligger under Mer → Barna. Standard påminnelse og emnene til Nils og Mamma ligger under Mer → Familien.
 - Hvem som betaler én bestemt uke, ligger under Uker.
+
+Trykk på «?» ved en overskrift for å se forklaringen.
 
 Ikon: velg et av ikonene, eller «Auto». Med «Auto» gjetter appen ut fra navnet, for eksempel et badekar for «Vask badet» og en tallerken for oppvask. Finner den ingenting, blir det en stjerne. Et oppdrag barnet har foreslått, har alltid en lyspære.
 

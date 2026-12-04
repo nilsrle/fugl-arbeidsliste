@@ -11,6 +11,8 @@ Ny design for listen, ikoner og en lommebok.
 - Hver oppgave har et ikon. Foreldrene velger det i skjemaet for oppgaven, eller lar det stå på «Auto». Da gjetter appen ut fra navnet, for eksempel et badekar for «Vask badet oppe» og en tallerken for oppvask. Et oppdrag barnet har foreslått, har en lyspære. Ikonet står også i forelderens liste.
 - Lommebok under Meg og Penger. Et stort tall viser hva barnet har til gode. Under det står hva det har tjent denne uken (eller forrige uke), i måneden og totalt, hva som er utbetalt, og hva som venter på godkjenning.
 - Barnet ser de 10 siste utbetalingene under Meg, med uke, bonus og om de er betalt.
+- Lange forklaringer ligger bak en «?» ved overskriften: «Nytt anbud» og «Slik virker uken» hos barnet, og Oppgaver, Hverdagsplikter, Ukeplan, Barna, Varsling med ntfy og Kontoer hos forelderen. Det som gjelder uken nå, står fortsatt synlig, for eksempel «3 oppgaver er ikke huket av ennå». Kortet «Slik virker oppdrag» er flyttet inn bak «?» ved «Nytt anbud». Tekst som er skrevet i et skjema, blir stående når «?» trykkes.
+- Bildet i oppgaveskjemaet velges med en egen knapp, «Velg bilde», i stedet for nettleserens filvelger. Med et bilde står det «Bytt bilde», og «Fjern bildet» vises bare da. Bildet er høyst 260 piksler høyt i skjemaet.
 - Ny kolonne `chores.icon`. Tom betyr at appen gjetter.
 - Nye tester for ikonene, lommeboken og at ikonet kommer likt tilbake fra databasen. Databasetestene sjekker at ikonet lagres, at et for langt ikon avvises, og at det står etter at `schema.sql` er kjørt på nytt.
 - Hurtigbufferen er `fugl-v15`, og skriptene hentes som `?v=15`.
