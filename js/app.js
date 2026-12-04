@@ -1,6 +1,10 @@
 import {
+  answerOffer,
+  approveMission,
   approvePending,
+  cancelMission,
   childById,
+  counterMission,
   childrenOf,
   choresFor,
   deleteChore,
@@ -15,6 +19,8 @@ import {
   periodForDate,
   pickChore,
   planFor,
+  proposeMission,
+  rejectMission,
   reorderChore,
   reorderDuty,
   reorderInstances,
@@ -30,6 +36,8 @@ import {
   upsertChild,
   upsertChore,
   upsertDuty,
+  validateMission,
+  withdrawMission,
   formatKr,
   formatRange,
   groupsOf,
@@ -69,6 +77,8 @@ const ui = {
   codeSent: false,
   pendingEmail: "",
   birdHello: false,
+  // Det barnet har skrevet i et anbud, så teksten ikke forsvinner hvis sendingen feiler.
+  missionDraft: null,
 };
 
 let state = null;
@@ -126,6 +136,7 @@ function viewModel() {
     codeSent: ui.codeSent,
     pendingEmail: ui.pendingEmail,
     birdHello: ui.birdHello,
+    missionDraft: ui.missionDraft,
     install: {
       standalone: standalone(),
       canPrompt: !!installPrompt,
@@ -221,7 +232,8 @@ function changed(result) {
   return true;
 }
 
-async function commit(work) {
+// after kjøres når endringen er lagret, for eksempel et varsel som ikke skal sendes hvis lagringen feiler.
+async function commit(work, after = null) {
   if (ui.busy) return;
   ui.busy = true;
   ui.notice = "";
@@ -233,6 +245,7 @@ async function commit(work) {
       return;
     }
     await persist(before);
+    if (after) await after();
     render();
   } catch (error) {
     if (baseline) state = structuredClone(baseline);
@@ -576,7 +589,7 @@ async function onAction(button) {
     render();
     return;
   }
-  if (ui.preview && ["toggle", "criterion", "up", "down", "pick", "unpick", "submit-week", "duty", "save-reminder", "clear-reminder"].includes(action)) {
+  if (ui.preview && ["toggle", "criterion", "up", "down", "pick", "unpick", "submit-week", "duty", "save-reminder", "clear-reminder", "withdraw-mission", "answer-offer"].includes(action)) {
     ui.notice = "Dette er bare en forhåndsvisning. Ingenting lagres.";
     render();
     return;
@@ -794,6 +807,81 @@ async function onAction(button) {
     });
     return;
   }
+  if (action === "withdraw-mission") {
+    if (!confirm("Trekke tilbake anbudet?")) return;
+    await commit(async () => {
+      if (cloudChild()) await childDo("withdraw_mission", { mission_id: button.dataset.id });
+      else if (!changed(withdrawMission(state, button.dataset.id))) return false;
+      ui.notice = "Anbudet er trukket tilbake.";
+    });
+    return;
+  }
+  if (action === "answer-offer") {
+    const accept = button.dataset.accept === "1";
+    const mission = findMission(button.dataset.id);
+    if (!mission) return;
+    await commit(async () => {
+      if (cloudChild()) await childDo("answer_offer", { mission_id: mission.id, accept });
+      else if (!changed(answerOffer(state, mission.id, accept, today()))) return false;
+      const name = childName(mission.childId);
+      ui.notice = accept ? missionPlacedText(mission.id) : "Du sa nei takk. Anbudet er trukket.";
+      await tell(topics(state.settings.ntfyNils, state.settings.ntfyMor), accept
+        ? { title: `${name} sa ja til motbudet`, body: `${mission.title}: ${formatKr(mission.offerKr)}.`, tags: "handshake" }
+        : { title: `${name} sa nei takk til motbudet`, body: `${mission.title}. Anbudet er trukket.`, tags: "hatched_chick" });
+    });
+    return;
+  }
+  // Varselet til barnet sendes først når svaret er lagret. Avviser databasen svaret, får barnet ikke noe varsel.
+  if (action === "approve-mission") {
+    const mission = findMission(button.dataset.id);
+    if (!mission) return;
+    await commit(() => {
+      if (!changed(approveMission(state, mission.id, today()))) return false;
+      ui.notice = `${mission.title} er godkjent. ${mission.instanceId ? "Det ligger i listen denne uken." : "Det kommer i listen neste uke."}`;
+    }, () => tell([childById(state, mission.childId)?.ntfyTopic], {
+      title: "Anbudet er godkjent",
+      body: `${mission.title}: ${formatKr(mission.amountKr)}. ${mission.instanceId ? "Det ligger i listen din nå." : "Det kommer i listen din neste uke."}`,
+      tags: "tada",
+    }));
+    return;
+  }
+  if (action === "counter-mission" || action === "reject-mission") {
+    const mission = findMission(button.dataset.id);
+    const form = button.closest("form");
+    if (!mission || !form) return;
+    const note = form.querySelector('[name="note"]').value;
+    const offer = form.querySelector('[name="offer"]').value;
+    const counter = action === "counter-mission";
+    await commit(() => {
+      const result = counter ? counterMission(state, mission.id, offer, note) : rejectMission(state, mission.id, note);
+      if (!changed(result)) return false;
+      ui.notice = counter ? "Motbudet er sendt." : "Svaret er sendt.";
+    }, () => tell([childById(state, mission.childId)?.ntfyTopic], counter
+      ? {
+        title: "Motbud på anbudet ditt",
+        body: `${mission.title}: ${formatKr(mission.offerKr)} i stedet for ${formatKr(mission.priceKr)}.${mission.parentNote ? `\n\n${mission.parentNote}` : ""}\n\nSvar under Oppdrag.`,
+        tags: "speech_balloon",
+      }
+      : {
+        title: "Anbudet ble ikke godkjent",
+        body: `${mission.title}\n\n${mission.parentNote}`,
+        tags: "speech_balloon",
+      }));
+    return;
+  }
+  if (action === "cancel-mission") {
+    const mission = findMission(button.dataset.id);
+    if (!mission || !confirm(`Avlyse «${mission.title}»? Oppdraget forsvinner fra listen.`)) return;
+    await commit(() => {
+      if (!changed(cancelMission(state, mission.id))) return false;
+      ui.notice = "Oppdraget er avlyst.";
+    }, () => tell([childById(state, mission.childId)?.ntfyTopic], {
+      title: "Oppdraget er avlyst",
+      body: mission.title,
+      tags: "speech_balloon",
+    }));
+    return;
+  }
   if (action === "mark-paid") {
     await commit(() => markPaid(state, button.dataset.id));
     return;
@@ -844,6 +932,24 @@ function confirmSubmit(periodId) {
   return window.confirm("Noen oppgaver er ikke gjort. De blir stengt og gir ingen penger. Vil du sende inn uken likevel?");
 }
 
+function findMission(id) {
+  return (state?.missions || []).find((item) => item.id === id) || null;
+}
+
+function childName(id) {
+  return childById(state, id)?.name || "Barnet";
+}
+
+function missionPlacedText(id) {
+  const mission = findMission(id);
+  return mission?.instanceId ? "Oppdraget ligger i listen din under Oppgaver." : "Oppdraget kommer i listen din neste uke.";
+}
+
+function readMissionForm(form) {
+  const value = (name) => form.querySelector(`[name="${name}"]`)?.value ?? "";
+  return { title: value("title"), problem: value("problem"), solution: value("solution"), priceKr: value("price") };
+}
+
 async function signIn(action) {
   try {
     if (!client) {
@@ -890,6 +996,45 @@ async function signIn(action) {
 
 async function onSubmit(form) {
   const kind = form.dataset.form;
+  if (kind === "propose-mission") {
+    if (ui.preview) {
+      ui.notice = "Dette er bare en forhåndsvisning. Ingenting lagres.";
+      render();
+      return;
+    }
+    const child = activeChild();
+    if (!child) return;
+    const input = readMissionForm(form);
+    ui.missionDraft = input;
+    await commit(async () => {
+      const checked = validateMission(input);
+      if (!changed(checked)) return false;
+      if (cloudChild()) {
+        await childDo("propose_mission", {
+          title: checked.mission.title,
+          problem: checked.mission.problem,
+          solution: checked.mission.solution,
+          price_kr: checked.mission.priceKr,
+        });
+      } else if (!changed(proposeMission(state, child.id, input))) {
+        return false;
+      }
+      ui.missionDraft = null;
+      ui.notice = "Anbudet er sendt. En forelder svarer.";
+      const { title, problem, solution, priceKr } = checked.mission;
+      await tell(topics(state.settings.ntfyNils, state.settings.ntfyMor), {
+        title: `Nytt anbud fra ${child.name}`,
+        body: `${title}: ${formatKr(priceKr)}\n\nProblemet: ${problem}\nLøsningen: ${solution}\n\nSvar under Godkjenn.`,
+        tags: "bulb",
+      });
+    });
+    return;
+  }
+  // Enter i motbudsfeltet sender motbudet.
+  if (kind === "mission-answer") {
+    form.querySelector('[data-action="counter-mission"]')?.click();
+    return;
+  }
   if (kind === "add-chore") {
     await commit(() => {
       const result = upsertChore(state, { title: form.title.value, amountKr: form.amount.value, childId: activeChild()?.id });

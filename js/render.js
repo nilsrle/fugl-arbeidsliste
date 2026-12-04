@@ -16,7 +16,11 @@ import {
   occurrenceLabel,
   instanceSort,
   isHere,
+  MAX_OPEN_MISSIONS,
+  missionStage,
+  missionsFor,
   nextPeriodStart,
+  openMissions,
   payerFor,
   payerName,
   periodForDate,
@@ -182,11 +186,14 @@ function childView(vm) {
   if (!vm.child) {
     return `<main class="login">${birdMarkup("base", "calm")}<h1>Ingen barn ennå</h1><p>En forelder må legge til et barn under Mer → Barna.</p></main>`;
   }
-  const tab = vm.tab === "meg" ? "meg" : "oppgaver";
+  const tab = vm.tab === "meg" || vm.tab === "oppdrag" ? vm.tab : "oppgaver";
+  const page = tab === "meg" ? childMine(vm) : tab === "oppdrag" ? childMissions(vm) : childTasks(vm);
+  const offers = missionsFor(vm.state, vm.child.id).filter((mission) => mission.status === "countered").length;
   return `
-    ${tab === "meg" ? childMine(vm) : childTasks(vm)}
-    <nav class="dock two" aria-label="Sider">
+    ${page}
+    <nav class="dock two three" aria-label="Sider">
       ${dockButton("oppgaver", "Oppgaver", tab)}
+      ${dockButton("oppdrag", `Oppdrag${offers ? ` <span class="dot">${offers}</span>` : ""}`, tab, true)}
       ${dockButton("meg", "Meg", tab)}
     </nav>
   `;
@@ -209,6 +216,79 @@ function childTasks(vm) {
     ${weekBanner(child, today, "child").replace('class="banner', 'class="banner compact')}
     ${period?.feedback ? `<div class="note"><strong>Fra en forelder</strong><p>${e(period.feedback)}</p></div>` : ""}
     ${here && period ? childLists(vm, period, open, pending, missed, approved) : ""}
+  `;
+}
+
+const MISSION_PILL = {
+  proposed: `<span class="pill coral">Venter på svar</span>`,
+  countered: `<span class="pill coral">Motbud</span>`,
+  rejected: `<span class="pill grey">Ikke godkjent</span>`,
+  withdrawn: `<span class="pill grey">Trukket</span>`,
+  waiting: `<span class="pill green">Godkjent</span>`,
+  open: `<span class="pill green">I listen din</span>`,
+  pending: `<span class="pill coral">Sendt inn</span>`,
+  approved: `<span class="pill green">Ferdig</span>`,
+  missed: `<span class="pill grey">Ikke gjort</span>`,
+};
+
+const MISSION_LINE = {
+  proposed: "En forelder ser på anbudet ditt.",
+  waiting: "Oppdraget kommer i listen din når neste uke hos Mamma og Nils starter.",
+  open: "Oppdraget ligger i listen din under Oppgaver. Huk det av og send det inn med uken.",
+  pending: "Sendt inn. Venter på godkjenning.",
+  approved: "Godkjent og betalt med uken.",
+  missed: "Ble ikke gjort, så det ga ingen penger. Streaken din er ikke brutt.",
+  withdrawn: "Du trakk anbudet.",
+};
+
+// Barnets egne oppdrag: send et anbud, svar på motbud, se hva som har skjedd.
+function childMissions(vm) {
+  const { state, child } = vm;
+  const missions = missionsFor(state, child.id);
+  const offers = missions.filter((mission) => mission.status === "countered");
+  const rest = missions.filter((mission) => mission.status !== "countered").slice(0, 12);
+  const full = openMissions(state, child.id).length >= MAX_OPEN_MISSIONS;
+  const draft = vm.missionDraft || {};
+  const locked = vm.preview ? "disabled" : "";
+  return `
+    ${childHeader(vm)}
+    ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button>` : ""}
+    ${offers.map((mission) => `
+      <article class="card stack mission">
+        <div class="row"><h3>${e(mission.title)}</h3>${MISSION_PILL.countered}</div>
+        <p>Du ba om ${e(formatKr(mission.priceKr))}. En forelder foreslår <strong>${e(formatKr(mission.offerKr))}</strong>.</p>
+        ${mission.parentNote ? `<p class="tiny">«${e(mission.parentNote)}»</p>` : ""}
+        <button class="primary" type="button" data-action="answer-offer" data-accept="1" data-id="${e(mission.id)}" ${locked}>Ja, ${e(formatKr(mission.offerKr))}</button>
+        <button class="ghost" type="button" data-action="answer-offer" data-accept="0" data-id="${e(mission.id)}" ${locked}>Nei takk</button>
+      </article>`).join("")}
+    ${full
+      ? `<section class="card"><h3>Nytt anbud</h3><p>Du har ${MAX_OPEN_MISSIONS} anbud som venter på svar. Vent på svar før du sender flere.</p></section>`
+      : `<form class="card stack" data-form="propose-mission">
+      <h3>Nytt anbud</h3>
+      <p class="tiny">Ser du noe som bør fikses? Skriv hva problemet er, hvordan du vil løse det og hva du vil ha for det. En forelder godkjenner, foreslår en annen pris eller sier nei.</p>
+      <label class="field"><span>Hva vil du fikse?</span><input name="title" maxlength="80" value="${e(draft.title || "")}" placeholder="Den løse knotten på skapet" ${locked}></label>
+      <label class="field"><span>Hva er problemet?</span><textarea name="problem" rows="3" maxlength="500" placeholder="Knotten faller av hver gang noen åpner skapet." ${locked}>${e(draft.problem || "")}</textarea></label>
+      <label class="field"><span>Hvordan vil du løse det?</span><textarea name="solution" rows="3" maxlength="500" placeholder="Skru den fast med skrutrekker." ${locked}>${e(draft.solution || "")}</textarea></label>
+      <label class="field"><span>Din pris i kroner</span><input name="price" inputmode="numeric" value="${e(draft.priceKr || "")}" placeholder="30" ${locked}></label>
+      <button class="primary" type="submit" ${locked}>Send anbud</button>
+    </form>`}
+    <section class="card">
+      <h3>Slik virker oppdrag</h3>
+      <p class="tiny">Et godkjent oppdrag kommer som en ekstra oppgave i listen din, denne uken eller neste gang du er hos Mamma og Nils. Du sender det inn med uken, og det teller mot bonusen.</p>
+      <p class="tiny">Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det ingen penger, men streaken brytes ikke.</p>
+    </section>
+    ${rest.length ? `<h2 class="section-title">Dine anbud</h2>${rest.map((mission) => {
+      const stage = missionStage(state, mission);
+      const price = mission.status === "accepted" ? mission.amountKr : mission.priceKr;
+      const line = mission.status === "rejected" ? (mission.parentNote || "") : MISSION_LINE[stage] || "";
+      return `
+      <article class="card mission">
+        <div class="row"><h3>${e(mission.title)}</h3>${MISSION_PILL[stage] || ""}</div>
+        <p class="tiny">${e(formatKr(price))}${mission.status === "rejected" ? " · Svar fra en forelder:" : ""}</p>
+        ${line ? `<p class="tiny">${e(line)}</p>` : ""}
+        ${mission.status === "proposed" ? `<button class="text-btn" type="button" data-action="withdraw-mission" data-id="${e(mission.id)}" ${locked}>Trekk tilbake</button>` : ""}
+      </article>`;
+    }).join("")}` : ""}
   `;
 }
 
@@ -335,7 +415,9 @@ function choreCard(item, vm, interactive) {
     : item.status === "approved" ? `<span class="pill green">Godkjent</span>`
     : item.status === "missed" ? `<span class="pill grey">Ikke gjort</span>`
     : `<span class="price">${e(formatKr(item.amountKr))}</span>`;
-  const area = item.egetOmrade ? `<span class="pill">Ditt område</span>` : item.shared ? `<span class="pill">Felles</span>` : "";
+  const area = item.missionId ? `<span class="pill">Ditt oppdrag</span>`
+    : item.egetOmrade ? `<span class="pill">Ditt område</span>`
+    : item.shared ? `<span class="pill">Felles</span>` : "";
   const howtoOpen = vm.howtoId === item.id;
   const image = safeImage(item.instructionImage);
   return `
@@ -409,7 +491,8 @@ function parentView(vm) {
     uker: weeksTab,
     mer: settingsTab,
   };
-  const pending = vm.state.instances.filter((item) => item.status === "pending").length;
+  const pending = vm.state.instances.filter((item) => item.status === "pending").length
+    + (vm.state.missions || []).filter((mission) => mission.status === "proposed").length;
   const tab = tabs[vm.tab] || tabs.oppgaver;
   const many = (vm.children || []).length > 1;
   // Godkjenning og Mer gjelder hele familien. De andre fanene viser barnet som er valgt.
@@ -606,6 +689,38 @@ function childEditor(child, vm) {
     </form>`;
 }
 
+// Anbud fra barna: godkjenn, gi motbud eller avslå. Under: motbud som venter og godkjente oppdrag.
+function missionAnswers(vm) {
+  const { state } = vm;
+  const many = (vm.children || []).length > 1;
+  const all = missionsFor(state).slice().reverse();
+  const proposed = all.filter((mission) => mission.status === "proposed");
+  const countered = all.filter((mission) => mission.status === "countered");
+  const active = all.filter((mission) => ["waiting", "open"].includes(missionStage(state, mission)));
+  if (!proposed.length && !countered.length && !active.length) return "";
+  const name = (mission) => childName(state, mission.childId);
+  return `
+    ${proposed.length ? `<h2 class="section-title">Anbud</h2>` : ""}
+    ${proposed.map((mission) => `
+      <form class="card stack mission" data-form="mission-answer" data-id="${e(mission.id)}">
+        <div class="row"><h3>${e(mission.title)}</h3><span class="price">${e(formatKr(mission.priceKr))}</span></div>
+        <p class="tiny">Anbud fra ${e(name(mission))}${mission.createdAt ? ` · ${e(formatDate(String(mission.createdAt).slice(0, 10)))}` : ""}</p>
+        <p><strong>Problemet:</strong> ${e(mission.problem)}</p>
+        <p><strong>Løsningen:</strong> ${e(mission.solution)}</p>
+        <button class="primary" type="button" data-action="approve-mission" data-id="${e(mission.id)}">Godkjenn ${e(formatKr(mission.priceKr))}</button>
+        <label class="field"><span>Motbud i kroner</span><input name="offer" inputmode="numeric" placeholder="For eksempel ${e(String(Math.max(1, Math.round(mission.priceKr / 2))))}"></label>
+        <label class="field"><span>Beskjed til ${e(name(mission))}</span><textarea name="note" rows="2" maxlength="500" placeholder="Må være med hvis du avslår."></textarea></label>
+        <button class="ghost" type="button" data-action="counter-mission" data-id="${e(mission.id)}">Send motbud</button>
+        <button class="ghost" type="button" data-action="reject-mission" data-id="${e(mission.id)}">Avslå</button>
+      </form>`).join("")}
+    ${countered.length ? `<section class="card"><h3>Motbud som venter på svar</h3>${countered.map((mission) => `
+      <p class="status-line"><span>${many ? `${e(name(mission))}: ` : ""}${e(mission.title)}</span><span>${e(formatKr(mission.offerKr))} (ba om ${e(formatKr(mission.priceKr))})</span></p>`).join("")}</section>` : ""}
+    ${active.length ? `<section class="card"><h3>Godkjente oppdrag</h3>${active.map((mission) => `
+      <div class="status-line"><span>${many ? `${e(name(mission))}: ` : ""}${e(mission.title)} · ${e(formatKr(mission.amountKr))}<br><span class="tiny">${missionStage(state, mission) === "open" ? "I listen denne uken" : "Kommer i neste uke"}</span></span>
+        <button class="tiny-btn" type="button" data-action="cancel-mission" data-id="${e(mission.id)}">Avlys</button></div>`).join("")}</section>` : ""}
+  `;
+}
+
 function approveTab(vm) {
   const groups = new Map();
   for (const item of vm.state.instances) {
@@ -613,9 +728,13 @@ function approveTab(vm) {
     if (!groups.has(item.periodId)) groups.set(item.periodId, []);
     groups.get(item.periodId).push(item);
   }
-  if (!groups.size) return `<section class="card"><h3>Godkjenning</h3><p>Ingenting venter. Så ryddig!</p></section>`;
+  const missions = missionAnswers(vm);
+  const offers = (vm.state.missions || []).some((mission) => mission.status === "proposed");
+  if (!groups.size) {
+    return `${offers ? "" : `<section class="card"><h3>Godkjenning</h3><p>Ingenting venter. Så ryddig!</p></section>`}${missions}`;
+  }
   const many = (vm.children || []).length > 1;
-  return [...groups.entries()]
+  return missions + [...groups.entries()]
     .map(([periodId, items]) => ({ periodId, items, period: vm.state.periods[periodId] }))
     .filter((group) => group.period)
     .sort((a, b) => a.period.start.localeCompare(b.period.start))
@@ -628,7 +747,7 @@ function approveTab(vm) {
         <h3>${many ? `${e(child.name)} · ${e(range)}` : e(range)}</h3>
         <p class="tiny">${over ? "Uken er over. Hvis du sender tilbake, gir oppgaven ingen penger og flyttes ikke videre." : "Send tilbake først hvis noe må gjøres på nytt. Godkjenn tar alt som fortsatt venter."} ${e(payerName(payerFor(period, child)))} betaler det som godkjennes.</p>
         ${items.map((item) => `
-          <label class="checkline"><input type="checkbox" name="back" value="${e(item.id)}"> ${e(occurrenceLabel(item, items, vm.state.chores))} · ${e(formatKr(item.amountKr))}</label>
+          <label class="checkline"><input type="checkbox" name="back" value="${e(item.id)}"> ${e(occurrenceLabel(item, items, vm.state.chores))}${item.missionId ? " (eget oppdrag)" : ""} · ${e(formatKr(item.amountKr))}</label>
         `).join("")}
         <label class="field"><span>Beskjed hvis noe må gjøres på nytt</span><textarea name="note" rows="3" placeholder="Speilet er ikke klart."></textarea></label>
         <button class="primary" type="button" data-action="approve" data-period="${e(periodId)}">Godkjenn det som venter</button>

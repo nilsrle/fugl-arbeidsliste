@@ -348,6 +348,10 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   padding: 8px 6px calc(12px + env(safe-area-inset-bottom));
 }
 .dock.two button { font-size: 1.05rem; min-height: 56px; padding: 12px 8px; }
+.dock.three { grid-template-columns: repeat(3, 1fr); }
+.dock.three button { font-size: 1rem; padding: 12px 4px; }
+.mission h3 { margin: 0; }
+.mission p { margin: 0; }
 .dot {
   display: inline-block;
   min-width: 1.1rem;

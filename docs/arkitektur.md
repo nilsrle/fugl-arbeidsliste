@@ -11,10 +11,11 @@ Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 - `chores` katalogen foreldrene redigerer. `childId` tom betyr felles
 - `duties` hverdagsplikter. `childId` tom betyr alle barna
 - `periods` nøklet på barn og startdato, for eksempel `fugl_2026-11-27`
-- `instances` radene barnet ser i en uke, med `childId`, `shared` og `takenBy`
+- `instances` radene barnet ser i en uke, med `childId`, `shared`, `takenBy` og `missionId` for et eget oppdrag
 - `payouts` med `childId`, `dutyChecks[barn][dag][plikt]`, `reminderLog` med `barn|dag`, `allowedEmails` med `childId` for barnekontoer
+- `missions` barnas anbud: `childId`, `title`, `problem`, `solution`, `priceKr`, `offerKr`, `amountKr`, `status`, `parentNote`, `instanceId`, `createdAt`, `decidedAt`
 
-`materialize(state, today)` går gjennom hvert barn. Den oppretter manglende perioder frem til i dag etter barnets plan, lager åpne instanser for aktive uker og stenger uker som er over. En felles oppgave som et søsken allerede har tatt i en uke som overlapper, kommer inn som `taken`. Den endrer ikke beløp i katalogen tilbake til standardverdiene.
+`materialize(state, today)` går gjennom hvert barn. Den oppretter manglende perioder frem til i dag etter barnets plan, lager åpne instanser for aktive uker og stenger uker som er over. En felles oppgave som et søsken allerede har tatt i en uke som overlapper, kommer inn som `taken`. Godkjente oppdrag uten uke legges i barnets åpne uke (`placeMissions`). Den endrer ikke beløp i katalogen tilbake til standardverdiene.
 
 `upgradeLegacyState` i `js/logic.js` flytter data fra før flere barn, for eksempel i `localStorage`: innstillingene blir barnet Fugl, og ukene får ny id. `hydrate` i `js/storage.js` kaller den.
 
@@ -27,6 +28,10 @@ Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 | Endre katalog, beløp, innstillinger | `localStorage` | `saveCloud` | ikke lov |
 | Huke av, velge, sende inn uke | `localStorage` | Bare forhåndsvisning, lagres ikke | `child_action` |
 | Godkjenne og betale | `localStorage` | `saveCloud` | ikke lov |
+| Sende, trekke og svare på et motbud | `localStorage` | ikke lov | `child_action` |
+| Svare på et anbud, avlyse et oppdrag | `localStorage` | `saveCloud` | ikke lov |
+
+`saveCloud` lagrer `missions` før `chore_instances`, fordi en oppdragsinstans peker på anbudet.
 
 `saveCloud` bruker `planCloudSave` og upsert-er med `onConflict`. Nye og endrede rader må komme tilbake. Færre rader enn forventet ved endring, eller feilkode `42501`, kaster. Kommer ikke alle slettede rader tilbake, leses de på nytt. Ligger en rad fortsatt der, kastes en feil. Er den borte og rollen er forelder, er slettingen ferdig. `js/app.js` legger e-post og rolle på feilen og viser den. Feiler lagringen, settes tilstanden tilbake til det som sist ble bekreftet, så skjermen ikke viser et beløp som ikke er lagret. En vellykket lagring setter et kort opphold før realtime får lese på nytt. Oppholdet nullstilles hvis lagringen feiler.
 
@@ -40,8 +45,9 @@ Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 - `my_child_id()` slår opp `allowed_emails.child_id` for den innloggede barnekontoen.
 - Katalog, plikter, innstillinger, utbetalinger, tillatte e-poster: skriving bare for `parent`.
 - Perioder og instanser: direkte skriving bare for `parent`. Barnet bruker `child_action`.
-- Triggere på `chore_instances` og `periods` slipper en forelder gjennom. For et barn fryser de beløp, tittel og godkjenning. Et barn kan ikke sette status til `approved`.
-- `anon` har ingen tabellrettigheter og kan ikke kalle noen RPC. Postgres gir `public` rett til å kalle nye funksjoner, og Supabase gir `anon` det samme. Nederst i `schema.sql` tas `execute` fra begge for `member_role`, `my_child_id`, `sees_child`, `set_my_reminder`, `claim_membership`, `maintain_periods` og `child_action`. `shared_claimer` og `apply_checked` tas også fra `authenticated`, så bare funksjonene i filen kan bruke dem.
+- `missions`: lesing med `sees_child`, skriving bare for `parent`. Barnet lager og trekker anbud med `child_action`. Triggeren `guard_mission` gjelder en forelder: tekst, pris, barn og tidspunkt beholdes, og bare disse overgangene er lov: `proposed` → `accepted` (beløpet blir prisen), `countered` (et annet beløp enn prisen), `rejected` (med beskjed), og `accepted` → `rejected` (avlys, bare mens oppgaven er åpen, og den åpne oppgaven slettes). Alt annet, for eksempel et svar fra en gammel skjerm etter at barnet har trukket anbudet, avvises med «anbudet er endret. Last inn siden på nytt». En ny rad fra en forelder avvises. Upsert av en rad som finnes, går videre som en oppdatering.
+- Triggere på `chore_instances` og `periods` slipper en forelder gjennom. For et barn fryser de beløp, tittel, oppdrag og godkjenning. Et barn kan ikke sette status til `approved`.
+- `anon` har ingen tabellrettigheter og kan ikke kalle noen RPC. Postgres gir `public` rett til å kalle nye funksjoner, og Supabase gir `anon` det samme. Nederst i `schema.sql` tas `execute` fra begge for `member_role`, `my_child_id`, `sees_child`, `set_my_reminder`, `claim_membership`, `maintain_periods` og `child_action`. `shared_claimer`, `apply_checked` og `place_missions` tas også fra `authenticated`, så bare funksjonene i filen kan bruke dem.
 - `maintain_periods` krever et medlem når det finnes en bruker. Uten bruker slipper den bare gjennom med service-nøkkelen (rollen `service_role` i `request.jwt.claims`) eller uten JWT, som i SQL Editor. Flagget `fugl.trusted` settes først etter sjekken.
 
 ## Fra ett barn til flere
@@ -60,23 +66,25 @@ Standardoppgavene og eksempeladressene legges bare inn når `settings` ikke har 
 
 ## `child_action`
 
-Bare rollen `child`, og bare med et barn fra `my_child_id()`. Uten barn kaster den «kontoen er ikke koblet til et barn». Den kaller `maintain_periods` først. Handlinger: `maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`. Hvert oppslag har `child_id = me`, så et barn kan ikke røre et søskens rader. `pick` godtar bare barnets egne oppgaver. `set_duty` godtar barnets egne og de felles pliktene. Innsending følger de samme reglene som `submitWeek` i `js/logic.js`: avhuket blir `pending`, resten av de åpne blir `missed`, uken stenges. `taken` blir stående.
+Bare rollen `child`, og bare med et barn fra `my_child_id()`. Uten barn kaster den «kontoen er ikke koblet til et barn». Den kaller `maintain_periods` først. Handlinger: `maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`, `propose_mission`, `withdraw_mission`, `answer_offer`. Hvert oppslag har `child_id = me`, så et barn kan ikke røre et søskens rader. `pick` godtar bare barnets egne oppgaver. `set_duty` godtar barnets egne og de felles pliktene. Innsending følger de samme reglene som `submitWeek` i `js/logic.js`: avhuket blir `pending`, resten av de åpne blir `missed`, uken stenges. `taken` blir stående.
 
 Avhuking går gjennom `apply_checked`. For en felles oppgave låses først alle kopiene i fast rekkefølge, så to søsken ikke kan ta den samtidig. Har et søsken tatt den (`shared_claimer`: avhuket og åpen, venter eller godkjent i en uke som overlapper), kaster den. Ellers blir søskens åpne kopier `taken`. Fjernes haken, åpnes kopiene som barnet tok, hvis søskens uke ikke er stengt og ikke er over.
 
-`maintain_periods` går gjennom hvert barn i `children`. Den lager barnets uke med id `barn_dato`, og instanser for barnets egne og de felles oppgavene. En felles oppgave et søsken allerede har tatt, kommer inn som `taken`.
+`maintain_periods` går gjennom hvert barn i `children`. Den lager barnets uke med id `barn_dato`, og instanser for barnets egne og de felles oppgavene. En felles oppgave et søsken allerede har tatt, kommer inn som `taken`. Er uken ikke stengt, kaller den `place_missions`, som legger godkjente oppdrag uten uke inn som instanser med `mission_id` og setter `missions.instance_id`. Den unike indeksen `chore_instances_one_per_mission` gjør at et oppdrag bare kommer i én uke.
+
+`propose_mission` sjekker tekstene og prisen med de samme meldingene som `validateMission`, låser barnets rad og avviser et sjette anbud som venter. Id-en lages i databasen (`m-` og en uuid uten bindestrek). `withdraw_mission` virker på `proposed` og `countered`. `answer_offer` med `accept: true` setter beløpet til motbudet og legger oppdraget i den åpne uken med en gang. Med `accept: false` blir anbudet `withdrawn`.
 
 ## Skjermer
 
 `js/render.js` velger visning fra `role` og `preview`.
 
-Barnets fane `oppgaver` har samme topp som Meg: ikon, «Hei, {navn}» og fuglen, med easter egget «Du er en fugl!». Under det ligger ukesbanner og gjøremålslisten, pluss «Fullfør uke» når uken er åpen og har åpne oppgaver. Før noe er huket av, står det «Huk av det du har gjort» på den grå knappen. Fanen `meg` har streak, penger, fuglen, forklaringene, påminnelsen og innloggingslinjen. Docken er `nav.dock.two` og er festet til bunnen.
+Barnets fane `oppgaver` har samme topp som Meg: ikon, «Hei, {navn}» og fuglen, med easter egget «Du er en fugl!». Under det ligger ukesbanner og gjøremålslisten, pluss «Fullfør uke» når uken er åpen og har åpne oppgaver. Før noe er huket av, står det «Huk av det du har gjort» på den grå knappen. Fanen `oppdrag` har motbud som venter på svar, skjemaet `propose-mission`, «Slik virker oppdrag» og «Dine anbud». Fanen `meg` har streak, penger, fuglen, forklaringene, påminnelsen og innloggingslinjen. Docken er `nav.dock.two.three` med tre knapper og er festet til bunnen.
 
-Forelder har dock med Oppgaver, Godkjenn, Penger, Uker og Mer. Med flere barn står barnevelgeren `nav.kids` over Oppgaver, Penger og Uker. Godkjenn viser alle barna med navn. Mer har Barna (skjemaet `save-child`), Familien (`save-settings`) og Kontoer (`add-email` med barn). Oppgavelisten åpner et skjema. Beløpsfeltet heter `amount`, og «Hvem gjør den?» heter `who`. Lagre sender skjemaet `save-chore`.
+Forelder har dock med Oppgaver, Godkjenn, Penger, Uker og Mer. Med flere barn står barnevelgeren `nav.kids` over Oppgaver, Penger og Uker. Godkjenn viser alle barna med navn. Øverst ligger anbudene (skjemaet `mission-answer` med Godkjenn, Send motbud og Avslå), så motbud som venter på barnet og godkjente oppdrag som kan avlyses. Prikken på Godkjenn teller både innsendte oppgaver og anbud. Varselet til barnet sendes etter at svaret er lagret (`commit(work, after)`). Mer har Barna (skjemaet `save-child`), Familien (`save-settings`) og Kontoer (`add-email` med barn). Oppgavelisten åpner et skjema. Beløpsfeltet heter `amount`, og «Hvem gjør den?» heter `who`. Lagre sender skjemaet `save-chore`.
 
 ## Service worker
 
-`sw.js` bruker `skipWaiting` og `clients.claim`. Nettverkskall til html, js, css og manifest går med `cache: "no-cache"`, så GitHub Pages sitt `max-age=600` ikke blir stående. Er telefonen offline, brukes den lagrede kopien. `CACHE` er `fugl-v12`. `index.html` har et importkart som gir `app.js`, `storage.js`, `logic.js`, `map.js`, `render.js`, `bird.js`, `notify.js` og `config.js` adressen `?v=12`. Uten det henter `app.js` `storage.js` uten versjon, og den gamle workeren eller HTTP-cachen kan levere den forrige lagringskoden.
+`sw.js` bruker `skipWaiting` og `clients.claim`. Nettverkskall til html, js, css og manifest går med `cache: "no-cache"`, så GitHub Pages sitt `max-age=600` ikke blir stående. Er telefonen offline, brukes den lagrede kopien. `CACHE` er `fugl-v13`. `index.html` har et importkart som gir `app.js`, `storage.js`, `logic.js`, `map.js`, `render.js`, `bird.js`, `notify.js` og `config.js` adressen `?v=13`. Uten det henter `app.js` `storage.js` uten versjon, og den gamle workeren eller HTTP-cachen kan levere den forrige lagringskoden.
 
 Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount` fra selve inputen, `upsertChore` setter `amountKr`, og et øyeblikksbilde tatt før endringen brukes som `before` i `planCloudSave`. Deler `before` og `after` samme objekt, blir diffen tom, ingenting sendes, og appen ville sagt «Lagret.» uten å røre `amount_kr`. `choreToRow` skriver kolonnen `amount_kr`, og `saveCloud` upsert-er raden i `public.chores` med `onConflict: id`. Svaret fra `.select()` må inneholde alle radene, og `amount_kr` må være det samme heltallet som ble sendt. `null` er ikke 0. Tom liste, som PostgREST gir når 0 rader treffes, er en feil. Før skrivingen sjekkes `member_role()`. Appen kan vise forelder fra `members.role` selv om den funksjonen ikke returnerer `parent`, og da oppdateres 0 rader uten at Postgres kaster.
 
@@ -90,9 +98,9 @@ Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount` fra 
 
 ## Tester
 
-`npm test` kjører Node sitt innebygde testløp. Domenetester ligger i `js/logic.test.js`. `js/storage.test.js` kjører `saveCloud` mot en falsk klient: nytt beløp skal sendes, tomt upsert-svar og RLS-feil skal kaste, og en sletting som alt er borte skal gå gjennom.
+`npm test` kjører Node sitt innebygde testløp. Domenetester ligger i `js/logic.test.js`. `js/storage.test.js` kjører `saveCloud` mot en falsk klient: nytt beløp skal sendes, tomt upsert-svar og RLS-feil skal kaste, en sletting som alt er borte skal gå gjennom, og anbud skal lagres før oppgaven som peker på dem.
 
-`npm run test:db` kjører `scripts/test-db.sh` mot en vanlig Postgres. `supabase/test/supabase.sql` lager det Supabase har fra før: rollene `anon`, `authenticated` og `service_role`, `auth.users` og `auth.uid()`, og de samme standardrettighetene som gir `anon` tilgang til alt nytt i `public`. Uten de standardrettighetene ville testene ikke sett hullet i `maintain_periods`. Deretter kjøres `schema.sql` to ganger, så testfilene i nummerrekkefølge, så `schema.sql` en gang til oppå dataene, og til slutt `*etter-ny-kjoring*.sql`. Testene setter Fugls ankerdato til dagens dato, så de ikke avhenger av når de kjøres.
+`npm run test:db` kjører `scripts/test-db.sh` mot en vanlig Postgres. `supabase/test/supabase.sql` lager det Supabase har fra før: rollene `anon`, `authenticated` og `service_role`, `auth.users` og `auth.uid()`, og de samme standardrettighetene som gir `anon` tilgang til alt nytt i `public`. Uten de standardrettighetene ville testene ikke sett hullet i `maintain_periods`. Deretter kjøres `schema.sql` to ganger, så testfilene i nummerrekkefølge, så `schema.sql` en gang til oppå dataene, og til slutt `*etter-ny-kjoring*.sql`. Testene setter Fugls ankerdato til dagens dato, så de ikke avhenger av når de kjøres. `04-oppdrag.sql` lager barnet Kari med uke fra i dag og går gjennom anbud, motbud, avslag, avlysning og plassering i uken.
 
 Migreringstesten bruker en egen database. Den kjører `supabase/test/fixtures/schema-1.0.12.sql`, legger inn gamle data med `migrering/01-gammel.sql`, kjører den nye `schema.sql` og sjekker med `migrering/02-sjekk.sql`. Så kjøres `schema.sql` og sjekken en gang til.
 

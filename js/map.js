@@ -159,6 +159,7 @@ export function instanceToRow(instance) {
     period_id: instance.periodId,
     child_id: instance.childId || null,
     chore_id: instance.choreId || null,
+    mission_id: instance.missionId || null,
     origin_period_id: instance.originPeriodId,
     shared: !!instance.shared,
     taken_by: instance.takenBy || null,
@@ -184,6 +185,7 @@ export function instanceFromRow(row) {
     periodId: row.period_id,
     childId: row.child_id || null,
     choreId: row.chore_id || null,
+    missionId: row.mission_id || null,
     originPeriodId: row.origin_period_id,
     shared: !!row.shared,
     takenBy: row.taken_by || null,
@@ -235,6 +237,42 @@ export function payoutFromRow(row) {
   };
 }
 
+export function missionToRow(mission) {
+  return {
+    id: mission.id,
+    child_id: mission.childId,
+    title: mission.title,
+    problem: mission.problem,
+    solution: mission.solution,
+    price_kr: mission.priceKr,
+    offer_kr: mission.offerKr ?? null,
+    amount_kr: mission.amountKr ?? null,
+    status: mission.status,
+    parent_note: mission.parentNote || null,
+    instance_id: mission.instanceId || null,
+    created_at: mission.createdAt,
+    decided_at: mission.decidedAt || null,
+  };
+}
+
+export function missionFromRow(row) {
+  return {
+    id: row.id,
+    childId: row.child_id,
+    title: row.title,
+    problem: row.problem,
+    solution: row.solution,
+    priceKr: row.price_kr,
+    offerKr: row.offer_kr ?? null,
+    amountKr: row.amount_kr ?? null,
+    status: row.status,
+    parentNote: row.parent_note || null,
+    instanceId: row.instance_id || null,
+    createdAt: row.created_at,
+    decidedAt: row.decided_at || null,
+  };
+}
+
 export function emailToRow(email) {
   const role = email.role === "child" ? "child" : "parent";
   return {
@@ -283,6 +321,7 @@ export function stateFromTables(tables) {
     dutyChecks,
     reminderLog: (tables.reminders || []).map((row) => reminderKey(row.child_id, row.day)),
     allowedEmails: (tables.emails || []).map(emailFromRow),
+    missions: (tables.missions || []).map(missionFromRow),
   };
 }
 
@@ -310,5 +349,6 @@ export function tablesFromState(state) {
       return { child_id: childId, day };
     }),
     emails: (state.allowedEmails || []).map(emailToRow).filter((row) => row.email.includes("@")),
+    missions: (state.missions || []).map(missionToRow),
   };
 }

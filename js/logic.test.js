@@ -2,7 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   addDays,
+  answerOffer,
+  approveMission,
   bonusProgress,
+  cancelMission,
+  counterMission,
+  MAX_OPEN_MISSIONS,
+  missionsFor,
+  openMissions,
+  proposeMission,
+  rejectMission,
+  validateMission,
+  withdrawMission,
   childrenOf,
   choresFor,
   approvePending,
@@ -625,4 +636,182 @@ test("forelderen flytter en oppgave forbi neste oppgave barnet ser", () => {
   reorderDuty(state, other.id, -1, "ola");
   const duties = state.duties.filter((item) => item.childId === "ola").sort((a, b) => a.position - b.position);
   assert.deepEqual(duties.map((item) => item.id), [other.id, duty.id]);
+});
+
+const idea = { title: "Fikse den løse knotten på skapet", problem: "Knotten faller av hver dag.", solution: "Skru den fast med skrutrekker.", priceKr: "40" };
+
+function missionTask(state, mission) {
+  return state.instances.find((item) => item.missionId === mission.id);
+}
+
+test("et anbud må ha hva, problem, løsning og pris", () => {
+  assert.equal(validateMission({ ...idea, title: " " }).message, "Skriv hva du vil fikse.");
+  assert.equal(validateMission({ ...idea, problem: "" }).message, "Skriv hva problemet er.");
+  assert.equal(validateMission({ ...idea, solution: "" }).message, "Skriv hvordan du vil løse det.");
+  assert.equal(validateMission({ ...idea, priceKr: "mye" }).ok, false);
+  assert.equal(validateMission({ ...idea, priceKr: "0" }).ok, false);
+  assert.equal(validateMission({ ...idea, title: "x".repeat(81) }).ok, false);
+  assert.deepEqual(validateMission(idea).mission, {
+    title: "Fikse den løse knotten på skapet",
+    problem: "Knotten faller av hver dag.",
+    solution: "Skru den fast med skrutrekker.",
+    priceKr: 40,
+  });
+});
+
+test("barnet kan ha fem anbud som venter, og kan trekke dem tilbake", () => {
+  const state = family();
+  for (let index = 0; index < MAX_OPEN_MISSIONS; index += 1) {
+    assert.equal(proposeMission(state, "fugl", { ...idea, title: `Idé ${index}` }, `2026-12-02T1${index}:00:00Z`).ok, true);
+  }
+  const extra = proposeMission(state, "fugl", idea);
+  assert.equal(extra.ok, false);
+  assert.equal(extra.message, "Du har allerede 5 anbud som venter på svar.");
+  // Søsken har sin egen grense.
+  assert.equal(proposeMission(state, "ola", idea).ok, true);
+  assert.equal(missionsFor(state, "fugl")[0].title, "Idé 4");
+  const first = missionsFor(state, "fugl").at(-1);
+  assert.equal(first.status, "proposed");
+  assert.equal(withdrawMission(state, first.id).ok, true);
+  assert.equal(first.status, "withdrawn");
+  assert.equal(withdrawMission(state, first.id).ok, false);
+  assert.equal(openMissions(state, "fugl").length, 4);
+  assert.equal(proposeMission(state, "fugl", idea).ok, true);
+  assert.equal(proposeMission(state, "ukjent", idea).ok, false);
+});
+
+test("godkjent oppdrag kommer i uken, gir penger og teller mot bonusen", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  state.chores = state.chores.filter((chore) => chore.id === "bad");
+  state.instances = state.instances.filter((item) => item.choreId === "bad");
+  state.children[0].bonusChores = 2;
+  const mission = proposeMission(state, "fugl", idea).mission;
+  assert.equal(missionTask(state, mission), undefined);
+  assert.equal(approveMission(state, mission.id, "2026-12-15").ok, true);
+  assert.equal(mission.status, "accepted");
+  assert.equal(mission.amountKr, 40);
+  const item = missionTask(state, mission);
+  assert.equal(item.id, `i-fugl_2026-12-11-${mission.id}`);
+  assert.equal(mission.instanceId, item.id);
+  assert.equal(item.periodId, "fugl_2026-12-11");
+  assert.equal(item.amountKr, 40);
+  assert.equal(item.choreId, null);
+  assert.equal(item.instructions, "Skru den fast med skrutrekker.");
+  // Kommer ikke to ganger.
+  materialize(state, "2026-12-16");
+  assert.equal(state.instances.filter((row) => row.missionId === mission.id).length, 1);
+  assert.equal(approveMission(state, mission.id, "2026-12-16").ok, false);
+
+  for (const row of state.instances.filter((row) => row.status === "open")) toggleInstance(state, row.id);
+  assert.equal(submitWeek(state, "fugl_2026-12-11", "2026-12-16").ok, true);
+  const payout = approvePending(state, "fugl_2026-12-11", "2026-12-16", "2026-12-16T18:00:00Z").payout;
+  assert.equal(payout.choreKr, 120);
+  assert.equal(payout.bonusKr, 50);
+  assert.ok(payout.detail.some((line) => line.title === idea.title && line.amountKr === 40));
+  assert.equal(streakInfo(state, "2026-12-16").streak, 1);
+});
+
+test("et oppdrag som ikke blir gjort, gir 0 kr men bryter ikke rekken", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  const mission = proposeMission(state, "fugl", idea).mission;
+  approveMission(state, mission.id, "2026-12-15");
+  for (const row of state.instances.filter((row) => row.status === "open" && !row.missionId)) toggleInstance(state, row.id);
+  const sent = submitWeek(state, "fugl_2026-12-11", "2026-12-16");
+  assert.equal(sent.ok, true);
+  assert.equal(missionTask(state, mission).status, "missed");
+  assert.equal(streakInfo(state, "2026-12-16").pendingWouldQualify, true);
+  const payout = approvePending(state, "fugl_2026-12-11", "2026-12-16", "2026-12-16T18:00:00Z").payout;
+  assert.equal(payout.choreKr, 370);
+  assert.equal(streakInfo(state, "2026-12-16").streak, 1);
+  // Et ugjort oppdrag kommer ikke tilbake neste uke.
+  materialize(state, "2026-12-26");
+  assert.equal(state.instances.filter((row) => row.missionId === mission.id).length, 1);
+});
+
+test("en uke med bare et oppdrag er ikke en hel uke", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  state.chores = [];
+  state.instances = [];
+  const mission = proposeMission(state, "fugl", idea).mission;
+  approveMission(state, mission.id, "2026-12-15");
+  toggleInstance(state, missionTask(state, mission).id);
+  submitWeek(state, "fugl_2026-12-11", "2026-12-16");
+  approvePending(state, "fugl_2026-12-11", "2026-12-16", "2026-12-16T18:00:00Z");
+  assert.equal(streakInfo(state, "2026-12-16").completedWeeks, 0);
+  assert.equal(stats(state).earned, 40);
+});
+
+test("godkjent når barnet ikke er her, eller uken er sendt inn: venter til neste uke", () => {
+  const state = materialize(blankState(), "2026-12-20");
+  const away = proposeMission(state, "fugl", idea).mission;
+  approveMission(state, away.id, "2026-12-20");
+  assert.equal(away.instanceId, null);
+  materialize(state, "2026-12-24");
+  assert.equal(away.instanceId, null);
+  materialize(state, "2026-12-25");
+  assert.equal(away.instanceId, "i-fugl_2026-12-25-" + away.id);
+  assert.equal(missionTask(state, away).status, "open");
+
+  toggleInstance(state, task(state, "bad", "fugl_2026-12-25").id);
+  submitWeek(state, "fugl_2026-12-25", "2026-12-26");
+  const late = proposeMission(state, "fugl", { ...idea, title: "Rydde boden" }).mission;
+  approveMission(state, late.id, "2026-12-27");
+  assert.equal(late.instanceId, null);
+  materialize(state, "2027-01-08");
+  assert.equal(late.instanceId, "i-fugl_2027-01-08-" + late.id);
+});
+
+test("motbud: barnet må si ja før oppdraget starter", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  const mission = proposeMission(state, "fugl", idea).mission;
+  assert.equal(counterMission(state, mission.id, "40", "").message, "Motbudet er det samme som prisen. Trykk Godkjenn i stedet.");
+  assert.equal(counterMission(state, mission.id, "null", "").ok, false);
+  assert.equal(counterMission(state, mission.id, "25", "Det tar fem minutter.").ok, true);
+  assert.equal(mission.status, "countered");
+  assert.equal(mission.offerKr, 25);
+  assert.equal(mission.parentNote, "Det tar fem minutter.");
+  assert.equal(missionTask(state, mission), undefined);
+  assert.equal(approveMission(state, mission.id, "2026-12-15").ok, false);
+  assert.equal(answerOffer(state, mission.id, true, "2026-12-15").ok, true);
+  assert.equal(mission.status, "accepted");
+  assert.equal(mission.amountKr, 25);
+  assert.equal(missionTask(state, mission).amountKr, 25);
+  assert.equal(answerOffer(state, mission.id, true, "2026-12-15").ok, false);
+
+  const other = proposeMission(state, "fugl", { ...idea, title: "Vaske bilen" }).mission;
+  counterMission(state, other.id, 100, null);
+  assert.equal(other.parentNote, null);
+  assert.equal(answerOffer(state, other.id, false, "2026-12-15").ok, true);
+  assert.equal(other.status, "withdrawn");
+  assert.equal(missionTask(state, other), undefined);
+});
+
+test("avslag må ha en beskjed", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  const mission = proposeMission(state, "fugl", idea).mission;
+  assert.equal(rejectMission(state, mission.id, " ").message, "Skriv en kort beskjed om hvorfor.");
+  assert.equal(rejectMission(state, mission.id, "Pappa fikser den i helgen.").ok, true);
+  assert.equal(mission.status, "rejected");
+  assert.equal(mission.parentNote, "Pappa fikser den i helgen.");
+  assert.equal(openMissions(state, "fugl").length, 0);
+  assert.equal(rejectMission(state, mission.id, "Igjen.").ok, false);
+});
+
+test("forelder kan avlyse et godkjent oppdrag til det er sendt inn", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  const mission = proposeMission(state, "fugl", idea).mission;
+  approveMission(state, mission.id, "2026-12-15");
+  assert.equal(cancelMission(state, mission.id).ok, true);
+  assert.equal(missionTask(state, mission), undefined);
+  assert.equal(mission.status, "rejected");
+  assert.equal(mission.parentNote, "Avlyst.");
+  materialize(state, "2026-12-16");
+  assert.equal(missionTask(state, mission), undefined);
+
+  const done = proposeMission(state, "fugl", { ...idea, title: "Vaske bilen" }).mission;
+  approveMission(state, done.id, "2026-12-16");
+  toggleInstance(state, missionTask(state, done).id);
+  submitWeek(state, "fugl_2026-12-11", "2026-12-16");
+  assert.equal(cancelMission(state, done.id).message, "Oppdraget er allerede sendt inn eller stengt.");
+  assert.equal(cancelMission(state, mission.id).ok, false);
 });

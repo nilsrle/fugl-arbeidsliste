@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blankState, deleteChore, materialize, toggleDuty, toggleInstance, upsertChild, upsertChore } from "./logic.js";
+import { approveMission, blankState, counterMission, deleteChore, materialize, proposeMission, toggleDuty, toggleInstance, upsertChild, upsertChore } from "./logic.js";
 import { stateFromTables, tablesFromState } from "./map.js";
 import { explainSaveError, hydrate, missingChoreAmount, outdatedDatabase, planCloudSave, saveCloud } from "./storage.js";
 
@@ -209,5 +209,42 @@ test("manglende tabell eller kolonne betyr at schema.sql ikke er kjørt", () => 
   assert.equal(outdatedDatabase({ code: "42P01", message: 'relation "public.children" does not exist' }), true);
   assert.equal(outdatedDatabase({ code: "PGRST205", message: "Could not find the table 'public.children' in the schema cache" }), true);
   assert.equal(outdatedDatabase({ code: "42703", message: "column chores.child_id does not exist" }), true);
+  assert.equal(outdatedDatabase({ code: "42703", message: "column chore_instances.mission_id does not exist" }), true);
   assert.equal(outdatedDatabase({ code: "42501", message: "permission denied for table chores" }), false);
+});
+
+const idea = { title: "Fikse knotten", problem: "Den faller av.", solution: "Skru den fast.", priceKr: 40 };
+
+test("egne oppdrag kommer likt tilbake fra databasen og fra telefonen", () => {
+  const state = materialize(blankState(), "2026-12-02");
+  const placed = proposeMission(state, "fugl", idea, "2026-12-02T10:00:00Z").mission;
+  approveMission(state, placed.id, "2026-12-02", "2026-12-02T11:00:00Z");
+  const offered = proposeMission(state, "fugl", { ...idea, title: "Vaske bilen" }, "2026-12-02T12:00:00Z").mission;
+  counterMission(state, offered.id, 25, "Halve bilen.", "2026-12-02T13:00:00Z");
+  const tables = tablesFromState(state);
+  const row = tables.missions.find((item) => item.id === placed.id);
+  assert.equal(row.child_id, "fugl");
+  assert.equal(row.price_kr, 40);
+  assert.equal(row.amount_kr, 40);
+  assert.equal(row.instance_id, `i-fugl_2026-11-27-${placed.id}`);
+  assert.equal(tables.instances.find((item) => item.id === row.instance_id).mission_id, placed.id);
+  const back = stateFromTables(tables);
+  assert.deepEqual(back.missions, state.missions);
+  assert.deepEqual(back.instances, state.instances);
+  assert.deepEqual(planCloudSave(state, back).missions.upserts, []);
+  const phone = hydrate(JSON.parse(JSON.stringify(state)));
+  assert.deepEqual(phone.missions, state.missions);
+  assert.deepEqual(phone.instances, state.instances);
+});
+
+test("et oppdrag lagres før oppgaven som peker på det", async () => {
+  const before = materialize(blankState(), "2026-12-02");
+  const after = structuredClone(before);
+  const mission = proposeMission(after, "fugl", idea).mission;
+  approveMission(after, mission.id, "2026-12-02");
+  const writes = [];
+  await saveCloud(clientWithDeletes({ writes }), before, after);
+  const order = writes.filter((item) => item.op === "upsert").map((item) => item.table);
+  assert.ok(order.includes("missions"));
+  assert.ok(order.indexOf("missions") < order.indexOf("chore_instances"));
 });

@@ -7,7 +7,7 @@ select test.ok((select reminder_weekday from public.children where id = 'fugl') 
 select test.ok((select child_id from public.allowed_emails where email = 'fugl@test.no') = 'fugl', 'Fugls konto er fortsatt koblet til Fugl');
 select test.ok((select count(*) from public.members where email in ('nils@test.no', 'fugl@test.no', 'ola@test.no')) = 3, 'Medlemmene er beholdt');
 select test.ok((select role from public.members where email = 'fugl@test.no') = 'child', 'Fugl er fortsatt barn');
-select test.ok((select count(*) from public.allowed_emails where email like '%@test.no') = 4, 'Familielisten er beholdt');
+select test.ok((select count(*) from public.allowed_emails where email like '%@test.no') = 5, 'Familielisten er beholdt');
 
 -- Tilgangene skal også være riktige etter en ny kjøring.
 set role anon;
@@ -26,7 +26,7 @@ select test.ok(not exists (select 1 from public.chores where id = 'middag'), 'Sl
 select test.ok(not exists (select 1 from public.allowed_emails where email like 'bytt-ut-%'), 'Eksempeladressene kommer ikke tilbake');
 
 -- Barna fra 03-flere-barn.sql.
-select test.ok((select count(*) from public.children) = 2, 'Begge barna er beholdt');
+select test.ok((select count(*) from public.children) = 3, 'Alle barna er beholdt');
 select test.ok((select child_id from public.allowed_emails where email = 'ola@test.no') = 'ola', 'Olas konto er fortsatt koblet til Ola');
 select test.ok((select reminder_weekday from public.children where id = 'ola') = 2, 'Olas påminnelse er beholdt');
 select test.ok((select child_id from public.chores where id = 'hund') = 'ola', 'Olas oppgave er fortsatt hans');
@@ -36,3 +36,10 @@ select test.ok((select status from public.chore_instances where child_id = 'ola'
 select test.ok((select status from public.chore_instances where child_id = 'ola' and chore_id = 'hund') = 'pending', 'Olas innsending venter fortsatt');
 select test.ok((select count(*) from public.duty_checks) = 3, 'Pliktene er beholdt');
 select test.ok((select count(*) from public.periods where id ~ '^\d{4}-\d{2}-\d{2}$') = 0, 'Ingen uke har gammel id');
+
+-- Karis anbud og oppdrag fra 04-oppdrag.sql.
+select test.ok((select count(*) from public.missions where child_id = 'kari') = 9, 'Anbudene er beholdt');
+select test.ok((select status from public.missions where title = 'Male gjerdet') = 'rejected', 'Avslaget er beholdt');
+select test.ok((select parent_note from public.missions where title = 'Male gjerdet') = 'Det gjør vi til våren.', 'Beskjeden er beholdt');
+select test.ok((select status from public.chore_instances where title = 'Fikse knotten') = 'pending', 'Oppdraget som er sendt inn, venter fortsatt');
+select test.ok((select count(*) from public.chore_instances where mission_id is not null) = 1, 'Ingen oppdrag har kommet to ganger');

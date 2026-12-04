@@ -29,6 +29,19 @@ Med brukerens ord: «Det må være mulig for en familie å ha flere barn.» Søs
 - Barna ser bare sitt eget. Foreldrene ser alt.
 - Det som fantes før flere barn, ble Fugls.
 
+## Egne oppdrag
+
+Med brukerens ord: barna skal selv kunne lage arbeidsoppgaver, «gjenkjenne et problem, finne en løsning på problemet og gi et "anbud" til foreldre for å fikse problemet». Foreldrene må godkjenne oppdraget før det kan settes i gang.
+
+- Barnet skriver hva det vil fikse, hva problemet er, hvordan det skal løses, og en pris i hele kroner.
+- Et barn kan ha 5 anbud som venter på svar. Et anbud som venter, kan barnet trekke tilbake.
+- En forelder godkjenner prisen, gir et motbud med en annen pris, eller avslår med en kort beskjed.
+- Et motbud må barnet si ja til før oppdraget settes i gang. Nei takk betyr at anbudet er trukket.
+- Et godkjent oppdrag blir en ekstra oppgave i barnets liste, denne uken eller neste uke hos Mamma og Nils. Det sendes inn med Fullfør uke og godkjennes som de andre oppgavene.
+- Oppdraget gir beløpet som ble avtalt, og teller mot bonusen.
+- Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det 0 kr, men det bryter ikke rekken. Det flyttes ikke til neste uke.
+- En forelder kan avlyse et godkjent oppdrag til det er sendt inn.
+
 ## Uken stenges
 
 Fugl trykker **Fullfør uke** når hun vil sende inn. Knappen virker så snart minst én oppgave er huket av. Den krever ikke at alt er gjort. Før det står det «Huk av det du har gjort» på knappen.
@@ -59,13 +72,13 @@ Sender forelderen tilbake etter at uken er over, blir oppgavene «ikke gjort». 
 
 ## Uker på rad
 
-Tallet er hvor mange perioder på rad hele den ukens liste ble sendt inn innen periodens sluttdato og senere godkjent. En uke med minst én «ikke gjort» bryter rekken. Rekken gir ikke penger.
+Tallet er hvor mange perioder på rad hele den ukens liste ble sendt inn innen periodens sluttdato og senere godkjent. En uke med minst én «ikke gjort» bryter rekken. Et eget oppdrag som ikke ble gjort, bryter den ikke. Rekken gir ikke penger.
 
 Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgavene må være godkjent, for at uken skal være hel.
 
 ## Hva barnet ser
 
-Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, deretter ukesbanneret og gjøremålene. Fanene Oppgaver og Meg ligger fast nederst. Streak, opptjent beløp, antrekk, forklaringer og påminnelse ligger under Meg. Trykk på fugleikonet sier «Du er en fugl!».
+Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, deretter ukesbanneret og gjøremålene. Fanene Oppgaver, Oppdrag og Meg ligger fast nederst. Under Oppdrag sender barnet anbud og svarer på motbud. Streak, opptjent beløp, antrekk, forklaringer og påminnelse ligger under Meg. Trykk på fugleikonet sier «Du er en fugl!».
 
 ## Redigering
 
