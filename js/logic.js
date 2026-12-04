@@ -14,9 +14,22 @@
 export const DEFAULT_SETTINGS = {
   reminderWeekday: 2,
   reminderHour: 18,
-  ntfyNils: "",
-  ntfyMor: "",
 };
+
+// De voksne i familien: de som betaler og får varsler. Mamma og Nils er standard, også i prøvemodus.
+// Id-en står i barnets betaler (payerMode), i ukens payerOverride og i utbetalingens payer.
+export const DEFAULT_ADULTS = [
+  { id: "nils", name: "Nils", ntfyTopic: "", position: 0 },
+  { id: "mor", name: "Mamma", ntfyTopic: "", position: 1 },
+];
+
+// Navnet på hjemmet, som i «Fugl er hos Mamma og Nils denne uken».
+export const DEFAULT_FAMILY_NAME = "Mamma og Nils";
+export const MAX_ADULTS = 6;
+
+const ADULT_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const PAYER_MODE = /^(alternate_)?[a-z0-9][a-z0-9-]{0,39}$/;
+const ALTERNATE = "alternate_";
 
 // Første barn. Fugl er kallenavnet, og id-en «fugl» brukes i databasen og i ukenes id-er.
 export const DEFAULT_CHILD = {
@@ -210,7 +223,8 @@ export function blankState() {
   return {
     seeded: true,
     familyId: null,
-    familyName: "",
+    familyName: DEFAULT_FAMILY_NAME,
+    adults: DEFAULT_ADULTS.map((adult) => ({ ...adult })),
     settings: { ...DEFAULT_SETTINGS },
     children: [{ ...DEFAULT_CHILD }],
     chores: SEED_CHORES.map((chore) => ({ ...chore, childId: DEFAULT_CHILD.id, icon: null, doneCriteria: [...chore.doneCriteria] })),
@@ -302,9 +316,36 @@ export function normalizeSettings(input = {}) {
   return {
     reminderWeekday: clampInt(input.reminderWeekday ?? DEFAULT_SETTINGS.reminderWeekday, 0, 6, 2),
     reminderHour: clampInt(input.reminderHour ?? DEFAULT_SETTINGS.reminderHour, 0, 23, 18),
-    ntfyNils: String(input.ntfyNils || "").trim(),
-    ntfyMor: String(input.ntfyMor || "").trim(),
   };
+}
+
+export function normalizeAdult(input = {}, index = 0) {
+  const id = String(input.id || "").trim();
+  return {
+    id: ADULT_ID.test(id) ? id : `v-${index + 1}`,
+    name: String(input.name || "").trim().slice(0, 40) || "Voksen",
+    ntfyTopic: String(input.ntfyTopic || "").trim(),
+    position: Number.isFinite(Number(input.position)) ? Number(input.position) : index,
+  };
+}
+
+// De voksne i rekkefølge. Uten liste (eldre lagring) gjelder Mamma og Nils.
+export function adultsOf(state) {
+  const list = Array.isArray(state?.adults) ? state.adults : DEFAULT_ADULTS;
+  return list.slice().sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+}
+
+export function adultById(state, id) {
+  return adultsOf(state).find((adult) => adult.id === id) || null;
+}
+
+export function adultTopics(state) {
+  return adultsOf(state).map((adult) => adult.ntfyTopic).filter(Boolean);
+}
+
+// «hos …» i tekstene. En familie uten navn er «familien».
+export function homeName(state) {
+  return String(state?.familyName || "").trim() || "familien";
 }
 
 function optionalInt(value, min, max, fallback) {
@@ -312,7 +353,13 @@ function optionalInt(value, min, max, fallback) {
   return clampInt(value, min, max, fallback);
 }
 
-export const PAYER_MODES = ["nils", "mor", "alternate_nils", "alternate_mor"];
+// Valgene for hvem som betaler: én voksen hver uke, eller etter tur med en av dem først.
+export function payerModes(adults = DEFAULT_ADULTS) {
+  const fixed = adults.map((adult) => ({ value: adult.id, label: `Alltid ${adult.name}` }));
+  if (adults.length < 2) return fixed;
+  const turn = adults.length === 2 ? "Annenhver" : "Etter tur";
+  return [...fixed, ...adults.map((adult) => ({ value: `${ALTERNATE}${adult.id}`, label: `${turn}, ${adult.name} først` }))];
+}
 
 export function normalizeChild(input = {}, position = 0) {
   const child = { ...DEFAULT_CHILD, ...input };
@@ -326,7 +373,7 @@ export function normalizeChild(input = {}, position = 0) {
     stayDays: clampInt(child.stayDays, 0, cycleDays - 1, DEFAULT_CHILD.stayDays),
     bonusAmount: clampInt(child.bonusAmount, 0, 10000, DEFAULT_CHILD.bonusAmount),
     bonusChores: clampInt(child.bonusChores, 0, 50, DEFAULT_CHILD.bonusChores),
-    payerMode: PAYER_MODES.includes(child.payerMode) ? child.payerMode : "nils",
+    payerMode: PAYER_MODE.test(String(child.payerMode || "")) ? child.payerMode : DEFAULT_CHILD.payerMode,
     reminderWeekday: optionalInt(child.reminderWeekday, 0, 6, 2),
     reminderHour: optionalInt(child.reminderHour, 0, 23, 18),
     ntfyTopic: String(child.ntfyTopic || "").trim(),
@@ -453,16 +500,28 @@ export function periodsThrough(iso, plan) {
   return periods;
 }
 
-export function payerFor(period, plan) {
-  if (period?.payerOverride === "nils" || period?.payerOverride === "mor") return period.payerOverride;
-  if (plan.payerMode === "mor") return "mor";
-  if (plan.payerMode === "alternate_nils") return period.index % 2 === 0 ? "nils" : "mor";
-  if (plan.payerMode === "alternate_mor") return period.index % 2 === 0 ? "mor" : "nils";
-  return "nils";
+// Hvem som betaler uken. adults er familiens voksne i rekkefølge (adultsOf).
+// «alternate_nils» med Nils og Mamma: Nils i uke 0, 2, 4 … og Mamma i uke 1, 3, 5 …
+// Med flere voksne går det på rundgang. En voksen som ikke finnes lenger, blir den første.
+export function payerFor(period, plan, adults = DEFAULT_ADULTS) {
+  const ids = adults.map((adult) => adult.id);
+  const known = (id) => !ids.length || ids.includes(id);
+  if (period?.payerOverride && known(period.payerOverride)) return period.payerOverride;
+  const mode = String(plan?.payerMode || "");
+  if (mode.startsWith(ALTERNATE)) {
+    const start = mode.slice(ALTERNATE.length);
+    if (ids.length < 2) return ids[0] || start;
+    const first = Math.max(0, ids.indexOf(start));
+    return ids[(first + (period?.index || 0)) % ids.length];
+  }
+  if (mode && known(mode)) return mode;
+  return ids[0] || DEFAULT_CHILD.payerMode;
 }
 
-export function payerName(payer) {
-  return payer === "mor" ? "Mamma" : "Nils";
+const LEGACY_PAYERS = { nils: "Nils", mor: "Mamma" };
+
+export function payerName(payer, adults = DEFAULT_ADULTS) {
+  return adults.find((adult) => adult.id === payer)?.name || LEGACY_PAYERS[payer] || String(payer || "");
 }
 
 export function occurrenceLabel(item, items, chores = []) {
@@ -976,7 +1035,7 @@ export function approvePending(state, periodId, today, nowIso = new Date().toISO
     amountKr: choreKr + bonusKr,
     bonusKr,
     choreKr,
-    payer: payerFor(period, child),
+    payer: payerFor(period, child, adultsOf(state)),
     detail,
     paid: false,
     paidAt: null,
@@ -1236,6 +1295,64 @@ export function updateSettings(state, patch) {
   return state;
 }
 
+function newAdultId(state) {
+  const taken = new Set(adultsOf(state).map((adult) => adult.id));
+  let id;
+  do id = `v-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  while (taken.has(id));
+  return id;
+}
+
+// Familiens navn og de voksne. input.adults har navn og emne for de voksne som finnes,
+// og input.newAdult er navnet på en ny voksen, eller tomt.
+export function updateFamily(state, input = {}) {
+  const name = String(input.name ?? state.familyName ?? "").trim();
+  if (!name) return { ok: false, message: "Skriv et navn på familien, for eksempel «Mamma og Nils»." };
+  if (name.length > 60) return { ok: false, message: "Navnet på familien kan være høyst 60 tegn." };
+  const patch = new Map((input.adults || []).map((adult) => [adult.id, adult]));
+  const adults = adultsOf(state).map((adult, index) => {
+    const change = patch.get(adult.id) || {};
+    return {
+      ...adult,
+      name: String(change.name ?? adult.name).trim(),
+      ntfyTopic: String(change.ntfyTopic ?? adult.ntfyTopic).trim(),
+      position: index,
+    };
+  });
+  if (adults.some((adult) => !adult.name)) return { ok: false, message: "Hver voksen må ha et navn." };
+  if (adults.some((adult) => adult.name.length > 40)) return { ok: false, message: "Et navn kan være høyst 40 tegn." };
+  const extra = String(input.newAdult || "").trim();
+  if (extra) {
+    if (extra.length > 40) return { ok: false, message: "Et navn kan være høyst 40 tegn." };
+    if (adults.length >= MAX_ADULTS) return { ok: false, message: `Familien kan ha høyst ${MAX_ADULTS} voksne.` };
+    adults.push({ id: newAdultId(state), name: extra, ntfyTopic: "", position: adults.length });
+  }
+  state.familyName = name;
+  state.adults = adults.map((adult, index) => normalizeAdult(adult, index));
+  return { ok: true, added: !!extra };
+}
+
+// En voksen som har betalt, eller som betaler for et barn, kan ikke fjernes. Da ville historikken
+// og ukene miste navnet. Familien har alltid minst én voksen.
+export function removeAdult(state, adultId) {
+  const adult = adultById(state, adultId);
+  if (!adult) return { ok: false, message: "Fant ikke den voksne." };
+  const adults = adultsOf(state);
+  if (adults.length <= 1) return { ok: false, message: "Familien må ha minst én voksen." };
+  if ((state.payouts || []).some((payout) => payout.payer === adultId)) {
+    return { ok: false, message: `${adult.name} står på utbetalinger og kan ikke fjernes. Endre navnet i stedet.` };
+  }
+  const payingFor = childrenOf(state).find((child) => child.payerMode === adultId || child.payerMode === `${ALTERNATE}${adultId}`);
+  if (payingFor) {
+    return { ok: false, message: `${adult.name} er valgt som betaler for ${payingFor.name}. Velg en annen betaler først.` };
+  }
+  for (const period of Object.values(state.periods || {})) {
+    if (period.payerOverride === adultId) period.payerOverride = null;
+  }
+  state.adults = adults.filter((item) => item.id !== adultId).map((item, index) => ({ ...item, position: index }));
+  return { ok: true };
+}
+
 export function setChildReminder(state, childId, weekday, hour) {
   state.children = (state.children || []).map((child, index) =>
     child.id === childId ? normalizeChild({ ...child, reminderWeekday: weekday, reminderHour: hour }, index) : child,
@@ -1274,7 +1391,7 @@ export function planFor(state, period) {
 export function setPayerOverride(state, periodId, payer) {
   const period = state.periods[periodId];
   if (!period) return state;
-  period.payerOverride = payer === "nils" || payer === "mor" ? payer : null;
+  period.payerOverride = adultById(state, payer) ? payer : null;
   return state;
 }
 
@@ -1381,7 +1498,7 @@ export function reminderPlan(state, childId, today, hour, weekday, force = false
   if (!force && !inWindow) return { send: false, reason: "feil-tid" };
   const open = state.instances.filter((item) => item.periodId === period.id && item.status === "open");
   if (!open.length) return { send: false, reason: "ingen-apne" };
-  const topics = [child.ntfyTopic, settings.ntfyNils, settings.ntfyMor].filter(Boolean);
+  const topics = [child.ntfyTopic, ...adultTopics(state)].filter(Boolean);
   return {
     send: topics.length > 0,
     reason: topics.length ? "klar" : "ingen-emne",

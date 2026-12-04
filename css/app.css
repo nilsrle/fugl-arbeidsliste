@@ -597,3 +597,7 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
 @media (prefers-reduced-motion: reduce) {
   .bird.happy { animation: none; }
 }
+
+/* De voksne under Mer → Familien. Hver voksen står for seg, med en strek over. */
+.adult { border-top: 1px solid var(--line); padding-top: 12px; }
+.adult .text-btn { align-self: flex-start; background: transparent; padding: 4px 0; color: var(--muted); font-weight: 700; }

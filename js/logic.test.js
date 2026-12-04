@@ -43,6 +43,14 @@ import {
   reorderDuty,
   REMINDER_WINDOW_HOURS,
   reminderPlan,
+  adultTopics,
+  homeName,
+  payerFor,
+  payerModes,
+  payerName,
+  removeAdult,
+  setPayerOverride,
+  updateFamily,
   sendBack,
   sharedClaimer,
   setChildReminder,
@@ -984,4 +992,67 @@ test("lommeboken sier «forrige uke» når barnet ikke er her", () => {
   assert.equal(walletFor(state, "fugl", "2026-12-18").weekLabel, "denne uken");
   assert.equal(walletFor(state, "fugl", "2026-12-20").weekLabel, "forrige uke");
   assert.equal(walletFor(state, "fugl", "2026-12-25").weekLabel, "denne uken");
+});
+
+test("betaleren er en av familiens voksne, fast eller etter tur", () => {
+  const twoAdults = [{ id: "nils", name: "Nils" }, { id: "mor", name: "Mamma" }];
+  const weeks = [0, 1, 2, 3].map((index) => ({ index }));
+  const who = (mode, adults = twoAdults) => weeks.map((period) => payerFor(period, { payerMode: mode }, adults));
+  assert.deepEqual(who("nils"), ["nils", "nils", "nils", "nils"]);
+  assert.deepEqual(who("mor"), ["mor", "mor", "mor", "mor"]);
+  assert.deepEqual(who("alternate_nils"), ["nils", "mor", "nils", "mor"]);
+  assert.deepEqual(who("alternate_mor"), ["mor", "nils", "mor", "nils"]);
+  const three = [{ id: "a", name: "Anne" }, { id: "b", name: "Bo" }, { id: "c", name: "Cato" }];
+  assert.deepEqual(who("alternate_b", three), ["b", "c", "a", "b"]);
+  // En voksen som ikke finnes, blir den første. En annen familie har ikke Nils.
+  assert.deepEqual(who("nils", three), ["a", "a", "a", "a"]);
+  assert.equal(payerFor({ index: 0, payerOverride: "c" }, { payerMode: "a" }, three), "c");
+  assert.equal(payerFor({ index: 0, payerOverride: "x" }, { payerMode: "a" }, three), "a");
+  assert.equal(payerName("c", three), "Cato");
+  assert.equal(payerName("mor", []), "Mamma");
+  assert.deepEqual(payerModes(twoAdults).map((mode) => mode.label), ["Alltid Nils", "Alltid Mamma", "Annenhver, Nils først", "Annenhver, Mamma først"]);
+  assert.equal(payerModes(three).at(-1).label, "Etter tur, Cato først");
+  assert.deepEqual(payerModes([{ id: "a", name: "Anne" }]).map((mode) => mode.value), ["a"]);
+});
+
+test("familien har navn og voksne, og en voksen som har betalt, kan ikke fjernes", () => {
+  const state = materialize(blankState(), "2026-12-02");
+  assert.equal(homeName(state), "Mamma og Nils");
+  assert.equal(homeName({ familyName: " " }), "familien");
+  assert.equal(updateFamily(state, { name: " " }).ok, false);
+  assert.equal(updateFamily(state, { name: "Hjemme", adults: [{ id: "mor", name: "" }] }).ok, false);
+  assert.equal(state.familyName, "Mamma og Nils", "en feil endrer ingenting");
+  const added = updateFamily(state, { name: "Hjemme", adults: [{ id: "mor", ntfyTopic: " emne-m " }], newAdult: "Bestemor" });
+  assert.equal(added.ok, true);
+  assert.equal(state.familyName, "Hjemme");
+  assert.deepEqual(state.adults.map((adult) => adult.name), ["Nils", "Mamma", "Bestemor"]);
+  assert.match(state.adults[2].id, /^[a-z0-9][a-z0-9-]{0,39}$/);
+  assert.deepEqual(adultTopics(state), ["emne-m"]);
+
+  const bestemor = state.adults[2].id;
+  const fugl = state.children[0];
+  fugl.payerMode = `alternate_${bestemor}`;
+  assert.match(removeAdult(state, bestemor).message, /betaler for Fugl/);
+  fugl.payerMode = "nils";
+  const period = Object.values(state.periods)[0];
+  setPayerOverride(state, period.id, bestemor);
+  assert.equal(period.payerOverride, bestemor);
+  setPayerOverride(state, period.id, "ukjent");
+  assert.equal(period.payerOverride, null);
+  setPayerOverride(state, period.id, bestemor);
+  assert.equal(removeAdult(state, bestemor).ok, true);
+  assert.equal(period.payerOverride, null, "uken går tilbake til standard");
+  state.payouts.push({ id: "pay-x", periodId: period.id, payer: "mor", amountKr: 10 });
+  assert.match(removeAdult(state, "mor").message, /står på utbetalinger/);
+  assert.match(removeAdult(state, "nils").message, /betaler for Fugl/);
+  fugl.payerMode = "mor";
+  assert.equal(removeAdult(state, "nils").ok, true);
+  assert.match(removeAdult(state, "mor").message, /minst én voksen/);
+});
+
+test("påminnelsen går til barnet og alle de voksne som har emne", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  state.children[0].ntfyTopic = "fugl-test";
+  state.adults[1].ntfyTopic = "mamma-test";
+  assert.deepEqual(reminderPlan(state, "fugl", "2026-12-15", 18, 2).topics, ["fugl-test", "mamma-test"]);
 });

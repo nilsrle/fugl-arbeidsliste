@@ -1,20 +1,19 @@
-import { DEFAULT_SETTINGS, normalizeChild, normalizeSettings, reminderKey } from "./logic.js";
+import { DEFAULT_ADULTS, DEFAULT_SETTINGS, adultsOf, normalizeAdult, normalizeChild, normalizeSettings, reminderKey } from "./logic.js";
 
 function criteria(value) {
   if (Array.isArray(value)) return value.map((item) => String(item)).filter(Boolean);
   return [];
 }
 
-// Bare det som gjelder hele familien. Fra 1.4.0 står det i familiens rad i public.families.
-// Ukeplan, bonus og barnets emne ligger i public.children.
-export function settingsToRow(settings, familyId = null) {
+// Det som gjelder hele familien: navnet og standard påminnelse. Det står i familiens rad i public.families.
+// Ukeplan, bonus og barnets emne ligger i public.children. De voksne og emnene deres ligger i public.adults.
+export function settingsToRow(settings, familyId = null, name = "") {
   const value = normalizeSettings(settings);
   return {
     id: familyId || 1,
+    name: String(name || "").trim(),
     reminder_weekday: value.reminderWeekday,
     reminder_hour: value.reminderHour,
-    ntfy_nils: value.ntfyNils,
-    ntfy_mor: value.ntfyMor,
   };
 }
 
@@ -23,9 +22,26 @@ export function settingsFromRow(row) {
   return normalizeSettings({
     reminderWeekday: row.reminder_weekday,
     reminderHour: row.reminder_hour,
-    ntfyNils: row.ntfy_nils,
-    ntfyMor: row.ntfy_mor,
   });
+}
+
+export function adultToRow(adult) {
+  const value = normalizeAdult(adult, adult.position ?? 0);
+  return {
+    id: value.id,
+    name: value.name,
+    ntfy_topic: value.ntfyTopic,
+    position: value.position,
+  };
+}
+
+export function adultFromRow(row, index = 0) {
+  return normalizeAdult({
+    id: row.id,
+    name: row.name,
+    ntfyTopic: row.ntfy_topic,
+    position: row.position ?? index,
+  }, index);
 }
 
 export function childToRow(child) {
@@ -316,6 +332,9 @@ export function stateFromTables(tables) {
     seeded: true,
     familyId: family?.id || null,
     familyName: family?.name || "",
+    adults: tables.adults
+      ? tables.adults.map((row, index) => adultFromRow(row, index)).sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
+      : DEFAULT_ADULTS.map((adult) => ({ ...adult })),
     settings: settingsFromRow(family || tables.settings),
     children,
     chores: (tables.chores || []).map(choreFromRow),
@@ -347,7 +366,8 @@ export function tablesFromState(state) {
     }
   }
   return {
-    settings: settingsToRow(state.settings, state.familyId),
+    settings: settingsToRow(state.settings, state.familyId, state.familyName),
+    adults: adultsOf(state).map(adultToRow).map(tag),
     children: (state.children || []).map(childToRow).map(tag),
     chores: state.chores.map(choreToRow).map(tag),
     duties: state.duties.map(dutyToRow).map(tag),

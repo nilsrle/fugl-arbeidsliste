@@ -18,6 +18,8 @@ import {
   installOffer,
   instanceIcon,
   occurrenceLabel,
+  adultsOf,
+  homeName,
   instanceSort,
   isHere,
   MAX_OPEN_MISSIONS,
@@ -26,6 +28,7 @@ import {
   nextPeriodStart,
   openMissions,
   payerFor,
+  payerModes,
   payerName,
   periodForDate,
   planFor,
@@ -182,19 +185,19 @@ function notice(vm) {
   return local + error + ok;
 }
 
-function weekBanner(child, today, role) {
+function weekBanner(child, today, role, home) {
   if (!child) return "";
   const here = isHere(today, child);
   const current = periodForDate(today, child);
   const next = nextPeriodStart(today, child);
   const who = role === "parent" ? `${child.name} er` : "Du er";
   if (here && current) {
-    return `<section class="banner"><strong>${e(who)} hos Mamma og Nils denne uken</strong><p>${e(formatRange(current.start, current.end))}</p></section>`;
+    return `<section class="banner"><strong>${e(who)} hos ${e(home)} denne uken</strong><p>${e(formatRange(current.start, current.end))}</p></section>`;
   }
   if (today < child.anchorDate) {
     return `<section class="banner away"><strong>Første uke har ikke startet</strong><p>Den starter ${e(dayLabel(child.anchorDate))}.</p></section>`;
   }
-  return `<section class="banner away"><strong>${e(who)} ikke hos Mamma og Nils denne uken</strong><p>Neste uke starter ${e(dayLabel(next))}.</p></section>`;
+  return `<section class="banner away"><strong>${e(who)} ikke hos ${e(home)} denne uken</strong><p>Neste uke starter ${e(dayLabel(next))}.</p></section>`;
 }
 
 function childView(vm) {
@@ -228,7 +231,7 @@ function childTasks(vm) {
   return `
     ${childHeader(vm)}
     ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button>` : ""}
-    ${weekBanner(child, today, "child").replace('class="banner', 'class="banner compact')}
+    ${weekBanner(child, today, "child", homeName(state)).replace('class="banner', 'class="banner compact')}
     ${period?.feedback ? `<div class="note"><strong>Fra en forelder</strong><p>${e(period.feedback)}</p></div>` : ""}
     ${here && period ? childLists(vm, period, open, pending, missed, approved) : ""}
   `;
@@ -248,7 +251,7 @@ const MISSION_PILL = {
 
 const MISSION_LINE = {
   proposed: "En forelder ser på anbudet ditt.",
-  waiting: "Oppdraget kommer i listen din når neste uke hos Mamma og Nils starter.",
+  waiting: "Oppdraget kommer i listen din når neste uke hos {home} starter.",
   open: "Oppdraget ligger i listen din under Oppgaver. Huk det av og send det inn med uken.",
   pending: "Sendt inn. Venter på godkjenning.",
   approved: "Godkjent og betalt med uken.",
@@ -291,7 +294,7 @@ function childMissions(vm) {
     ${rest.length ? `<h2 class="section-title">Dine anbud</h2>${rest.map((mission) => {
       const stage = missionStage(state, mission);
       const price = mission.status === "accepted" ? mission.amountKr : mission.priceKr;
-      const line = mission.status === "rejected" ? (mission.parentNote || "") : MISSION_LINE[stage] || "";
+      const line = mission.status === "rejected" ? (mission.parentNote || "") : (MISSION_LINE[stage] || "").replace("{home}", homeName(state));
       return `
       <article class="card mission">
         <div class="row"><h3>${e(mission.title)}</h3>${MISSION_PILL[stage] || ""}</div>
@@ -306,7 +309,7 @@ function childMissions(vm) {
 function missionHelp(vm) {
   return helpBox("oppdrag", vm, [
     "Skriv hva problemet er, hvordan du vil løse det og hva du vil ha for det. En forelder godkjenner, foreslår en annen pris eller sier nei.",
-    "Et godkjent oppdrag kommer som en ekstra oppgave i listen din, denne uken eller neste gang du er hos Mamma og Nils. Du sender det inn med uken, og det teller mot bonusen.",
+    `Et godkjent oppdrag kommer som en ekstra oppgave i listen din, denne uken eller neste gang du er hos ${homeName(vm.state)}. Du sender det inn med uken, og det teller mot bonusen.`,
     "Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det ingen penger, men streaken brytes ikke.",
   ]);
 }
@@ -585,14 +588,14 @@ function parentView(vm) {
       ${birdButton("logo", `<img class="logo" src="./icons/icon-192.png" alt="">`, vm.birdHello === "logo")}
       <div>
         <h1>Forelder</h1>
-        <p class="lede">${e(vm.memberName || "Mamma og Nils")}</p>
+        <p class="lede">${e(vm.memberName || homeName(vm.state))}</p>
         ${vm.mode === "cloud" ? "" : `<p class="tiny">Ikke innlogget · prøver som forelder</p>`}
       </div>
     </header>
     ${accountLine(vm)}
     ${many && perChild ? childPicker(vm) : ""}
     ${vm.child && perChild ? `<button class="text-btn" type="button" data-action="preview">Se ${e(possessive(vm.child.name))} side</button>` : ""}
-    ${perChild ? weekBanner(vm.child, vm.today, "parent") : ""}
+    ${perChild ? weekBanner(vm.child, vm.today, "parent", homeName(vm.state)) : ""}
     ${tab(vm)}
     <nav class="dock">
       ${dockButton("oppgaver", "Oppgaver", vm.tab)}
@@ -752,13 +755,6 @@ function dutyEditor(duty, vm) {
     </form>`;
 }
 
-const PAYER_LABELS = {
-  nils: "Alltid Nils",
-  mor: "Alltid Mamma",
-  alternate_nils: "Annenhver, Nils først",
-  alternate_mor: "Annenhver, Mamma først",
-};
-
 function hourOptions(selected, blank = null) {
   const first = blank ? `<option value="" ${selected == null ? "selected" : ""}>${e(blank)}</option>` : "";
   return first + Array.from({ length: 24 }, (_, hour) => `<option value="${hour}" ${selected === hour ? "selected" : ""}>${String(hour).padStart(2, "0")}:00</option>`).join("");
@@ -787,7 +783,7 @@ function childEditor(child, vm) {
       <label class="field"><span>Bonusbeløp i kroner</span><input name="bonusAmount" inputmode="numeric" value="${child?.bonusAmount ?? 50}"></label>
       <label class="field"><span>Hvem betaler som standard?</span>
         <select name="payerMode">
-          ${Object.entries(PAYER_LABELS).map(([value, label]) => `<option value="${value}" ${(child?.payerMode || "nils") === value ? "selected" : ""}>${e(label)}</option>`).join("")}
+          ${payerModes(adultsOf(vm.state)).map(({ value, label }) => `<option value="${e(value)}" ${child?.payerMode === value ? "selected" : ""}>${e(label)}</option>`).join("")}
         </select>
       </label>
       <h3>Påminnelse og varsel</h3>
@@ -859,7 +855,7 @@ function approveTab(vm) {
       return `
       <form class="card stack" data-form="send-back" data-period="${e(periodId)}">
         <h3>${many ? `${e(child.name)} · ${e(range)}` : e(range)}</h3>
-        <p class="tiny">${over ? "Uken er over. Hvis du sender tilbake, gir oppgaven ingen penger og flyttes ikke videre." : "Send tilbake først hvis noe må gjøres på nytt. Godkjenn tar alt som fortsatt venter."} ${e(payerName(payerFor(period, child)))} betaler det som godkjennes.</p>
+        <p class="tiny">${over ? "Uken er over. Hvis du sender tilbake, gir oppgaven ingen penger og flyttes ikke videre." : "Send tilbake først hvis noe må gjøres på nytt. Godkjenn tar alt som fortsatt venter."} ${e(payerName(payerFor(period, child, adultsOf(vm.state)), adultsOf(vm.state)))} betaler det som godkjennes.</p>
         ${items.map((item) => `
           <label class="checkline"><input type="checkbox" name="back" value="${e(item.id)}"> ${e(occurrenceLabel(item, items, vm.state.chores))}${item.missionId ? " (eget oppdrag)" : ""} · ${e(formatKr(item.amountKr))}</label>
         `).join("")}
@@ -883,7 +879,7 @@ function moneyTab(vm) {
       return `
         <article class="card">
           <div class="row"><strong>${e(formatKr(payout.amountKr))}</strong><span class="pill ${payout.paid ? "green" : "coral"}">${payout.paid ? "Betalt" : "Ikke betalt"}</span></div>
-          <p class="tiny">${period ? e(formatRange(period.start, period.end)) : ""} · ${e(payerName(payout.payer))} betaler${payout.bonusKr ? ` · inkludert bonus ${e(formatKr(payout.bonusKr))}` : ""}</p>
+          <p class="tiny">${period ? e(formatRange(period.start, period.end)) : ""} · ${e(payerName(payout.payer, adultsOf(vm.state)))} betaler${payout.bonusKr ? ` · inkludert bonus ${e(formatKr(payout.bonusKr))}` : ""}</p>
           <p class="tiny">${(payout.detail || []).map((line) => `${e(line.title)} ${e(formatKr(line.amountKr))}`).join(" · ")}</p>
           ${payout.paid ? "" : `<button class="ghost" type="button" data-action="mark-paid" data-id="${e(payout.id)}">Marker som betalt</button>`}
         </article>`;
@@ -896,6 +892,7 @@ function weeksTab(vm) {
   if (!child) return `<section class="card"><h3>Uker</h3><p>Legg til et barn under Mer først.</p></section>`;
   const rows = periodSummaries(vm.state, vm.today, child.id).filter((row) => row.period.start <= vm.today);
   if (!rows.length) return `<section class="card"><h3>Uker</h3><p>Ingen uker ennå.</p></section>`;
+  const adults = adultsOf(vm.state);
   const itemStatus = (item) => item.status === "taken"
     ? `Tatt av ${childName(vm.state, item.takenBy)}`
     : STATUS_ITEM[item.status] || item.status;
@@ -904,9 +901,8 @@ function weeksTab(vm) {
       <summary>${e(formatRange(period.start, period.end))} · ${e(STATUS[status] || status)}</summary>
       <label class="field"><span>Hvem betaler denne uken?</span>
         <select data-action="payer" data-period="${e(period.id)}">
-          <option value="" ${period.payerOverride ? "" : "selected"}>Standard (${e(payerName(payerFor({ ...period, payerOverride: null }, child)))})</option>
-          <option value="nils" ${period.payerOverride === "nils" ? "selected" : ""}>Nils</option>
-          <option value="mor" ${period.payerOverride === "mor" ? "selected" : ""}>Mamma</option>
+          <option value="" ${period.payerOverride ? "" : "selected"}>Standard (${e(payerName(payerFor({ ...period, payerOverride: null }, child, adults), adults))})</option>
+          ${adults.map((adult) => `<option value="${e(adult.id)}" ${period.payerOverride === adult.id ? "selected" : ""}>${e(adult.name)}</option>`).join("")}
         </select>
       </label>
       ${instances.map((item) => `<p class="status-line"><span>${e(occurrenceLabel(item, instances, vm.state.chores))}</span><span>${e(itemStatus(item))} · ${e(formatKr(item.amountKr))}</span></p>`).join("")}
@@ -937,7 +933,17 @@ function settingsTab(vm) {
       <button class="ghost" type="button" data-action="new-child">Legg til barn</button>
     </section>
     <form class="card stack" data-form="save-settings">
-      <h3>Familien</h3>
+      ${helpTitle("Familien", "familien", vm)}
+      ${helpBox("familien", vm, [`Navnet står i barnas uke, for eksempel «Fugl er hos ${homeName(vm.state)} denne uken».`, "De voksne betaler ukeslønnen og får varsler. Hvem som betaler for hvert barn, velger du på barnet."])}
+      <label class="field"><span>Navn</span><input name="familyName" required maxlength="60" value="${e(vm.state.familyName || "")}" placeholder="Mamma og Nils"></label>
+      <h3>Voksne</h3>
+      ${adultsOf(vm.state).map((adult) => `
+        <div class="adult stack">
+          <label class="field"><span>Navn på den voksne</span><input name="adultName-${e(adult.id)}" required maxlength="40" value="${e(adult.name)}"></label>
+          ${topicField(`adultTopic-${adult.id}`, `Emne for ${adult.name}`, adult.ntfyTopic)}
+          ${adultsOf(vm.state).length > 1 ? `<button class="text-btn" type="button" data-action="remove-adult" data-id="${e(adult.id)}">Fjern ${e(adult.name)}</button>` : ""}
+        </div>`).join("")}
+      <label class="field"><span>Ny voksen. Skriv navnet og trykk Lagre.</span><input name="newAdult" maxlength="40" placeholder="Navn" autocomplete="off"></label>
       <label class="field"><span>Standard påminnelse</span>
         <span class="add-row">
           <select name="reminderWeekday" aria-label="Dag">${dayOptions(settings.reminderWeekday)}</select>
@@ -945,9 +951,7 @@ function settingsTab(vm) {
         </span>
       </label>
       ${helpTitle("Varsling med ntfy", "ntfy", vm)}
-      ${helpBox("ntfy", vm, ["Lag et langt, hemmelig emne. Den som har emnet, kan lese varslene.", "Installer ntfy-appen og abonner på emnet. Barnas emner står på hvert barn."])}
-      ${topicField("ntfyNils", "Emne for Nils", settings.ntfyNils)}
-      ${topicField("ntfyMor", "Emne for Mamma", settings.ntfyMor)}
+      ${helpBox("ntfy", vm, ["Lag et langt, hemmelig emne. Den som har emnet, kan lese varslene.", "Installer ntfy-appen og abonner på emnet. De voksnes emner står over, og barnas emner står på hvert barn."])}
       <button class="primary" type="submit">Lagre innstillinger</button>
       <button class="ghost" type="button" data-action="test-notify">Send testvarsel</button>
     </form>
@@ -972,6 +976,6 @@ function settingsTab(vm) {
 }
 
 function topicField(name, label, value) {
-  return `<label class="field"><span>${e(label)}</span><span class="add-row"><input name="${name}" value="${e(value || "")}" autocomplete="off"><button class="tiny-btn" type="button" data-action="topic" data-field="${name}">Lag</button></span></label>`;
+  return `<label class="field"><span>${e(label)}</span><span class="add-row"><input name="${e(name)}" value="${e(value || "")}" autocomplete="off"><button class="tiny-btn" type="button" data-action="topic" data-field="${e(name)}">Lag</button></span></label>`;
 }
 

@@ -52,7 +52,7 @@ Bonus: når et valgt antall oppgaver er godkjent i samme uke, legges et bonusbel
 
 Bonusen settes for hvert barn.
 
-Hvem som betaler, kan være alltid Nils, alltid Mamma, eller annenhver uke, og settes for hvert barn. En enkelt uke kan overstyres under Uker. Mamma og Nils er de voksne i husholdningen.
+Hvem som betaler, kan være alltid Nils, alltid Mamma, eller annenhver uke, og settes for hvert barn. En enkelt uke kan overstyres under Uker. Mamma og Nils er de voksne i husholdningen. De voksne står under Mer → Familien, sammen med familiens navn. En familie kan ha flere voksne. Da går «etter tur» på rundgang mellom dem.
 
 ### Flere barn og felles oppgaver
 
@@ -195,16 +195,18 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Etter at denne versjonen er merget, må du gjøre det i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Til det er gjort, sier appen at databasen ikke er oppdatert.
 6. Fra versjon 1.1.0 kan familien ha flere barn. Første gang den nye filen kjøres, lages barnet Fugl av de gamle innstillingene: ukeplan, bonus, betaler, Fugls påminnelse og Fugls emne. Alle oppgaver, plikter, uker, godkjenninger og utbetalinger blir Fugls. Ukene får ny id med barnet foran, for eksempel `fugl_2026-11-27`. Utbetalingene beholder sin id og følger med.
    Fra versjon 1.4.0 kan databasen ha flere familier. Første gang den nye filen kjøres, blir alt dere har, familien «Mamma og Nils» med id `f-1`. Påminnelsen og emnene til Mamma og Nils flyttes dit fra innstillingene. Appen ser lik ut for dere. En ny familie lages foreløpig i SQL Editor, som vist under.
+   Fra versjon 1.5.0 står de voksne i familien i en egen liste. Første gang den nye filen kjøres, blir Nils og Mamma de voksne i familien `f-1`, med emnene de hadde. Hvem som betaler for hvert barn, er det samme som før.
    ```sql
    -- En ny familie med ett barn og en forelder. Id-ene må være nye: små bokstaver, tall og bindestrek.
    insert into public.families (id, name) values ('f-2', 'Familien Berg');
-   insert into public.children (id, family_id, name, position) values ('per', 'f-2', 'Per', 0);
+   insert into public.adults (family_id, id, name, position) values ('f-2', 'mor', 'Mor', 0);
+   insert into public.children (id, family_id, name, position, payer_mode) values ('per', 'f-2', 'Per', 0, 'mor');
    insert into public.allowed_emails (family_id, email, role, display_name, child_id) values
      ('f-2', 'forelder@eksempel.no', 'parent', 'Mor', null),
      ('f-2', 'per@eksempel.no', 'child', 'Per', 'per');
    ```
 
-   Forelderen logger inn og legger til oppgavene i appen. Samme e-post kan stå i flere familier. Da åpner appen den familien som var åpen sist på telefonen. Å bytte familie i appen kommer senere.
+   Navnet på familien står i barnas uke, for eksempel «Per er hos Familien Berg denne uken». Forelderen logger inn, legger til oppgavene og flere voksne i appen. Samme e-post kan stå i flere familier. Da åpner appen den familien som var åpen sist på telefonen. Å bytte familie i appen kommer senere.
 7. Gå til Project Settings → API Keys. Kopier Project URL og den offentlige nøkkelen. Det kan være den nye **publishable**-nøkkelen (`sb_publishable_...`) eller den eldre **anon**-nøkkelen (`eyJ...`). Begge virker i appen.
 8. Lim dem inn i `js/config.js` i feltet `supabaseAnonKey`:
 
@@ -253,10 +255,10 @@ E-postadressen må stå i familielisten, og den må være bekreftet. En ubekreft
 ## Varsling og påminnelse
 
 1. Installer appen ntfy på telefonene som skal få beskjed.
-2. I Fugleappen, under Mer, trykk Lag ved emnet til Nils og Mamma. Det lager et langt, tilfeldig navn. Barnas emner står på hvert barn under Mer → Barna.
+2. I Fugleappen, under Mer → Familien, trykk Lag ved emnet til hver voksen. Det lager et langt, tilfeldig navn. Barnas emner står på hvert barn under Mer → Barna.
 3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, hvert barn på sitt.
 4. Trykk «Send testvarsel». Det går til alle emnene.
-5. Standard påminnelse er tirsdag klokken 18, norsk tid. En forelder kan gi et barn en annen tid under Mer → Barna, og barnet kan velge selv under Meg. Beskjeden går til barnet, Nils og Mamma, hvis emnene er fylt inn, og bare når barnet fortsatt har åpne oppgaver i en uke det er hos Mamma og Nils. Hvert barn får sin egen påminnelse.
+5. Standard påminnelse er tirsdag klokken 18, norsk tid. En forelder kan gi et barn en annen tid under Mer → Barna, og barnet kan velge selv under Meg. Beskjeden går til barnet og de voksne, hvis emnene er fylt inn, og bare når barnet fortsatt har åpne oppgaver i en uke det er hos Mamma og Nils. Hvert barn får sin egen påminnelse.
 
 For at påminnelsen skal gå uten at noen har appen åpen:
 
@@ -275,7 +277,7 @@ Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase 
 
 - Oppgaver: med flere barn velger du barnet øverst. Listen viser barnets oppgaver og de felles. Pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, ikon, hvem som gjør den, «ferdig når», forklaring, bilde («Velg bilde»), eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
 - Hverdagsplikter ligger under oppgavene. Trykk på en plikt for å gjøre den felles for alle barna.
-- Bonus, startdato, hvem som betaler, påminnelse og emne for hvert barn ligger under Mer → Barna. Standard påminnelse og emnene til Nils og Mamma ligger under Mer → Familien.
+- Bonus, startdato, hvem som betaler, påminnelse og emne for hvert barn ligger under Mer → Barna. Familiens navn, de voksne med emnene sine og standard påminnelse ligger under Mer → Familien.
 - Hvem som betaler én bestemt uke, ligger under Uker.
 
 Trykk på «?» ved en overskrift for å se forklaringen.

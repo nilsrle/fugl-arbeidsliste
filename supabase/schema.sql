@@ -191,6 +191,23 @@ create table if not exists public.families (
   ntfy_mor text not null default '',
   created_at timestamptz not null default now()
 );
+-- Fra 1.5.0 ligger emnene til de voksne i public.adults. ntfy_nils og ntfy_mor brukes ikke lenger.
+
+-- De voksne i familien: de som betaler ukeslønnen og får varsler. Id-en gjelder i familien og står
+-- i children.payer_mode («nils» eller «alternate_nils»), periods.payer_override og payouts.payer.
+create table if not exists public.adults (
+  family_id text not null references public.families (id) on delete cascade,
+  id text not null check (id ~ '^[a-z0-9][a-z0-9-]{0,39}$'),
+  name text not null check (char_length(btrim(name)) between 1 and 40),
+  ntfy_topic text not null default '' check (char_length(ntfy_topic) <= 200),
+  position int not null default 0,
+  primary key (family_id, id)
+);
+
+-- Betaleren er en voksen i familien, fast eller etter tur. Før 1.5.0 var det bare Nils og Mamma.
+alter table public.children drop constraint if exists children_payer_mode_check;
+alter table public.children add constraint children_payer_mode_check
+  check (payer_mode ~ '^(alternate_)?[a-z0-9][a-z0-9-]{0,39}$');
 
 alter table public.children add column if not exists family_id text references public.families (id) on delete cascade;
 alter table public.chores add column if not exists family_id text references public.families (id) on delete cascade;
@@ -210,6 +227,7 @@ alter table public.members drop constraint if exists members_via_check;
 alter table public.members add constraint members_via_check check (via in ('email', 'code', 'creator'));
 
 alter table public.families enable row level security;
+alter table public.adults enable row level security;
 alter table public.allowed_emails enable row level security;
 alter table public.members enable row level security;
 alter table public.settings enable row level security;
@@ -508,6 +526,16 @@ create policy families_write on public.families
   using (public.is_parent(id))
   with check (public.is_parent(id));
 
+-- Alle i familien ser de voksne. Barnets telefon varsler dem når uken sendes inn.
+drop policy if exists adults_read on public.adults;
+create policy adults_read on public.adults
+  for select to authenticated using (public.is_member(family_id));
+drop policy if exists adults_write on public.adults;
+create policy adults_write on public.adults
+  for all to authenticated
+  using (public.is_parent(family_id))
+  with check (public.is_parent(family_id));
+
 -- Foreldre ser hele listen. Et barn ser bare kontoen som hører til seg selv, ikke søsknenes.
 drop policy if exists emails_read on public.allowed_emails;
 create policy emails_read on public.allowed_emails
@@ -767,6 +795,19 @@ begin
     where m.family_id is null and lower(a.email) = lower(m.email);
 end $$;
 
+-- Fra 1.5.0: Nils og Mamma blir de voksne i familien f-1, med emnene de hadde. Bare når familien ikke
+-- har noen voksne ennå. Appen lar ikke familien fjerne den siste voksne.
+do $$
+begin
+  if exists (select 1 from public.families where id = 'f-1')
+    and not exists (select 1 from public.adults where family_id = 'f-1') then
+    insert into public.adults (family_id, id, name, ntfy_topic, position)
+    select 'f-1', 'nils', 'Nils', f.ntfy_nils, 0 from public.families f where f.id = 'f-1'
+    union all
+    select 'f-1', 'mor', 'Mamma', f.ntfy_mor, 1 from public.families f where f.id = 'f-1';
+  end if;
+end $$;
+
 alter table public.children alter column family_id set not null;
 alter table public.chores alter column family_id set not null;
 alter table public.duties alter column family_id set not null;
@@ -825,7 +866,7 @@ begin
   if tg_op = 'UPDATE' and old.family_id is not null and new.family_id is distinct from old.family_id then
     raise exception 'en rad kan ikke flyttes til en annen familie';
   end if;
-  if tg_table_name <> 'children' then
+  if tg_table_name not in ('children', 'adults') then
     if new.child_id is not null then
       fam := public.child_family(new.child_id);
       if fam is null then
@@ -847,7 +888,7 @@ begin
   end if;
   fam := new.family_id;
 
-  if tg_table_name not in ('allowed_emails', 'reminder_log') then
+  if tg_table_name not in ('allowed_emails', 'reminder_log', 'adults') then
     execute format('select exists (select 1 from public.%I where id = $1)', tg_table_name) into known using new.id;
   end if;
 
@@ -924,7 +965,7 @@ declare
 begin
   foreach tab in array array[
     'children', 'chores', 'duties', 'periods', 'chore_instances', 'payouts',
-    'duty_checks', 'reminder_log', 'missions', 'allowed_emails'
+    'duty_checks', 'reminder_log', 'missions', 'allowed_emails', 'adults'
   ]
   loop
     execute format('drop trigger if exists guard_family on public.%I', tab);
@@ -940,7 +981,7 @@ declare
   tab text;
 begin
   foreach tab in array array[
-    'families', 'allowed_emails', 'members', 'settings', 'children', 'chores', 'duties',
+    'families', 'adults', 'allowed_emails', 'members', 'settings', 'children', 'chores', 'duties',
     'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log', 'missions'
   ]
   loop

@@ -49,6 +49,14 @@ select test.ok(not exists (select 1 from public.allowed_emails where family_id <
 select test.ok(not exists (select 1 from public.members where family_id <> 'f-2'), 'Mor ser bare medlemmene i Berg');
 select test.ok(not exists (select 1 from public.periods), 'Mor ser ingen uker før vedlikeholdet');
 select test.ok(not exists (select 1 from public.payouts), 'Mor ser ingen utbetalinger');
+select test.ok(not exists (select 1 from public.adults), 'Mor ser ingen voksne i den andre familien');
+-- Samme id på en voksen kan finnes i to familier.
+insert into public.adults (family_id, id, name, position) values ('f-2', 'nils', 'Mor', 0);
+insert into public.adults (id, name, position) values ('far', 'Far', 1);
+select test.ok((select array_agg(family_id || ':' || id order by position) from public.adults) = array['f-2:nils', 'f-2:far'], 'Mor legger til de voksne i Berg');
+select test.throws($$insert into public.adults (family_id, id, name) values ('f-1', 'juks', 'Juks')$$, 'Mor legger til en voksen i den andre familien');
+select test.throws($$update public.adults set family_id = 'f-1' where id = 'far'$$, 'Mor flytter en voksen til den andre familien');
+update public.adults set name = 'Juks' where family_id = 'f-1';
 
 select public.maintain_periods();
 select test.ok((select count(distinct child_id) from public.chore_instances) = 2, 'Vedlikeholdet laget uker for begge barna i Berg');
@@ -96,6 +104,7 @@ select test.logout();
 select test.ok((select amount_kr from public.chores where id = 'bad') = 95, 'Mor endret ikke beløpet i den andre familien');
 select test.ok((select bonus_amount from public.children where id = 'fugl') = 60, 'Mor endret ikke bonusen i den andre familien');
 select test.ok((select name from public.families where id = 'f-1') = 'Mamma og Nils', 'Mor endret ikke navnet på den andre familien');
+select test.ok((select name from public.adults where family_id = 'f-1' and id = 'nils') = 'Nils', 'Mor endret ikke de voksne i den andre familien');
 select test.ok((select title from public.chores where id = 'bad') = 'Vask badet oppe', 'Mor overskrev ikke oppgaven');
 select test.ok(exists (select 1 from public.allowed_emails where email = 'nils@test.no'), 'Mor fjernet ikke Nils');
 select test.ok(exists (select 1 from public.periods where child_id = 'fugl'), 'Mor slettet ikke Fugls uker');
@@ -112,6 +121,7 @@ select test.ok((select array_agg(id) from public.families) = array['f-1'], 'Nils
 select test.ok(not exists (select 1 from public.children where family_id = 'f-2'), 'Nils ser ikke barna i Berg');
 select test.ok(not exists (select 1 from public.chore_instances where family_id = 'f-2'), 'Nils ser ikke ukene i Berg');
 select test.ok(not exists (select 1 from public.allowed_emails where family_id = 'f-2'), 'Nils ser ikke familielisten i Berg');
+select test.ok(not exists (select 1 from public.adults where family_id = 'f-2'), 'Nils ser ikke de voksne i Berg');
 -- En eldre app sender ikke familien. Nils er bare med i én familie, så den gjelder.
 insert into public.chores (id, title, amount_kr, position) values ('gammel-app', 'Fra en eldre app', 10, 20);
 select test.ok((select family_id from public.chores where id = 'gammel-app') = 'f-1', 'En rad uten familie fra en eldre app havner i Nils sin familie');
