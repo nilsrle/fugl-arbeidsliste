@@ -40,10 +40,18 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 - Hverdagsplikter: `dutyChecks[barn][dag][plikt]`, og i databasen id `plikt|barn|dag`. Påminnelsesloggen: `barn|dag`, og primærnøkkel `(child_id, day)`.
 - Et barn kan ikke slettes i appen.
 
+## Egne oppdrag
+
+- Barnet sender et anbud: `title`, `problem`, `solution`, `priceKr` (helt tall 1–10 000). `validateMission` i `js/logic.js` og `child_action('propose_mission')` har de samme feilmeldingene. Høyst `MAX_OPEN_MISSIONS` (5) som venter (`proposed` eller `countered`) per barn.
+- Status: `proposed` → `accepted` (forelder godkjenner, `amountKr = priceKr`), `countered` (forelder gir motbud `offerKr`, aldri lik prisen), `rejected` (forelder avslår, `parentNote` er påkrevd) eller `withdrawn` (barnet trekker). `countered` → `accepted` (barnet sier ja, `amountKr = offerKr`) eller `withdrawn` (nei takk). `accepted` → `rejected` med «Avlyst.» så lenge oppgaven er åpen.
+- Et godkjent oppdrag blir én instans med `missionId`, `choreId: null`, id `i-${periodId}-${missionId}`, `sortOrder` 1000 og løsningen som forklaring. `placeMissions` legger den i barnets åpne uke (ikke stengt, i dag innenfor uken). Ellers venter den til neste uke. `missions.instanceId` peker tilbake. Ett oppdrag kommer i én uke, aldri to (`chore_instances_one_per_mission`).
+- En oppdragsinstans telles i penger og bonus som andre godkjente instanser. `countsForWeek` holder den utenfor `periodQualifies` og `waitingOnApproval`, så den verken gjør uken hel eller bryter streaken når den blir `missed`.
+- `missionStage` gir `waiting` for et godkjent oppdrag uten instans, ellers instansens status.
+
 ## Roller og lagring
 
 - `parent`: Mamma eller Nils. Kan skrive oppgaver, beløp, innstillinger, godkjenning og utbetaling.
-- `child`: et barn. `allowed_emails.child_id` kobler kontoen til barnet, og `my_child_id()` gir barnet. Skriver ikke tabellene selv. Alt går gjennom RPC `child_action`, som bare rører barnets egne rader. En barnekonto uten barn får beskjed om at en forelder må koble den under Mer → Kontoer.
+- `child`: et barn. `allowed_emails.child_id` kobler kontoen til barnet, og `my_child_id()` gir barnet. Skriver ikke tabellene selv. Alt går gjennom RPC `child_action`, som bare rører barnets egne rader. Det gjelder også anbudene. En barnekonto uten barn får beskjed om at en forelder må koble den under Mer → Kontoer.
 - Medlemskap kommer fra `claim_membership`. Den returnerer `{ ok, message }` og kaster ikke. E-posten må være bekreftet og finnes i `allowed_emails` (små bokstaver). Ellers slettes medlemsraden i det samme kallet, og slettingen blir stående fordi funksjonen returnerer i stedet for å kaste. `member_role()` gir bare en rolle når e-posten fortsatt står i `allowed_emails`.
 - Forelder lagrer med diff i `saveCloud`: bare endrede rader upsertes, og svaret må inneholde like mange rader som ble sendt. Tomt svar eller RLS-feil (`42501`) blir en synlig feilmelding med e-post og rolle. Ikke svelg den feilen.
 - `persist` lagrer ikke for et barn i skyen. Barnets endringer er allerede skrevet av `child_action` eller `set_my_reminder`. For alle andre som ikke er forelder, kaster den.
@@ -59,21 +67,22 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `css/app.css` | Mobil layout, dock, prøvemodus-banner. |
 | `js/config.js` | Offentlig Supabase-URL og publishable/anon-nøkkel. Ingen hemmelighet. |
 | `js/app.js` | Oppstart, innlogging, hendelser, `persist`, `childDo`, `activeChild`, service worker, `beforeinstallprompt`. |
-| `js/logic.js` | Rene regler: barn, uker, beløp, bonus, streak, felles oppgaver, innsending, påminnelse, flytting av gamle data (`upgradeLegacyState`), og om installasjonsvalget skal vises (`installOffer`). |
+| `js/logic.js` | Rene regler: barn, uker, beløp, bonus, streak, felles oppgaver, egne oppdrag, innsending, påminnelse, flytting av gamle data (`upgradeLegacyState`), og om installasjonsvalget skal vises (`installOffer`). |
 | `js/logic.test.js` | Tester for `js/logic.js`. |
-| `js/render.js` | HTML for barn, forelder, barnevelger, barneskjema, innlogging og avvist konto. |
+| `js/render.js` | HTML for barn, forelder, barnevelger, barneskjema, anbud (barnets fane Oppdrag og «Anbud» under Godkjenn), innlogging og avvist konto. |
 | `js/storage.js` | `localStorage`, `loadCloud`, `saveCloud`, feiltekst når skriving avvises. |
-| `js/storage.test.js` | Tester at endret beløp er med i skriveplanen, og at avvist svar kaster. |
+| `js/storage.test.js` | Tester at endret beløp er med i skriveplanen, at avvist svar kaster, og at barn og anbud kommer likt tilbake og lagres i riktig rekkefølge. |
 | `js/map.js` | Tilstand ↔ database-rader. |
 | `js/bird.js` | SVG for fuglen. |
 | `js/notify.js` | POST til ntfy.sh. |
-| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v12`. |
+| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v13`. |
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. `start_url` og `scope` er `./`, så de virker under `/fugl-arbeidsliste/`. Ikke bruk `/`. |
-| `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`, `my_child_id`, `sees_child`, `shared_claimer`, `apply_checked`, og flyttingen fra ett barn til flere. Kan kjøres på nytt uten å endre familiens data. Standardoppgaver og eksempeladresser legges bare inn første gang. |
+| `supabase/schema.sql` | Tabeller, RLS, triggere (også `guard_mission`), `claim_membership`, `child_action`, `maintain_periods`, `place_missions`, `my_child_id`, `sees_child`, `shared_claimer`, `apply_checked`, og flyttingen fra ett barn til flere. Kan kjøres på nytt uten å endre familiens data. Standardoppgaver og eksempeladresser legges bare inn første gang. |
 | `supabase/test/supabase.sql` | Det Supabase har fra før (rollene `anon`, `authenticated`, `service_role`, `auth.users`, `auth.uid()`), pluss testhjelperne `test.ok`, `test.throws`, `test.throws_with`, `test.login` og `test.logout`. Kjøres bare i testene. |
 | `supabase/test/01-tilgang.sql` | Hvem kan lese, skrive og kalle funksjonene: anon, fremmed, ubekreftet, forelder, barn og service-nøkkelen. |
 | `supabase/test/02-familiedata.sql` | Legger inn en godkjenning og en utbetalt ukeslønn, og sletter en standardoppgave og eksempeladressene. |
 | `supabase/test/03-flere-barn.sql` | Fugl og Ola: egne uker, felles oppgave som tas og gis tilbake, at søsken ikke ser eller rører hverandres data, plikter, valg og påminnelse per barn, og en barnekonto uten barn. |
+| `supabase/test/04-oppdrag.sql` | Kari sender anbud. Forelder godkjenner med upsert, gir motbud og avslår. Barnet sier ja til motbud og trekker anbud. Oppdraget kommer i uken én gang. Svar fra en gammel skjerm og avlysning etter innsending avvises. Søsken ser ikke anbudene. |
 | `supabase/test/fixtures/schema-1.0.12.sql` | `schema.sql` fra 1.0.12, før det fantes flere barn. Bare for migreringstesten. Ikke endre den. |
 | `supabase/test/migrering/` | `01-gammel.sql` legger inn data slik 1.0.12 hadde dem. `02-sjekk.sql` sjekker at alt er blitt Fugls etter at den nye `schema.sql` er kjørt. |
 | `supabase/test/99-etter-ny-kjoring.sql` | Kjøres etter at `schema.sql` er kjørt på nytt oppå data. Sjekker at ingenting er tilbakestilt. |
@@ -92,15 +101,15 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 4. Barnet i skyen henter barnet med `my_child_id`, og kaller `childDo` → `child_action`. Deretter leses tilstanden på nytt. Feiler handlingen, leses den også på nytt, og meldingen vises.
 5. `activeChild()` er barnekontoens barn, ellers barnet som er valgt (`ui.childId`, lagret som `fugl-barn`), ellers det første.
 6. Realtime kan laste på nytt, men ikke mens en lagring pågår, skjemaet er åpent, eller like etter en vellykket lagring. Feiler lagringen, vises det forrige beløpet igjen.
-7. `renderApp` tegner på nytt. Barnets fane er `oppgaver` eller `meg`. Forelder har `oppgaver`, `godkjenning`, `penger`, `uker`, `mer`. Oppgaver, Penger og Uker viser barnet som er valgt. Godkjenning og Mer gjelder hele familien.
+7. `renderApp` tegner på nytt. Barnets fane er `oppgaver`, `oppdrag` eller `meg`. Forelder har `oppgaver`, `godkjenning`, `penger`, `uker`, `mer`. Oppgaver, Penger og Uker viser barnet som er valgt. Godkjenning og Mer gjelder hele familien.
 
 ## Supabase, kort
 
-Tabeller: `allowed_emails`, `members`, `settings`, `children`, `chores`, `duties`, `periods`, `chore_instances`, `payouts`, `duty_checks`, `reminder_log`.
+Tabeller: `allowed_emails`, `members`, `settings`, `children`, `chores`, `duties`, `periods`, `chore_instances`, `payouts`, `duty_checks`, `reminder_log`, `missions`.
 
-RLS: forelder kan lese alt. Et barn leser bare sin egen rad i `children`, sine egne uker, instanser, utbetalinger, plikter og påminnelser (`sees_child`), pluss felles oppgaver og plikter. I `allowed_emails` og `members` ser barnet bare sin egen konto. Bare `member_role() = 'parent'` kan skrive katalog, innstillinger, utbetalinger og e-poster. Barn skriver perioder og instanser via `child_action`, ikke direkte. `member_role()` er `security definer`, kobler `members` med `allowed_emails` og returnerer `allowed.role`.
+RLS: forelder kan lese alt. Et barn leser bare sin egen rad i `children`, sine egne uker, instanser, utbetalinger, plikter og påminnelser (`sees_child`), pluss felles oppgaver og plikter. I `allowed_emails` og `members` ser barnet bare sin egen konto. Bare `member_role() = 'parent'` kan skrive katalog, innstillinger, utbetalinger og e-poster. Barn skriver perioder, instanser og anbud via `child_action`, ikke direkte. `missions` leses med `sees_child`, og bare en forelder skriver. `guard_mission` lar en forelder bare svare: tekst og pris er barnets, og et svar fra en gammel skjerm (barnet har trukket anbudet eller svart på motbudet) avvises med «anbudet er endret». En forelder kan ikke lage et anbud. `member_role()` er `security definer`, kobler `members` med `allowed_emails` og returnerer `allowed.role`.
 
-RPC: `claim_membership`, `child_action` (`maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`), `maintain_periods`, `set_my_reminder`, `my_child_id`. `shared_claimer` og `apply_checked` er interne: ingen innlogget bruker kan kalle dem.
+RPC: `claim_membership`, `child_action` (`maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`, `propose_mission`, `withdraw_mission`, `answer_offer`), `maintain_periods`, `set_my_reminder`, `my_child_id`. `shared_claimer`, `apply_checked` og `place_missions` er interne: ingen innlogget bruker kan kalle dem.
 
 Postgres lar alle kalle nye funksjoner, og Supabase gir i tillegg `anon` rett til dem. Nederst i `schema.sql` tas `execute` fra `public` og `anon` for hver RPC, og gis til `authenticated` (og `service_role` der det trengs). Legger du til en RPC, legg den inn der og i `supabase/test/01-tilgang.sql`. `maintain_periods` uten bruker slipper bare gjennom med service-nøkkelen eller uten JWT (SQL Editor).
 
@@ -109,8 +118,9 @@ Detaljene står i `docs/arkitektur.md`.
 ## Barnets skjerm
 
 - Oppgaver: samme topp som Meg, med ikon, «Hei, {navn}» og fuglen. Trykk på fuglen sier «Du er en fugl!». Under det kommer det kompakte ukesbanneret, gjøremålene, eventuelle valg, hverdagsplikter uten forklaringstekst, og «Fullfør uke».
+- Oppdrag: motbud å svare på, skjemaet «Nytt anbud», «Slik virker oppdrag» og «Dine anbud». Teksten i skjemaet blir stående hvis sendingen feiler (`ui.missionDraft`). Prikken på fanen viser motbud som venter.
 - Meg: streak, opptjent, utbetalt, ikke utbetalt, fuglen og antrekk, reir, «Slik virker uken», påminnelse, installasjonsvalget, og hvem som er innlogget.
-- Fanene ligger `position: fixed` nederst, to store knapper. Easter egg er snakkeboblen «Du er en fugl!» på fugleikonet under Meg.
+- Fanene ligger `position: fixed` nederst, tre store knapper. Easter egg er snakkeboblen «Du er en fugl!» på fugleikonet under Meg.
 
 ## Kjøre og teste
 
@@ -135,7 +145,8 @@ Push til `main` kjører `.github/workflows/pages.yml`, som laster opp rotmappen.
 - `SUPABASE_SERVICE_ROLE_KEY` hører bare hjemme som GitHub Actions-hemmelighet for `scripts/remind.mjs`.
 - Ikke svekk RLS for å få en lagring til å virke. Fiks rollen eller feilmeldingen.
 - Barn skal ikke kunne godkjenne, endre beløp eller skrive hele tabellen.
-- Et barn skal ikke kunne lese eller endre et søskens oppgaver, uker, plikter eller penger. `supabase/test/03-flere-barn.sql` sjekker det.
+- Et barn skal ikke kunne lese eller endre et søskens oppgaver, uker, plikter, penger eller anbud. `supabase/test/03-flere-barn.sql` og `04-oppdrag.sql` sjekker det.
+- Et barn skal ikke kunne godkjenne sitt eget anbud eller sette beløpet på et oppdrag.
 - Ingen RPC skal kunne kalles av `anon`. Databasetestene sjekker det.
 
 ## Når du endrer oppførsel

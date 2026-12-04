@@ -12,11 +12,11 @@ Før Supabase er koblet på, virker appen i prøvemodus. Da lagres alt bare på 
 
 ## Slik brukes den
 
-Barnet logger inn med Google-kontoen sin eller en kode på e-post. Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, og under det et kompakt ukesbanner og listen over gjøremål. Nederst ligger fanene Oppgaver og Meg, alltid synlige. Fanen Meg har streak, opptjente penger, fuglen med antrekk, forklaringene og påminnelsen. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
+Barnet logger inn med Google-kontoen sin eller en kode på e-post. Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, og under det et kompakt ukesbanner og listen over gjøremål. Nederst ligger fanene Oppgaver, Oppdrag og Meg, alltid synlige. Under Oppdrag kan barnet foreslå egne oppdrag med en pris. Fanen Meg har streak, opptjente penger, fuglen med antrekk, forklaringene og påminnelsen. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
 
 Når hun er fornøyd, trykker hun **Fullfør uke**. Da sendes de avhukede oppgavene til godkjenning. En forelder godkjenner, eller sender tilbake med én konkret beskjed. Først når en forelder godkjenner, telles pengene.
 
-Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp, ser historikk og markerer utbetaling som betalt. Med flere barn velger de barnet øverst i Oppgaver, Penger og Uker. Godkjenn viser det som venter fra alle barna, med navn.
+Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp, ser historikk og markerer utbetaling som betalt. Med flere barn velger de barnet øverst i Oppgaver, Penger og Uker. Godkjenn viser det som venter fra alle barna, med navn, og anbudene barna har sendt.
 
 ## Regler
 
@@ -66,6 +66,20 @@ Hvem som betaler, kan være alltid Nils, alltid Mamma, eller annenhver uke, og s
 - Barna ser bare sine egne oppgaver, uker, plikter og penger. De ser ikke søsknenes. Foreldre ser alt.
 - Et barn kan ikke slettes i appen. Oppgaver, uker og penger hører til barnet.
 
+### Egne oppdrag
+
+Barnet kan se et problem, finne en løsning og gi foreldrene et anbud. Det gjøres under fanen Oppdrag.
+
+- Et anbud har hva barnet vil fikse, hva problemet er, hvordan det skal løses, og en pris i hele kroner (1–10 000).
+- Et barn kan ha 5 anbud som venter på svar. Et anbud som venter, kan trekkes tilbake.
+- Foreldrene svarer under Godkjenn. De kan godkjenne prisen, gi et motbud med en annen pris, eller avslå. Et avslag må ha en kort beskjed. Et motbud kan ha en beskjed.
+- Et motbud må barnet si ja til før oppdraget starter. Sier barnet nei takk, er anbudet trukket.
+- Et godkjent oppdrag blir en ekstra oppgave i barnets liste, merket «Ditt oppdrag». Er barnet hos Mamma og Nils og uken ikke sendt inn, kommer det med en gang. Ellers kommer det når neste uke starter.
+- Oppdraget sendes inn med Fullfør uke og godkjennes som de andre oppgavene. Det gir beløpet som ble avtalt, og teller mot bonusen.
+- Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det 0 kr, men streaken brytes ikke. Det kommer ikke tilbake neste uke.
+- En forelder kan avlyse et godkjent oppdrag så lenge det ikke er sendt inn.
+- Foreldrene får varsel når et anbud kommer og når barnet svarer på et motbud. Barnet får varsel når foreldrene svarer.
+
 ### Fullfør uke
 
 Knappen sender inn det hun har huket av, og stenger uken. Før noe er huket av, står det «Huk av det du har gjort» på knappen. Når ingen oppgaver er åpne lenger, vises den ikke.
@@ -113,7 +127,7 @@ Alt brukeren ser, er statiske filer: `index.html`, `css/app.css` og `js/`. Det e
 Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google via Supabase Auth. Bare e-postadresser i `allowed_emails` får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
 
 - foreldre kan lese alt, og et barn kan bare lese sine egne oppgaver, uker, plikter og penger, pluss de felles oppgavene og pliktene
-- barnet kan huke av, velge rekkefølge, sende inn uken og sette sin egen påminnelse
+- barnet kan huke av, velge rekkefølge, sende inn uken, sette sin egen påminnelse og sende, trekke og svare på sine egne anbud
 - barnet ikke kan godkjenne, endre beløp, betale eller endre oppgavelisten
 - foreldre kan alt det
 - ingen ting kan leses eller kalles uten innlogging, heller ikke vedlikeholdet av ukene

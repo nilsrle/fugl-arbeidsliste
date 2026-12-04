@@ -152,6 +152,32 @@ alter table public.chore_instances drop constraint if exists chore_instances_sta
 alter table public.chore_instances add constraint chore_instances_status_check
   check (status in ('open', 'pending', 'approved', 'missed', 'taken'));
 
+-- Barnas egne oppdrag. Barnet ser et problem, foreslår en løsning og en pris (et anbud).
+-- En forelder godkjenner, gir motbud eller avslår. Et motbud må barnet si ja til.
+-- Et godkjent oppdrag blir en ekstra oppgave i barnets åpne uke, eller i neste uke.
+create table if not exists public.missions (
+  id text primary key,
+  child_id text not null references public.children (id),
+  title text not null check (char_length(btrim(title)) between 1 and 80),
+  problem text not null check (char_length(btrim(problem)) between 1 and 500),
+  solution text not null check (char_length(btrim(solution)) between 1 and 500),
+  price_kr int not null check (price_kr between 1 and 10000),
+  offer_kr int check (offer_kr between 1 and 10000),
+  amount_kr int check (amount_kr between 1 and 10000),
+  status text not null default 'proposed'
+    check (status in ('proposed', 'countered', 'accepted', 'rejected', 'withdrawn')),
+  parent_note text check (char_length(parent_note) <= 500),
+  instance_id text,
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+create index if not exists missions_child on public.missions (child_id, status);
+
+-- Oppgaven et godkjent oppdrag ble til. Et oppdrag kommer i én uke, aldri to.
+alter table public.chore_instances add column if not exists mission_id text references public.missions (id);
+create unique index if not exists chore_instances_one_per_mission
+  on public.chore_instances (mission_id) where mission_id is not null;
+
 alter table public.allowed_emails enable row level security;
 alter table public.members enable row level security;
 alter table public.settings enable row level security;
@@ -163,6 +189,7 @@ alter table public.payouts enable row level security;
 alter table public.duty_checks enable row level security;
 alter table public.reminder_log enable row level security;
 alter table public.children enable row level security;
+alter table public.missions enable row level security;
 
 create or replace function public.member_role()
 returns text
@@ -470,6 +497,16 @@ drop policy if exists reminder_read on public.reminder_log;
 create policy reminder_read on public.reminder_log
   for select to authenticated using (public.sees_child(child_id));
 
+-- Barnet leser sine egne anbud og lager dem med child_action. En forelder svarer.
+drop policy if exists missions_read on public.missions;
+create policy missions_read on public.missions
+  for select to authenticated using (public.sees_child(child_id));
+drop policy if exists missions_write on public.missions;
+create policy missions_write on public.missions
+  for all to authenticated
+  using (public.member_role() = 'parent')
+  with check (public.member_role() = 'parent');
+
 -- Standardoppgavene og eksempeladressene legges bare inn første gang, når innstillingene ikke finnes.
 -- Ellers ville en oppgave eller adresse familien har slettet, kommet tilbake ved hver ny kjøring.
 do $$
@@ -616,7 +653,7 @@ declare
 begin
   foreach tab in array array[
     'allowed_emails', 'members', 'settings', 'children', 'chores', 'duties',
-    'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log'
+    'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log', 'missions'
   ]
   loop
     begin
@@ -758,6 +795,34 @@ as $$
   limit 1
 $$;
 
+-- Legger godkjente oppdrag som ikke har fått en uke ennå, i barnets åpne uke.
+-- Kalles bare fra maintain_periods og child_action, med en uke som er åpen i dag.
+create or replace function public.place_missions(p_child text, p_period text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.chore_instances (
+    id, period_id, child_id, chore_id, mission_id, origin_period_id, shared, taken_by, title, amount_kr,
+    done_criteria, criteria_done, instructions, instruction_image, eget_omrade, choice_group,
+    sort_order, status, checked
+  )
+  select
+    'i-' || p_period || '-' || m.id, p_period, p_child, null, m.id, p_period, false, null, m.title, m.amount_kr,
+    '[]'::jsonb, '[]'::jsonb, m.solution, null, false, null,
+    1000, 'open', false
+  from public.missions m
+  where m.child_id = p_child and m.status = 'accepted' and m.instance_id is null
+  on conflict do nothing;
+  update public.missions m
+    set instance_id = i.id
+    from public.chore_instances i
+    where i.mission_id = m.id and m.child_id = p_child and m.status = 'accepted' and m.instance_id is null;
+end;
+$$;
+
 create or replace function public.maintain_periods()
 returns void
 language plpgsql
@@ -811,6 +876,10 @@ begin
     insert into public.periods (id, child_id, start_date, end_date, period_index)
     values (period_key, kid.id, period_start, period_end, idx)
     on conflict (id) do nothing;
+
+    if exists (select 1 from public.periods where id = period_key and not closed) then
+      perform public.place_missions(kid.id, period_key);
+    end if;
 
     if exists (select 1 from public.periods where id = period_key and (closed or requirements_frozen)) then
       continue;
@@ -927,6 +996,11 @@ declare
   criterion text;
   done_list jsonb;
   all_done boolean;
+  mission public.missions%rowtype;
+  m_title text;
+  m_problem text;
+  m_solution text;
+  m_price int;
 begin
   if public.member_role() is distinct from 'child' then
     raise exception 'bare barnet kan gjøre dette';
@@ -1106,6 +1180,65 @@ begin
       delete from public.duty_checks
         where duty_id = payload->>'duty_id' and child_id = me and day = today;
     end if;
+  elsif action = 'propose_mission' then
+    m_title := btrim(coalesce(payload->>'title', ''));
+    m_problem := btrim(coalesce(payload->>'problem', ''));
+    m_solution := btrim(coalesce(payload->>'solution', ''));
+    if m_title = '' then
+      raise exception 'skriv hva du vil fikse';
+    end if;
+    if char_length(m_title) > 80 then
+      raise exception 'navnet på oppdraget kan ha 80 tegn';
+    end if;
+    if m_problem = '' then
+      raise exception 'skriv hva problemet er';
+    end if;
+    if m_solution = '' then
+      raise exception 'skriv hvordan du vil løse det';
+    end if;
+    if char_length(m_problem) > 500 or char_length(m_solution) > 500 then
+      raise exception 'problemet og løsningen kan ha 500 tegn hver';
+    end if;
+    if coalesce(payload->>'price_kr', '') !~ '^[0-9]{1,5}$' then
+      raise exception 'skriv prisen som et helt tall, for eksempel 50';
+    end if;
+    m_price := (payload->>'price_kr')::int;
+    if m_price < 1 or m_price > 10000 then
+      raise exception 'skriv prisen som et helt tall, for eksempel 50';
+    end if;
+    -- Lås barnet, så to anbud samtidig ikke går forbi grensen.
+    perform 1 from public.children where id = me for update;
+    if (select count(*) from public.missions where child_id = me and status in ('proposed', 'countered')) >= 5 then
+      raise exception 'du har allerede 5 anbud som venter på svar';
+    end if;
+    insert into public.missions (id, child_id, title, problem, solution, price_kr)
+    values ('m-' || replace(gen_random_uuid()::text, '-', ''), me, m_title, m_problem, m_solution, m_price);
+  elsif action = 'withdraw_mission' then
+    update public.missions
+      set status = 'withdrawn', decided_at = now()
+      where id = payload->>'mission_id' and child_id = me and status in ('proposed', 'countered');
+    if not found then
+      raise exception 'anbudet kan ikke trekkes tilbake';
+    end if;
+  elsif action = 'answer_offer' then
+    select * into mission from public.missions
+      where id = payload->>'mission_id' and child_id = me and status = 'countered'
+      for update;
+    if mission.id is null then
+      raise exception 'det er ikke noe motbud å svare på';
+    end if;
+    if coalesce((payload->>'accept')::boolean, false) then
+      update public.missions
+        set status = 'accepted', amount_kr = offer_kr, decided_at = now()
+        where id = mission.id;
+      select * into period from public.periods
+        where child_id = me and start_date <= today and end_date >= today and not closed;
+      if period.id is not null then
+        perform public.place_missions(me, period.id);
+      end if;
+    else
+      update public.missions set status = 'withdrawn', decided_at = now() where id = mission.id;
+    end if;
   else
     raise exception 'ukjent handling';
   end if;
@@ -1140,6 +1273,7 @@ begin
   new.title := old.title;
   new.origin_period_id := old.origin_period_id;
   new.chore_id := old.chore_id;
+  new.mission_id := old.mission_id;
   new.period_id := old.period_id;
   new.done_criteria := old.done_criteria;
   new.instructions := old.instructions;
@@ -1194,6 +1328,80 @@ begin
 end;
 $$;
 
+-- En forelder svarer på et anbud, men endrer det ikke. Svaret må passe til det barnet ser nå:
+-- har barnet trukket anbudet eller svart på et motbud, blir et svar fra en gammel skjerm avvist.
+create or replace function public.guard_mission()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null then
+    return new;
+  end if;
+  if public.member_role() is distinct from 'parent' then
+    raise exception 'bare en forelder kan svare på et anbud';
+  end if;
+  if tg_op = 'INSERT' then
+    -- Lagringen bruker upsert. Finnes anbudet, blir det en oppdatering, og den sjekkes under.
+    if exists (select 1 from public.missions where id = new.id) then
+      return new;
+    end if;
+    raise exception 'et anbud kommer fra barnet';
+  end if;
+  new.child_id := old.child_id;
+  new.title := old.title;
+  new.problem := old.problem;
+  new.solution := old.solution;
+  new.price_kr := old.price_kr;
+  new.created_at := old.created_at;
+  if new.status = old.status then
+    new.offer_kr := old.offer_kr;
+    new.amount_kr := old.amount_kr;
+    new.parent_note := old.parent_note;
+    new.decided_at := old.decided_at;
+    if old.status <> 'accepted' then
+      new.instance_id := old.instance_id;
+    end if;
+    return new;
+  end if;
+  if old.status = 'proposed' and new.status = 'accepted' then
+    new.amount_kr := old.price_kr;
+    new.offer_kr := null;
+  elsif old.status = 'proposed' and new.status = 'countered' then
+    if new.offer_kr is null or new.offer_kr = old.price_kr then
+      raise exception 'motbudet må være et annet beløp enn prisen';
+    end if;
+    new.amount_kr := null;
+    new.instance_id := null;
+  elsif old.status = 'proposed' and new.status = 'rejected' then
+    if nullif(btrim(coalesce(new.parent_note, '')), '') is null then
+      raise exception 'skriv en kort beskjed om hvorfor';
+    end if;
+    new.instance_id := null;
+  elsif old.status = 'accepted' and new.status = 'rejected' then
+    -- Avlys: bare så lenge oppdraget ikke er sendt inn. Den åpne oppgaven forsvinner.
+    if exists (select 1 from public.chore_instances where mission_id = old.id and status <> 'open') then
+      raise exception 'oppdraget er allerede sendt inn eller stengt';
+    end if;
+    delete from public.chore_instances where mission_id = old.id and status = 'open';
+    new.instance_id := null;
+  else
+    raise exception 'anbudet er endret. Last inn siden på nytt';
+  end if;
+  if new.decided_at is null then
+    new.decided_at := now();
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_mission on public.missions;
+create trigger guard_mission
+  before insert or update on public.missions
+  for each row execute function public.guard_mission();
+
 -- Postgres lar alle (public) kalle nye funksjoner, og Supabase gir i tillegg anon rett til dem.
 -- Ingen av disse skal kunne kalles uten innlogging. Triggerfunksjonene kan ikke kalles direkte.
 revoke execute on function public.member_role() from public, anon;
@@ -1202,6 +1410,7 @@ revoke execute on function public.sees_child(text) from public, anon;
 -- Bare for funksjonene over. Ingen innlogget bruker skal kalle disse direkte.
 revoke execute on function public.shared_claimer(text, text, date, date) from public, anon, authenticated;
 revoke execute on function public.apply_checked(text, boolean, jsonb, date) from public, anon, authenticated;
+revoke execute on function public.place_missions(text, text) from public, anon, authenticated;
 revoke execute on function public.set_my_reminder(int, int) from public, anon;
 revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;

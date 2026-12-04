@@ -1,5 +1,20 @@
 # Endringslogg
 
+## 1.2.0 – 2026-12-04
+
+- Barna kan lage egne oppdrag. Under den nye fanen Oppdrag skriver barnet hva det vil fikse, hva problemet er, hvordan det vil løse det og hva det vil ha for det. Det er et anbud.
+- Foreldrene svarer under Godkjenn: godkjenn prisen, send et motbud med en annen pris, eller avslå med en kort beskjed. Prikken på Godkjenn teller også anbud.
+- Et motbud må barnet si ja til før oppdraget starter. Sier barnet nei takk, er anbudet trukket. Prikken på Oppdrag viser motbud som venter.
+- Et godkjent oppdrag blir en ekstra oppgave i barnets liste, merket «Ditt oppdrag». Den kommer med en gang hvis barnet er hos Mamma og Nils og uken ikke er sendt inn, ellers når neste uke starter.
+- Oppdraget sendes inn med Fullfør uke, godkjennes som de andre oppgavene, gir det avtalte beløpet og teller mot bonusen.
+- Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det 0 kr, men streaken brytes ikke. Det kommer ikke tilbake neste uke.
+- Et barn kan ha 5 anbud som venter på svar, og kan trekke et anbud som venter. En forelder kan avlyse et godkjent oppdrag til det er sendt inn.
+- Varsler: foreldrene får beskjed om nye anbud og om svar på motbud. Barnet får beskjed når foreldrene godkjenner, gir motbud, avslår eller avlyser. Varselet til barnet sendes først når svaret er lagret.
+- Ny tabell `missions` og kolonnen `chore_instances.mission_id`. Barnet ser bare sine egne anbud og lager dem med `child_action`. En forelder kan svare, men ikke endre teksten eller prisen. Et svar fra en gammel skjerm, for eksempel etter at barnet har trukket anbudet, blir avvist.
+- Ny databasetest `04-oppdrag.sql`. Tilgangstesten sjekker også at ingen innlogget bruker kan kalle de interne funksjonene.
+- Hurtigbufferen er `fugl-v13`, og skriptene hentes som `?v=13`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor rett etter at denne versjonen er merget. Til det er gjort, sier appen at databasen ikke er oppdatert.
+
 ## 1.1.0 – 2026-12-04
 
 - En familie kan ha flere barn. Hvert barn har navn, egen ukeplan, egen bonus, hvem som betaler, egen påminnelse og eget ntfy-emne. Legg til et barn under Mer → Barna.

@@ -71,6 +71,10 @@ select test.ok((select bonus_amount from public.children where id = 'fugl') = 60
 select public.maintain_periods();
 select test.ok((select count(*) from public.chore_instances where status = 'open') > 0, 'Vedlikeholdet laget oppgaver for uken');
 select test.throws($$select public.child_action('maintain', '{}'::jsonb)$$, 'Nils kaller barnets handlinger');
+-- De interne funksjonene kan ingen innlogget bruker kalle, heller ikke en forelder.
+select test.throws($$select public.shared_claimer('bad', 'fugl', current_date, current_date)$$, 'Nils kaller shared_claimer');
+select test.throws($$select public.apply_checked('x', true, '[]'::jsonb, current_date)$$, 'Nils kaller apply_checked');
+select test.throws($$select public.place_missions('fugl', 'x')$$, 'Nils kaller place_missions');
 reset role;
 select test.logout();
 

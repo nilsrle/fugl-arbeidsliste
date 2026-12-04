@@ -168,6 +168,7 @@ export function blankState() {
     dutyChecks: {},
     reminderLog: [],
     allowedEmails: [],
+    missions: [],
   };
 }
 
@@ -479,6 +480,7 @@ function snapshotFromChore(chore, period) {
     periodId: period.id,
     childId: period.childId || null,
     choreId: chore.id,
+    missionId: null,
     originPeriodId: period.id,
     shared: !chore.childId,
     takenBy: null,
@@ -630,6 +632,7 @@ function materializeChild(state, child, today) {
       ensureInstances(state, period);
       period.menuCreated = true;
     }
+    if (openNow && !period.closed) placeMissions(state, child.id, period);
     if (today > period.end) forfeitOpen(state, period);
     if (periodQualifies(state, period)) period.requirementsFrozen = true;
   }
@@ -637,9 +640,14 @@ function materializeChild(state, child, today) {
 }
 
 // En felles oppgave som et søsken har tatt, teller som ferdig, men gir ikke uken noe å vise til alene.
+// Et eget oppdrag er ekstra. Det gir penger og teller mot bonusen, men gjør ikke uken hel og bryter ikke rekken.
+function countsForWeek(item) {
+  return item.status !== "taken" && !item.missionId;
+}
+
 export function periodQualifies(state, period) {
   if (!period?.requirements) return false;
-  const own = state.instances.filter((item) => item.originPeriodId === period.id && item.status !== "taken");
+  const own = state.instances.filter((item) => item.originPeriodId === period.id && countsForWeek(item));
   const fixedOk = period.requirements.fixedIds.every((choreId) =>
     state.instances.some(
       (item) =>
@@ -666,8 +674,8 @@ function addressedInTime(item, period) {
 }
 
 function waitingOnApproval(state, period) {
-  const own = state.instances.filter((item) => item.originPeriodId === period.id && item.status !== "taken");
-  if (state.instances.some((item) => item.periodId === period.id && item.status === "missed")) return false;
+  const own = state.instances.filter((item) => item.originPeriodId === period.id && countsForWeek(item));
+  if (state.instances.some((item) => item.periodId === period.id && item.status === "missed" && !item.missionId)) return false;
   if (!own.length) return false;
   if (!own.every((item) => addressedInTime(item, period))) return false;
   const fixedOk = (period.requirements?.fixedIds || []).every((choreId) =>
@@ -1313,4 +1321,191 @@ export function installOffer({ standalone = false, canPrompt = false, apple = fa
   if (canPrompt) return "prompt";
   if (apple) return "apple";
   return "none";
+}
+
+// Barnas egne oppdrag. Barnet ser et problem, foreslår en løsning og en pris: et anbud.
+// En forelder godkjenner, gir motbud eller avslår. Et motbud må barnet si ja til.
+// Et godkjent oppdrag blir en ekstra oppgave i barnets uke. Er barnet ikke her, eller er uken
+// sendt inn, venter det til neste uke.
+export const MAX_OPEN_MISSIONS = 5;
+const MISSION_SORT = 1000;
+
+function newMissionId() {
+  return `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function validateMission(input = {}) {
+  const title = String(input.title || "").trim();
+  const problem = String(input.problem || "").trim();
+  const solution = String(input.solution || "").trim();
+  if (!title) return { ok: false, message: "Skriv hva du vil fikse." };
+  if (title.length > 80) return { ok: false, message: "Navnet på oppdraget kan ha 80 tegn." };
+  if (!problem) return { ok: false, message: "Skriv hva problemet er." };
+  if (!solution) return { ok: false, message: "Skriv hvordan du vil løse det." };
+  if (problem.length > 500 || solution.length > 500) return { ok: false, message: "Problemet og løsningen kan ha 500 tegn hver." };
+  const priceKr = parseAmountKr(input.priceKr);
+  if (!priceKr) return { ok: false, message: "Skriv prisen som et helt tall, for eksempel 50." };
+  return { ok: true, mission: { title, problem, solution, priceKr } };
+}
+
+export function missionsFor(state, childId) {
+  return (state.missions || [])
+    .filter((mission) => !childId || mission.childId === childId)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+
+export function openMissions(state, childId) {
+  return missionsFor(state, childId).filter((mission) => mission.status === "proposed" || mission.status === "countered");
+}
+
+function findMission(state, id) {
+  return (state.missions || []).find((mission) => mission.id === id) || null;
+}
+
+function missionInstance(mission, period) {
+  return {
+    id: instanceId(period.id, mission.id),
+    periodId: period.id,
+    childId: mission.childId,
+    choreId: null,
+    missionId: mission.id,
+    originPeriodId: period.id,
+    shared: false,
+    takenBy: null,
+    title: mission.title,
+    amountKr: mission.amountKr,
+    doneCriteria: [],
+    criteriaDone: [],
+    instructions: mission.solution,
+    instructionImage: null,
+    egetOmrade: false,
+    choiceGroup: null,
+    sortOrder: MISSION_SORT,
+    status: "open",
+    checked: false,
+    submittedOn: null,
+    reviewNote: null,
+  };
+}
+
+// Legger godkjente oppdrag som ikke har fått en uke ennå, i barnets åpne uke.
+function placeMissions(state, childId, period) {
+  if (!period || period.closed) return;
+  for (const mission of state.missions || []) {
+    if (mission.childId !== childId || mission.status !== "accepted" || mission.instanceId) continue;
+    const id = instanceId(period.id, mission.id);
+    if (!state.instances.some((item) => item.id === id)) state.instances.push(missionInstance(mission, period));
+    mission.instanceId = id;
+  }
+}
+
+function placeNow(state, childId, today) {
+  const child = childById(state, childId);
+  if (!child || !today) return;
+  const meta = periodForDate(today, child);
+  if (!meta || !state.periods[meta.id] || today < meta.start) return;
+  placeMissions(state, childId, state.periods[meta.id]);
+}
+
+export function proposeMission(state, childId, input, nowIso = new Date().toISOString()) {
+  if (!childById(state, childId)) return { ok: false, message: "Fant ikke barnet." };
+  const checked = validateMission(input);
+  if (!checked.ok) return checked;
+  if (openMissions(state, childId).length >= MAX_OPEN_MISSIONS) {
+    return { ok: false, message: `Du har allerede ${MAX_OPEN_MISSIONS} anbud som venter på svar.` };
+  }
+  const mission = {
+    id: newMissionId(),
+    childId,
+    ...checked.mission,
+    offerKr: null,
+    amountKr: null,
+    status: "proposed",
+    parentNote: null,
+    instanceId: null,
+    createdAt: nowIso,
+    decidedAt: null,
+  };
+  state.missions = [...(state.missions || []), mission];
+  return { ok: true, mission };
+}
+
+export function withdrawMission(state, id, nowIso = new Date().toISOString()) {
+  const mission = findMission(state, id);
+  if (!mission || (mission.status !== "proposed" && mission.status !== "countered")) {
+    return { ok: false, message: "Anbudet kan ikke trekkes tilbake." };
+  }
+  mission.status = "withdrawn";
+  mission.decidedAt = nowIso;
+  return { ok: true, mission };
+}
+
+export function approveMission(state, id, today, nowIso = new Date().toISOString()) {
+  const mission = findMission(state, id);
+  if (!mission || mission.status !== "proposed") return { ok: false, message: "Anbudet venter ikke på svar." };
+  mission.status = "accepted";
+  mission.amountKr = mission.priceKr;
+  mission.decidedAt = nowIso;
+  placeNow(state, mission.childId, today);
+  return { ok: true, mission };
+}
+
+export function counterMission(state, id, amount, note, nowIso = new Date().toISOString()) {
+  const mission = findMission(state, id);
+  if (!mission || mission.status !== "proposed") return { ok: false, message: "Anbudet venter ikke på svar." };
+  const offerKr = parseAmountKr(amount);
+  if (!offerKr) return { ok: false, message: "Skriv motbudet som et helt tall, for eksempel 40." };
+  if (offerKr === mission.priceKr) return { ok: false, message: "Motbudet er det samme som prisen. Trykk Godkjenn i stedet." };
+  mission.status = "countered";
+  mission.offerKr = offerKr;
+  mission.parentNote = String(note || "").trim() || null;
+  mission.decidedAt = nowIso;
+  return { ok: true, mission };
+}
+
+export function rejectMission(state, id, note, nowIso = new Date().toISOString()) {
+  const mission = findMission(state, id);
+  if (!mission || mission.status !== "proposed") return { ok: false, message: "Anbudet venter ikke på svar." };
+  const text = String(note || "").trim();
+  if (!text) return { ok: false, message: "Skriv en kort beskjed om hvorfor." };
+  mission.status = "rejected";
+  mission.parentNote = text;
+  mission.decidedAt = nowIso;
+  return { ok: true, mission };
+}
+
+export function answerOffer(state, id, accept, today, nowIso = new Date().toISOString()) {
+  const mission = findMission(state, id);
+  if (!mission || mission.status !== "countered") return { ok: false, message: "Det er ikke noe motbud å svare på." };
+  mission.decidedAt = nowIso;
+  if (!accept) {
+    mission.status = "withdrawn";
+    return { ok: true, mission };
+  }
+  mission.status = "accepted";
+  mission.amountKr = mission.offerKr;
+  placeNow(state, mission.childId, today);
+  return { ok: true, mission };
+}
+
+// Hvor et oppdrag er nå. Et godkjent oppdrag uten oppgave venter på barnets neste uke.
+// Ellers følger det oppgaven: open, pending, approved eller missed.
+export function missionStage(state, mission) {
+  if (mission.status !== "accepted") return mission.status;
+  const instance = mission.instanceId ? state.instances.find((item) => item.id === mission.instanceId) : null;
+  return instance ? instance.status : "waiting";
+}
+
+// En forelder kan avlyse et godkjent oppdrag så lenge det ikke er sendt inn.
+export function cancelMission(state, id, nowIso = new Date().toISOString()) {
+  const mission = findMission(state, id);
+  if (!mission || mission.status !== "accepted") return { ok: false, message: "Oppdraget kan ikke avlyses." };
+  const instance = mission.instanceId ? state.instances.find((item) => item.id === mission.instanceId) : null;
+  if (instance && instance.status !== "open") return { ok: false, message: "Oppdraget er allerede sendt inn eller stengt." };
+  if (instance) state.instances = state.instances.filter((item) => item.id !== instance.id);
+  mission.status = "rejected";
+  mission.parentNote = "Avlyst.";
+  mission.instanceId = null;
+  mission.decidedAt = nowIso;
+  return { ok: true, mission };
 }

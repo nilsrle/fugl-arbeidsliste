@@ -4,6 +4,7 @@ import {
   dutyFromRow,
   emailFromRow,
   instanceFromRow,
+  missionFromRow,
   payoutFromRow,
   periodFromRow,
   settingsFromRow,
@@ -76,6 +77,7 @@ export function hydrate(raw) {
     period_id: item.periodId || item.period_id,
     child_id: item.childId || item.child_id || null,
     chore_id: item.choreId || item.chore_id || null,
+    mission_id: item.missionId || item.mission_id || null,
     origin_period_id: item.originPeriodId || item.origin_period_id,
     shared: item.shared,
     taken_by: item.takenBy || item.taken_by || null,
@@ -114,6 +116,23 @@ export function hydrate(raw) {
     display_name: item.displayName || item.display_name || "",
     child_id: item.childId || item.child_id || null,
   }));
+  state.missions = asArray(parsed.missions, [])
+    .filter((item) => item && item.id && (item.childId || item.child_id))
+    .map((item) => missionFromRow({
+      id: item.id,
+      child_id: item.childId || item.child_id,
+      title: item.title || "",
+      problem: item.problem || "",
+      solution: item.solution || "",
+      price_kr: item.priceKr ?? item.price_kr ?? 0,
+      offer_kr: item.offerKr ?? item.offer_kr ?? null,
+      amount_kr: item.amountKr ?? item.amount_kr ?? null,
+      status: item.status || "proposed",
+      parent_note: item.parentNote || item.parent_note || null,
+      instance_id: item.instanceId || item.instance_id || null,
+      created_at: item.createdAt || item.created_at || null,
+      decided_at: item.decidedAt || item.decided_at || null,
+    }));
   return state;
 }
 
@@ -214,12 +233,13 @@ export function planCloudSave(beforeState, afterState) {
   const after = tablesFromState(afterState);
   const before = beforeState
     ? tablesFromState(beforeState)
-    : { children: [], chores: [], duties: [], periods: [], instances: [], payouts: [], dutyChecks: [], emails: [], settings: null };
+    : { children: [], chores: [], duties: [], periods: [], missions: [], instances: [], payouts: [], dutyChecks: [], emails: [], settings: null };
   return {
     children: rowDiff(before.children, after.children),
     chores: rowDiff(before.chores, after.chores),
     duties: rowDiff(before.duties, after.duties),
     periods: rowDiff(before.periods, after.periods),
+    missions: rowDiff(before.missions, after.missions),
     instances: rowDiff(before.instances, after.instances),
     payouts: rowDiff(before.payouts, after.payouts),
     dutyChecks: rowDiff(before.dutyChecks, after.dutyChecks),
@@ -261,13 +281,13 @@ async function applyPlan(client, table, diff, key = "id") {
 // Svarer databasen at children-tabellen eller en ny kolonne mangler, er ikke schema.sql kjørt etter oppdateringen.
 export function outdatedDatabase(error) {
   const text = [error?.code, error?.message, error?.details, error?.hint].filter(Boolean).join(" ");
-  return /42P01|42703|PGRST204|PGRST205|schema cache|does not exist|children|child_id/i.test(text);
+  return /42P01|42703|PGRST204|PGRST205|schema cache|does not exist|children|child_id|missions|mission_id/i.test(text);
 }
 
 export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjonen av appen. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.";
 
 export async function loadCloud(client) {
-  const [settings, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails] = await Promise.all([
+  const [settings, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions] = await Promise.all([
     client.from("settings").select("*").eq("id", 1).maybeSingle(),
     client.from("children").select("*").order("position"),
     client.from("chores").select("*"),
@@ -278,8 +298,9 @@ export async function loadCloud(client) {
     client.from("duty_checks").select("*"),
     client.from("reminder_log").select("*"),
     client.from("allowed_emails").select("*"),
+    client.from("missions").select("*"),
   ]);
-  for (const result of [settings, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails]) {
+  for (const result of [settings, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions]) {
     if (result.error && outdatedDatabase(result.error)) throw new Error(OUTDATED_DATABASE);
     if (result.error) throw result.error;
   }
@@ -298,6 +319,7 @@ export async function loadCloud(client) {
     dutyChecks: dutyChecks.data,
     reminders: reminders.data,
     emails: emails.data,
+    missions: missions.data,
   });
 }
 
@@ -307,6 +329,8 @@ export async function saveCloud(client, beforeState, afterState) {
   await applyPlan(client, "chores", plan.chores);
   await applyPlan(client, "duties", plan.duties);
   await applyPlan(client, "periods", plan.periods);
+  // Et oppdrag lagres før oppgaven som peker på det.
+  await applyPlan(client, "missions", plan.missions);
   await applyPlan(client, "chore_instances", plan.instances);
   await applyPlan(client, "payouts", plan.payouts);
   await applyPlan(client, "duty_checks", plan.dutyChecks);
