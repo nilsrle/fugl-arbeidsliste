@@ -66,7 +66,10 @@ const ui = {
   error: "",
   celebrate: null,
   preview: false,
-  howtoId: null,
+  // Oppgaven barnet har åpnet i listen, med punktene og «Slik gjør du det».
+  expandedId: null,
+  // Barnet flytter oppgavene opp og ned.
+  reorder: false,
   roleLocal: localStorage.getItem("fugl-rolle") || "child",
   // Barnet forelderen ser på, eller barnet som prøves i prøvemodus.
   childId: localStorage.getItem("fugl-barn") || null,
@@ -132,7 +135,8 @@ function viewModel() {
     error: ui.error,
     celebrate: ui.celebrate,
     preview: ui.preview,
-    howtoId: ui.howtoId,
+    expandedId: ui.expandedId,
+    reorder: ui.reorder,
     authView: ui.authView,
     email: ui.email,
     memberName: ui.memberName,
@@ -499,6 +503,7 @@ function readChoreForm(form) {
     choiceGroup: value("group"),
     choicePick: value("pick"),
     childId: value("who") || null,
+    icon: form.querySelector('[name="icon"]:checked')?.value || null,
   };
 }
 
@@ -613,6 +618,7 @@ async function onAction(button) {
   if (action === "tab") {
     ui.tab = button.dataset.tab;
     ui.screen = null;
+    ui.reorder = false;
     render();
     return;
   }
@@ -637,8 +643,14 @@ async function onAction(button) {
     render();
     return;
   }
-  if (action === "howto") {
-    ui.howtoId = ui.howtoId === button.dataset.id ? null : button.dataset.id;
+  if (action === "expand") {
+    ui.expandedId = ui.expandedId === button.dataset.id ? null : button.dataset.id;
+    render();
+    return;
+  }
+  if (action === "reorder") {
+    ui.reorder = !ui.reorder;
+    ui.expandedId = null;
     render();
     return;
   }

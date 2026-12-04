@@ -34,6 +34,57 @@ export const DEFAULT_CHILD = {
   ntfyTopic: "",
 };
 
+// Ikonene en forelder kan velge for en oppgave. Uten valg gjetter appen fra navnet (guessIcon).
+export const CHORE_ICONS = [
+  "🛁", "🚽", "🧹", "🧽", "🍽️", "🍳", "👕", "🧺", "🛏️", "🗑️", "👟", "🎒",
+  "🐕", "🐈", "🪴", "🪟", "🚗", "🛒", "📚", "🧸", "🍂", "❄️", "🔧", "⭐",
+];
+export const MISSION_ICON = "💡";
+const DEFAULT_ICON = "⭐";
+
+// Første treff vinner, så de mest presise ordene står først.
+const ICON_WORDS = [
+  [/oppvask|tallerk|dekk(e)? på|bordet/i, "🍽️"],
+  [/toalett|(^|[^a-zæøå])do([^a-zæøå]|$)|dass/i, "🚽"],
+  [/bad|dusj|badekar/i, "🛁"],
+  [/støvsug|feie|kost/i, "🧹"],
+  [/middag|lag(e)? mat|frokost|lunsj|bake|koke/i, "🍳"],
+  [/klesvask|vaskemaskin|tørk(e)? klær|henge opp/i, "🧺"],
+  [/klær|brett|sokk/i, "👕"],
+  [/søppel|søpla|resirk|pant/i, "🗑️"],
+  [/sekk|skole|lekse/i, "📚"],
+  [/sko|gang|entré/i, "👟"],
+  [/seng|rommet|soverom/i, "🛏️"],
+  [/hund|luft/i, "🐕"],
+  [/katt|kattesand|dyr|fisk|kanin/i, "🐈"],
+  [/plante|blomst|vann(e)? /i, "🪴"],
+  [/vindu/i, "🪟"],
+  [/bil/i, "🚗"],
+  [/handle|butikk/i, "🛒"],
+  [/leke|lego/i, "🧸"],
+  [/løv|hage|plen|gress|rake/i, "🍂"],
+  [/snø|måke/i, "❄️"],
+  [/fiks|repar|skru|mal(e)? /i, "🔧"],
+  [/vask|tørk(e)? støv|rydd|kjøkken|benk/i, "🧽"],
+];
+
+export function guessIcon(title) {
+  const text = String(title || "");
+  const hit = ICON_WORDS.find(([pattern]) => pattern.test(text));
+  return hit ? hit[1] : DEFAULT_ICON;
+}
+
+export function choreIcon(chore) {
+  return CHORE_ICONS.includes(chore?.icon) ? chore.icon : guessIcon(chore?.title);
+}
+
+// Ikonet til en oppgave i en uke. Det følger oppgaven i listen, så en forelder kan bytte det senere.
+export function instanceIcon(state, item) {
+  if (item.missionId) return MISSION_ICON;
+  const chore = (state.chores || []).find((other) => other.id === item.choreId);
+  return chore ? choreIcon(chore) : guessIcon(item.title);
+}
+
 export const SEED_CHORES = [
   {
     id: "bad",
@@ -160,7 +211,7 @@ export function blankState() {
     seeded: true,
     settings: { ...DEFAULT_SETTINGS },
     children: [{ ...DEFAULT_CHILD }],
-    chores: SEED_CHORES.map((chore) => ({ ...chore, childId: DEFAULT_CHILD.id, doneCriteria: [...chore.doneCriteria] })),
+    chores: SEED_CHORES.map((chore) => ({ ...chore, childId: DEFAULT_CHILD.id, icon: null, doneCriteria: [...chore.doneCriteria] })),
     duties: [],
     periods: {},
     instances: [],
@@ -1036,6 +1087,7 @@ export function upsertChore(state, input) {
     egetOmrade: !!input.egetOmrade,
     choiceGroup: input.egetOmrade ? null : String(input.choiceGroup || "").trim() || null,
     choicePick: input.egetOmrade || !String(input.choiceGroup || "").trim() ? null : clampInt(input.choicePick, 1, 20, 1),
+    icon: CHORE_ICONS.includes(input.icon) ? input.icon : null,
   };
   const index = state.chores.findIndex((item) => item.id === chore.id);
   if (index >= 0) state.chores[index] = chore;
@@ -1236,6 +1288,36 @@ export function stats(state, childId = null) {
     paid,
     unpaid: earned - paid,
     pendingKr,
+  };
+}
+
+// Lommeboken: det barnet har til gode, og hva det har tjent denne uken, denne måneden og totalt.
+// Uken er barnets uke hos Mamma og Nils: den som går nå, ellers den siste. Måneden er kalendermåneden
+// da en forelder godkjente, i norsk tid.
+export function walletFor(state, childId, today) {
+  const numbers = stats(state, childId);
+  const payouts = state.payouts
+    .filter((item) => item.childId === childId)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const sum = (items) => items.reduce((total, item) => total + item.amountKr, 0);
+  const week = Object.values(state.periods)
+    .filter((period) => period.childId === childId && period.start <= today)
+    .sort((a, b) => b.start.localeCompare(a.start))[0] || null;
+  const month = today.slice(0, 7);
+  const approvedIn = (item) => {
+    const when = new Date(item.createdAt);
+    return !Number.isNaN(when.getTime()) && osloToday(when).slice(0, 7) === month;
+  };
+  return {
+    owed: numbers.unpaid,
+    earned: numbers.earned,
+    paid: numbers.paid,
+    pendingKr: numbers.pendingKr,
+    weekKr: week ? sum(payouts.filter((item) => item.periodId === week.id)) : 0,
+    weekLabel: !week || week.end >= today ? "denne uken" : "forrige uke",
+    monthKr: sum(payouts.filter(approvedIn)),
+    monthLabel: `i ${MONTHS[Number(month.slice(5, 7)) - 1]}`,
+    payouts,
   };
 }
 

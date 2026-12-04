@@ -138,6 +138,8 @@ create table if not exists public.children (
 alter table public.allowed_emails add column if not exists child_id text references public.children (id) on delete set null;
 -- Tom child_id på en oppgave eller plikt betyr felles.
 alter table public.chores add column if not exists child_id text references public.children (id);
+-- Ikonet foreldrene har valgt. Tom betyr at appen gjetter fra navnet.
+alter table public.chores add column if not exists icon text check (icon is null or char_length(icon) <= 16);
 alter table public.duties add column if not exists child_id text references public.children (id);
 alter table public.periods add column if not exists child_id text references public.children (id);
 alter table public.chore_instances add column if not exists child_id text references public.children (id);

@@ -2,6 +2,7 @@
 -- Ingenting av det familien har lagt inn, skal forsvinne eller tilbakestilles.
 
 select test.ok((select amount_kr from public.chores where id = 'bad') = 95, 'Beløpet Nils endret, er beholdt');
+select test.ok((select icon from public.chores where id = 'bad') = '🧽', 'Ikonet Nils valgte, er beholdt');
 select test.ok((select bonus_amount from public.children where id = 'fugl') = 60, 'Bonusen er beholdt');
 select test.ok((select reminder_weekday from public.children where id = 'fugl') = 3, 'Fugls påminnelse er beholdt');
 select test.ok((select child_id from public.allowed_emails where email = 'fugl@test.no') = 'fugl', 'Fugls konto er fortsatt koblet til Fugl');

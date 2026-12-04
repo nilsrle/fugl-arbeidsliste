@@ -17,6 +17,10 @@ order by start_date
 limit 1;
 select test.ok((select paid from public.payouts where id = 'test-ukeslonn'), 'Nils betaler ukeslønnen');
 
+update public.chores set icon = '🧽' where id = 'bad';
+select test.ok((select icon from public.chores where id = 'bad') = '🧽', 'Nils velger et ikon for badet');
+select test.throws($$update public.chores set icon = repeat('x', 40) where id = 'bad'$$, 'Et ikon som er for langt');
+
 delete from public.chores where id = 'middag';
 select test.ok(not exists (select 1 from public.chores where id = 'middag'), 'Nils sletter en standardoppgave');
 

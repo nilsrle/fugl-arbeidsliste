@@ -148,7 +148,7 @@ test("sletting som databasen bare filtrerer bort, blir en feil", async () => {
 test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () => {
   const state = blankState();
   upsertChild(state, { id: "ola", name: "Ola", bonusAmount: 20 });
-  const shared = upsertChore(state, { title: "Tøm søppel", amountKr: 30, childId: null }).chore;
+  const shared = upsertChore(state, { title: "Tøm søppel", amountKr: 30, childId: null, icon: "🗑️" }).chore;
   materialize(state, "2026-12-02");
   toggleInstance(state, state.instances.find((item) => item.childId === "ola" && item.choreId === shared.id).id, "2026-12-02");
   toggleDuty(state, "seng", "2026-12-02", "ola");
@@ -157,6 +157,8 @@ test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () =>
   assert.equal(tables.children.length, 2);
   assert.equal(tables.chores.find((row) => row.id === shared.id).child_id, null);
   assert.equal(tables.chores.find((row) => row.id === "bad").child_id, "fugl");
+  assert.equal(tables.chores.find((row) => row.id === shared.id).icon, "🗑️");
+  assert.equal(tables.chores.find((row) => row.id === "bad").icon, null);
   assert.equal(tables.periods.find((row) => row.id === "ola_2026-11-27").child_id, "ola");
   const taken = tables.instances.find((row) => row.child_id === "fugl" && row.chore_id === shared.id);
   assert.equal(taken.status, "taken");
@@ -167,6 +169,7 @@ test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () =>
   assert.deepEqual(Object.keys(tables.settings).sort(), ["id", "ntfy_mor", "ntfy_nils", "reminder_hour", "reminder_weekday"]);
   const back = stateFromTables({ ...tables, emails: tables.emails });
   assert.deepEqual(back.children, state.children);
+  assert.deepEqual(back.chores, state.chores);
   assert.deepEqual(back.dutyChecks, state.dutyChecks);
   assert.deepEqual(back.reminderLog, state.reminderLog);
   assert.deepEqual(back.instances, state.instances);

@@ -69,15 +69,15 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `css/app.css` | Mobil layout, dock, prøvemodus-banner. |
 | `js/config.js` | Offentlig Supabase-URL og publishable/anon-nøkkel. Ingen hemmelighet. |
 | `js/app.js` | Oppstart, innlogging, hendelser, `persist`, `childDo`, `activeChild`, service worker, `beforeinstallprompt`. `unsavedInput` sier om noe er skrevet i et skjema uten å være sendt. Da lastes siden ikke på nytt. |
-| `js/logic.js` | Rene regler: barn, uker, beløp, bonus, streak, felles oppgaver, egne oppdrag, innsending, påminnelse, flytting av gamle data (`upgradeLegacyState`), og om installasjonsvalget skal vises (`installOffer`). |
+| `js/logic.js` | Rene regler: barn, uker, beløp, bonus, streak, lommebok (`walletFor`), ikoner (`guessIcon`, `choreIcon`, `instanceIcon`), felles oppgaver, egne oppdrag, innsending, påminnelse, flytting av gamle data (`upgradeLegacyState`), og om installasjonsvalget skal vises (`installOffer`). |
 | `js/logic.test.js` | Tester for `js/logic.js`. |
-| `js/render.js` | HTML for barn, forelder, barnevelger, barneskjema, anbud (barnets fane Oppdrag og «Anbud» under Godkjenn), innlogging og avvist konto. |
+| `js/render.js` | HTML for barn (oppgaverader, lommebok), forelder, ikonvalg, barnevelger, barneskjema, anbud (barnets fane Oppdrag og «Anbud» under Godkjenn), innlogging og avvist konto. |
 | `js/storage.js` | `localStorage`, `loadCloud`, `saveCloud`, feiltekst når skriving avvises. `selectAll` og `readAllPages` leser en tabell side for side. |
 | `js/storage.test.js` | Tester at endret beløp er med i skriveplanen, at avvist svar kaster, at barn og anbud kommer likt tilbake og lagres i riktig rekkefølge, og at lesingen får med alle radene når databasen gir færre per svar. |
 | `js/map.js` | Tilstand ↔ database-rader. |
 | `js/bird.js` | SVG for fuglen. |
 | `js/notify.js` | POST til ntfy.sh. |
-| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Bare en sideåpning får forsiden som reserve, aldri et skript eller stilark. Cache `fugl-v14`. |
+| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Bare en sideåpning får forsiden som reserve, aldri et skript eller stilark. Cache `fugl-v15`. |
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. `start_url` og `scope` er `./`, så de virker under `/fugl-arbeidsliste/`. Ikke bruk `/`. |
 | `supabase/schema.sql` | Tabeller, RLS, triggere (også `guard_mission` og `guard_own_account`), `claim_membership`, `child_action`, `maintain_periods`, `place_missions`, `my_child_id`, `sees_child`, `shared_claimer`, `apply_checked`, og flyttingen fra ett barn til flere. Kan kjøres på nytt uten å endre familiens data. Standardoppgaver og eksempeladresser legges bare inn første gang. |
 | `supabase/test/supabase.sql` | Det Supabase har fra før (rollene `anon`, `authenticated`, `service_role`, `auth.users`, `auth.uid()`), pluss testhjelperne `test.ok`, `test.throws`, `test.throws_with`, `test.login` og `test.logout`. Kjøres bare i testene. |
@@ -121,9 +121,11 @@ Detaljene står i `docs/arkitektur.md`.
 
 ## Barnets skjerm
 
-- Oppgaver: samme topp som Meg, med ikon, «Hei, {navn}» og fuglen. Trykk på fuglen sier «Du er en fugl!». Under det kommer det kompakte ukesbanneret, gjøremålene, eventuelle valg, hverdagsplikter uten forklaringstekst, og «Fullfør uke».
+- Oppgaver: samme topp som Meg, med ikon, «Hei, {navn}» og fuglen. Trykk på fuglen sier «Du er en fugl!». Under det kommer det kompakte ukesbanneret, «X av Y gjort» med en `<progress>`, gjøremålene, eventuelle valg, hverdagsplikter uten forklaringstekst, og «Fullfør uke».
+- Hver oppgave er én rad (`choreRow`): avhuking, ikon, navn, en linje under (punkter, «Ditt område», «Felles», beløp når den venter eller er godkjent) og beløp eller status. Trykk på raden folder ut punktene, «Slik gjør du det» og «Velg bort» (`ui.expandedId`, én rad om gangen). En beskjed fra en forelder står alltid synlig. Pilene opp og ned vises bare i «Endre rekkefølge» (`ui.reorder`), og da er avhukingen skjult.
 - Oppdrag: motbud å svare på, skjemaet «Nytt anbud», «Slik virker oppdrag» og «Dine anbud». Teksten i skjemaet blir stående hvis sendingen feiler (`ui.missionDraft`). Prikken på fanen viser motbud som venter.
-- Meg: streak, opptjent, utbetalt, ikke utbetalt, fuglen og antrekk, reir, «Slik virker uken», påminnelse, installasjonsvalget, og hvem som er innlogget.
+- Meg: lommeboken (`walletCard`: til gode, utbetalt hittil, tjent denne eller forrige uke, i måneden og totalt, og hva som venter på godkjenning), streak, fuglen og antrekk, reir, «Utbetalinger» (de 10 siste), «Slik virker uken», påminnelse, installasjonsvalget, og hvem som er innlogget.
+- Ikonet til en oppgave er `chores.icon`, et av `CHORE_ICONS`. Tomt betyr at `guessIcon` gjetter fra navnet. Et oppdrag har alltid `MISSION_ICON`. Bruk `choreIcon` og `instanceIcon`, ikke `chore.icon` direkte.
 - Fanene ligger `position: fixed` nederst, tre store knapper. Easter egg er snakkeboblen «Du er en fugl!» på fugleikonet under Meg.
 
 ## Kjøre og teste

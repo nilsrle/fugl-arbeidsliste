@@ -1,5 +1,21 @@
 # Endringslogg
 
+## 1.3.0 – 2026-12-04
+
+Ny design for listen, ikoner og en lommebok.
+
+- Barnets liste er kortere. Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden, så folder punktene i «ferdig når», «Slik gjør du det» og «Velg bort» seg ut. En beskjed fra en forelder står alltid synlig.
+- Øverst i listen står «2 av 7 gjort», med en stolpe som fylles.
+- Pilene opp og ned ligger bak knappen «Endre rekkefølge». Der er avhukingen skjult, så barnet ikke huker av ved et uhell. «Ferdig» går tilbake til listen.
+- En valggruppe vises som korte rader med «Velg». Det som venter eller er godkjent, viser beløpet under navnet.
+- Hver oppgave har et ikon. Foreldrene velger det i skjemaet for oppgaven, eller lar det stå på «Auto». Da gjetter appen ut fra navnet, for eksempel et badekar for «Vask badet oppe» og en tallerken for oppvask. Et oppdrag barnet har foreslått, har en lyspære. Ikonet står også i forelderens liste.
+- Lommebok under Meg og Penger. Et stort tall viser hva barnet har til gode. Under det står hva det har tjent denne uken (eller forrige uke), i måneden og totalt, hva som er utbetalt, og hva som venter på godkjenning.
+- Barnet ser de 10 siste utbetalingene under Meg, med uke, bonus og om de er betalt.
+- Ny kolonne `chores.icon`. Tom betyr at appen gjetter.
+- Nye tester for ikonene, lommeboken og at ikonet kommer likt tilbake fra databasen. Databasetestene sjekker at ikonet lagres, at et for langt ikon avvises, og at det står etter at `schema.sql` er kjørt på nytt.
+- Hurtigbufferen er `fugl-v15`, og skriptene hentes som `?v=15`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor etter merge, for kolonnen `chores.icon`. Til det er gjort, feiler lagring av en oppgave med beskjeden om at databasen ikke er oppdatert. Avhuking og godkjenning virker som før.
+
 ## 1.2.1 – 2026-12-04
 
 Rettet etter code review.

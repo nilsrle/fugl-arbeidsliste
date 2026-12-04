@@ -77,6 +77,7 @@ export function choreToRow(chore) {
     eget_omrade: !!chore.egetOmrade,
     choice_group: chore.choiceGroup || null,
     choice_pick: chore.choicePick ?? null,
+    icon: chore.icon || null,
   };
 }
 
@@ -94,6 +95,7 @@ export function choreFromRow(row) {
     egetOmrade: !!row.eget_omrade,
     choiceGroup: row.choice_group || null,
     choicePick: row.choice_pick ?? null,
+    icon: row.icon || null,
   };
 }
 
