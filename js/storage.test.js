@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveMission, blankState, counterMission, deleteChore, materialize, proposeMission, toggleDuty, toggleInstance, upsertChild, upsertChore } from "./logic.js";
+import { approveMission, blankState, counterMission, deleteChore, materialize, proposeMission, removeAdult, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
 import { stateFromTables, tablesFromState } from "./map.js";
 import { explainSaveError, hydrate, loadCloud, missingChoreAmount, outdatedDatabase, planCloudSave, readAllPages, saveCloud, selectAll } from "./storage.js";
 
@@ -215,8 +215,10 @@ test("loadCloud leser bare familien som er åpen", async () => {
           filters.push({ table, column, value });
           return query;
         },
-        maybeSingle: async () => ({ data: { id: "f-1", name: "Mamma og Nils", reminder_weekday: 3, reminder_hour: 19, ntfy_nils: "n", ntfy_mor: "m" }, error: null }),
-        range: async () => ({ data: [], error: null, count: 0 }),
+        maybeSingle: async () => ({ data: { id: "f-1", name: "Mamma og Nils", reminder_weekday: 3, reminder_hour: 19 }, error: null }),
+        range: async () => (table === "adults"
+          ? { data: [{ family_id: "f-1", id: "mor", name: "Mamma", ntfy_topic: "m", position: 1 }, { family_id: "f-1", id: "nils", name: "Nils", ntfy_topic: "n", position: 0 }], error: null, count: 2 }
+          : { data: [], error: null, count: 0 }),
       };
       return query;
     },
@@ -225,9 +227,9 @@ test("loadCloud leser bare familien som er åpen", async () => {
   assert.equal(state.familyId, "f-1");
   assert.equal(state.familyName, "Mamma og Nils");
   assert.equal(state.settings.reminderHour, 19);
-  assert.equal(state.settings.ntfyNils, "n");
+  assert.deepEqual(state.adults.map((adult) => [adult.id, adult.name, adult.ntfyTopic]), [["nils", "Nils", "n"], ["mor", "Mamma", "m"]]);
   assert.deepEqual(filters.find((item) => item.table === "families"), { table: "families", column: "id", value: "f-1" });
-  for (const table of ["children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "reminder_log", "allowed_emails", "missions"]) {
+  for (const table of ["adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "reminder_log", "allowed_emails", "missions"]) {
     assert.deepEqual(filters.find((item) => item.table === table), { table, column: "family_id", value: "f-1" }, table);
   }
   await assert.rejects(() => loadCloud(client, null), /schema\.sql/);
@@ -264,7 +266,8 @@ test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () =>
   assert.equal(taken.shared, true);
   assert.deepEqual(tables.dutyChecks, [{ id: "seng|ola|2026-12-02", duty_id: "seng", child_id: "ola", day: "2026-12-02", done: true }]);
   assert.deepEqual(tables.reminders, [{ child_id: "ola", day: "2026-12-01" }]);
-  assert.deepEqual(Object.keys(tables.settings).sort(), ["id", "ntfy_mor", "ntfy_nils", "reminder_hour", "reminder_weekday"]);
+  assert.deepEqual(Object.keys(tables.settings).sort(), ["id", "name", "reminder_hour", "reminder_weekday"]);
+  assert.deepEqual(tables.adults.map((row) => row.id), ["nils", "mor"]);
   const back = stateFromTables({ ...tables, emails: tables.emails });
   assert.deepEqual(back.children, state.children);
   assert.deepEqual(back.chores, state.chores);
@@ -414,4 +417,31 @@ test("en feil under lesingen kommer frem", async () => {
   const result = await selectAll(client, "chores", ["id"]);
   assert.equal(result.data, null);
   assert.equal(result.error.message, "nei");
+});
+
+test("de voksne lagres i familien, og gamle emner på telefonen blir de voksnes", async () => {
+  const before = familyState();
+  const after = structuredClone(before);
+  assert.equal(updateFamily(after, { name: "Familien Berg", adults: [{ id: "nils", name: "Nils", ntfyTopic: "emne-n" }], newAdult: "Bestemor" }).ok, true);
+  const writes = [];
+  await saveCloud(clientWithDeletes({ writes }), before, after);
+  const adults = writes.find((item) => item.table === "adults");
+  assert.equal(adults.onConflict, "family_id,id");
+  assert.equal(adults.ids.length, 2);
+  assert.ok(adults.families.every((family) => family === "f-1"));
+  assert.equal(writes.find((item) => item.table === "families").row.name, "Familien Berg");
+
+  const removed = structuredClone(after);
+  const extra = removed.adults.find((adult) => adult.name === "Bestemor");
+  assert.equal(removeAdult(removed, extra.id).ok, true);
+  const gone = [];
+  await saveCloud(clientWithDeletes({ writes: gone }), after, removed);
+  assert.deepEqual(gone.find((item) => item.table === "adults" && item.op === "delete"), { table: "adults", op: "delete", ids: [extra.id], family: "f-1" });
+
+  const phone = hydrate({ settings: { reminderWeekday: 2, reminderHour: 18, ntfyNils: "n", ntfyMor: "m" }, familyName: "" });
+  assert.deepEqual(phone.adults.map((adult) => [adult.id, adult.ntfyTopic]), [["nils", "n"], ["mor", "m"]]);
+  assert.equal(phone.familyName, "Mamma og Nils");
+  const saved = hydrate(JSON.parse(JSON.stringify(after)));
+  assert.deepEqual(saved.adults, after.adults);
+  assert.equal(saved.familyName, "Familien Berg");
 });

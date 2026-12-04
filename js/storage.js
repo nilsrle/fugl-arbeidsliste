@@ -1,4 +1,4 @@
-import { blankState, normalizeChild, normalizeSettings, upgradeLegacyState } from "./logic.js";
+import { DEFAULT_ADULTS, blankState, normalizeAdult, normalizeChild, normalizeSettings, upgradeLegacyState } from "./logic.js";
 import {
   choreFromRow,
   dutyFromRow,
@@ -30,7 +30,15 @@ export function hydrate(raw) {
   if (!raw || typeof raw !== "object") return state;
   const parsed = upgradeLegacyState(raw);
   if (typeof parsed.familyId === "string" && parsed.familyId) state.familyId = parsed.familyId;
-  if (typeof parsed.familyName === "string") state.familyName = parsed.familyName;
+  if (typeof parsed.familyName === "string" && parsed.familyName.trim()) state.familyName = parsed.familyName;
+  // Før 1.5.0 lå emnene til Nils og Mamma i innstillingene.
+  if (Array.isArray(parsed.adults) && parsed.adults.length) {
+    state.adults = parsed.adults.map((adult, index) => normalizeAdult(adult, index));
+  } else {
+    const old = parsed.settings || {};
+    const topics = { nils: old.ntfyNils, mor: old.ntfyMor };
+    state.adults = DEFAULT_ADULTS.map((adult) => ({ ...adult, ntfyTopic: String(topics[adult.id] || "").trim() }));
+  }
   state.settings = normalizeSettings(parsed.settings || {});
   const children = asArray(parsed.children, []).map((child, index) => normalizeChild(child, index));
   if (children.length) state.children = children;
@@ -236,8 +244,9 @@ export function planCloudSave(beforeState, afterState) {
   const after = tablesFromState(afterState);
   const before = beforeState
     ? tablesFromState(beforeState)
-    : { children: [], chores: [], duties: [], periods: [], missions: [], instances: [], payouts: [], dutyChecks: [], emails: [], settings: null };
+    : { adults: [], children: [], chores: [], duties: [], periods: [], missions: [], instances: [], payouts: [], dutyChecks: [], emails: [], settings: null };
   return {
+    adults: rowDiff(before.adults, after.adults),
     children: rowDiff(before.children, after.children),
     chores: rowDiff(before.chores, after.chores),
     duties: rowDiff(before.duties, after.duties),
@@ -278,6 +287,8 @@ async function confirmRemoved(client, table, key, ids, familyId) {
 }
 
 async function applyPlan(client, table, diff, key = "id", familyId = null) {
+  // Id-ene til de voksne og e-postene gjelder bare i familien. Andre id-er er felles for alle familiene.
+  const familyKey = (key === "email" || table === "adults") && familyId;
   const { upserts, remove } = diff;
   if (remove.length) {
     const deleted = await scoped(client.from(table).delete().in(key, remove), familyId).select(key);
@@ -287,7 +298,7 @@ async function applyPlan(client, table, diff, key = "id", familyId = null) {
     if (missing.length) await confirmRemoved(client, table, key, missing, familyId);
   }
   if (upserts.length) {
-    const conflict = key === "email" && familyId ? "family_id,email" : key;
+    const conflict = familyKey ? `family_id,${key}` : key;
     await expectWrite(await client.from(table).upsert(upserts, { onConflict: conflict }).select(), table, upserts);
   }
 }
@@ -295,7 +306,7 @@ async function applyPlan(client, table, diff, key = "id", familyId = null) {
 // Svarer databasen at children-tabellen eller en ny kolonne mangler, er ikke schema.sql kjørt etter oppdateringen.
 export function outdatedDatabase(error) {
   const text = [error?.code, error?.message, error?.details, error?.hint].filter(Boolean).join(" ");
-  return /42P01|42703|PGRST202|PGRST204|PGRST205|schema cache|does not exist|children|child_id|missions|mission_id|families|family_id|family_role/i.test(text);
+  return /42P01|42703|PGRST202|PGRST204|PGRST205|schema cache|does not exist|children|child_id|missions|mission_id|families|family_id|family_role|adults/i.test(text);
 }
 
 export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjonen av appen. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.";
@@ -334,8 +345,9 @@ export async function selectAll(client, table, order, familyId = null) {
 // Leser familien som er åpen. Familiens rad i public.families har påminnelsen og emnene.
 export async function loadCloud(client, familyId) {
   if (!familyId) throw new Error(OUTDATED_DATABASE);
-  const [family, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions] = await Promise.all([
+  const [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions] = await Promise.all([
     client.from("families").select("*").eq("id", familyId).maybeSingle(),
+    selectAll(client, "adults", ["position", "id"], familyId),
     selectAll(client, "children", ["position", "id"], familyId),
     selectAll(client, "chores", ["id"], familyId),
     selectAll(client, "duties", ["id"], familyId),
@@ -347,7 +359,7 @@ export async function loadCloud(client, familyId) {
     selectAll(client, "allowed_emails", ["email"], familyId),
     selectAll(client, "missions", ["id"], familyId),
   ]);
-  for (const result of [family, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions]) {
+  for (const result of [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions]) {
     if (result.error && outdatedDatabase(result.error)) throw new Error(OUTDATED_DATABASE);
     if (result.error) throw result.error;
   }
@@ -357,6 +369,7 @@ export async function loadCloud(client, familyId) {
   const { stateFromTables } = await import("./map.js");
   return stateFromTables({
     family: family.data,
+    adults: adults.data,
     children: children.data,
     chores: chores.data,
     duties: duties.data,
@@ -377,6 +390,7 @@ export async function saveCloud(client, beforeState, afterState) {
     throw new Error("Familien ble byttet under lagringen. Ingenting ble lagret. Prøv igjen.");
   }
   const plan = planCloudSave(beforeState, afterState);
+  await applyPlan(client, "adults", plan.adults, "id", familyId);
   await applyPlan(client, "children", plan.children, "id", familyId);
   await applyPlan(client, "chores", plan.chores, "id", familyId);
   await applyPlan(client, "duties", plan.duties, "id", familyId);

@@ -1,5 +1,19 @@
 # Endringslogg
 
+## 1.5.0 – 2026-12-04
+
+Hver familie har sine egne voksne og sitt eget navn. For Mamma og Nils ser appen lik ut.
+
+- Ny tabell `adults` med de voksne i familien: navn, ntfy-emne og rekkefølge. Første gang `schema.sql` kjøres, blir Nils og Mamma de voksne i familien `f-1`, med emnene de hadde.
+- Under Mer → Familien kan en forelder endre familiens navn og de voksne, legge til en voksen og fjerne en. En voksen som står på en utbetaling eller er valgt som betaler for et barn, kan ikke fjernes. Familien har alltid minst én voksen.
+- Hvem som betaler, velges blant familiens voksne: alltid én av dem, eller etter tur med en av dem først. Med to voksne er det annenhver uke som før. Betaleren for én uke under Uker velges også blant dem. Databasen godtar en hvilken som helst voksen som betaler.
+- Familiens navn står der det før sto «Mamma og Nils», for eksempel «Fugl er hos Mamma og Nils denne uken» og teksten om når et oppdrag kommer.
+- Varsler og påminnelser går til de voksnes emner. Utbetalingsvarselet går til den som skal betale.
+- Emnene i `families.ntfy_nils` og `ntfy_mor` brukes ikke lenger.
+- Nye tester for betaleren, de voksne og familiens navn. Databasetestene sjekker hvem som kan lese og endre de voksne, at de holder seg i sin familie, og at Nils og Mamma blir de voksne ved migreringen.
+- Hurtigbufferen er `fugl-v17`, og skriptene hentes som `?v=17`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor etter merge. Til det er gjort, sier appen at databasen ikke er oppdatert, og påminnelsen feiler.
+
 ## 1.4.0 – 2026-12-04
 
 Databasen kan ha flere familier. Appen ser lik ut for Mamma og Nils.

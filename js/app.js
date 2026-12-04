@@ -7,6 +7,9 @@ import {
   counterMission,
   childrenOf,
   choresFor,
+  adultById,
+  adultTopics,
+  adultsOf,
   deleteChore,
   deleteDuty,
   duplicateChore,
@@ -18,6 +21,7 @@ import {
   payerName,
   periodForDate,
   pickChore,
+  removeAdult,
   planFor,
   proposeMission,
   rejectMission,
@@ -32,6 +36,7 @@ import {
   toggleDuty,
   toggleInstance,
   unpickChore,
+  updateFamily,
   updateSettings,
   upsertChild,
   upsertChore,
@@ -833,6 +838,16 @@ async function onAction(button) {
     });
     return;
   }
+  if (action === "remove-adult") {
+    const adult = adultById(state, button.dataset.id);
+    if (!adult || !window.confirm(`Fjerne ${adult.name} fra de voksne?`)) return;
+    await commit(() => {
+      const result = removeAdult(state, adult.id);
+      if (!changed(result)) return false;
+      ui.notice = `${adult.name} er fjernet.`;
+    });
+    return;
+  }
   if (action === "delete-email") {
     const email = button.dataset.email;
     if (ownEmail(email)) {
@@ -859,7 +874,7 @@ async function onAction(button) {
         const label = (item) => occurrenceLabel(item, state.instances.filter((row) => row.periodId === button.dataset.period), state.chores);
         const lines = pending.map((item) => `${label(item)} (${formatKr(item.amountKr)})`).join("\n");
         const missedText = missed.length ? `\n\nIkke gjort, og gir ikke penger:\n${missed.map((item) => label(item)).join("\n")}` : "";
-        await tell(topics(state.settings.ntfyNils, state.settings.ntfyMor), {
+        await tell(topics(...adultTopics(state)), {
           title: "Venter på godkjenning",
           body: `${name} har sendt inn uken ${formatRange(period.start, period.end)}.\n\n${lines}${missedText}`,
           tags: "hatched_chick",
@@ -876,7 +891,7 @@ async function onAction(button) {
       const lines = result.instances.map((item) => `${label(item)} (${formatKr(item.amountKr)})`).join("\n");
       const missed = result.missed?.length ? `\n\nIkke gjort, og gir ikke penger:\n${result.missed.map((item) => label(item)).join("\n")}` : "";
       const period = state.periods[button.dataset.period];
-      await tell(topics(state.settings.ntfyNils, state.settings.ntfyMor), {
+      await tell(topics(...adultTopics(state)), {
         title: "Venter på godkjenning",
         body: `${planFor(state, period).name} har sendt inn uken ${formatRange(period.start, period.end)}.\n\n${lines}${missed}`,
         tags: "hatched_chick",
@@ -894,9 +909,9 @@ async function onAction(button) {
       const child = planFor(state, period);
       const detail = payout.detail.map((item) => `${item.title}: ${formatKr(item.amountKr)}`).join("\n");
       const bonus = payout.bonusKr ? `\nBonus: ${formatKr(payout.bonusKr)}` : "";
-      await tell([payout.payer === "mor" ? state.settings.ntfyMor : state.settings.ntfyNils], {
+      await tell([adultById(state, payout.payer)?.ntfyTopic], {
         title: `${child.name} skal ha penger`,
-        body: `Godkjent for ${formatRange(period.start, period.end)}.\n\n${detail}${bonus}\n\nÅ betale: ${formatKr(payout.amountKr)}. ${payerName(payout.payer)} betaler.`,
+        body: `Godkjent for ${formatRange(period.start, period.end)}.\n\n${detail}${bonus}\n\nÅ betale: ${formatKr(payout.amountKr)}. ${payerName(payout.payer, adultsOf(state))} betaler.`,
         tags: "moneybag",
       });
       await tell([child.ntfyTopic], {
@@ -925,7 +940,7 @@ async function onAction(button) {
       else if (!changed(answerOffer(state, mission.id, accept, today()))) return false;
       const name = childName(mission.childId);
       ui.notice = accept ? missionPlacedText(mission.id) : "Du sa nei takk. Anbudet er trukket.";
-      await tell(topics(state.settings.ntfyNils, state.settings.ntfyMor), accept
+      await tell(topics(...adultTopics(state)), accept
         ? { title: `${name} sa ja til motbudet`, body: `${mission.title}: ${formatKr(mission.offerKr)}.`, tags: "handshake" }
         : { title: `${name} sa nei takk til motbudet`, body: `${mission.title}. Anbudet er trukket.`, tags: "hatched_chick" });
     });
@@ -1008,10 +1023,13 @@ async function onAction(button) {
   }
   if (action === "test-notify") {
     try {
-      const settings = readSettings(document.querySelector("[data-form=save-settings]"));
-      updateSettings(state, settings);
-      await persist();
-      const sent = await publish(topics(state.settings.ntfyNils, state.settings.ntfyMor, ...childrenOf(state).map((child) => child.ntfyTopic)), {
+      const before = structuredClone(state);
+      if (!applySettingsForm(document.querySelector("[data-form=save-settings]"))) {
+        render();
+        return;
+      }
+      await persist(before);
+      const sent = await publish(topics(...adultTopics(state), ...childrenOf(state).map((child) => child.ntfyTopic)), {
         title: "Test fra Fugleappen",
         body: "Varslet virker. Da er telefonen klar.",
         tags: "hatched_chick",
@@ -1123,7 +1141,7 @@ async function onSubmit(form) {
       ui.missionDraft = null;
       ui.notice = "Anbudet er sendt. En forelder svarer.";
       const { title, problem, solution, priceKr } = checked.mission;
-      await tell(topics(state.settings.ntfyNils, state.settings.ntfyMor), {
+      await tell(topics(...adultTopics(state)), {
         title: `Nytt anbud fra ${child.name}`,
         body: `${title}: ${formatKr(priceKr)}\n\nProblemet: ${problem}\nLøsningen: ${solution}\n\nSvar under Godkjenn.`,
         tags: "bulb",
@@ -1188,8 +1206,9 @@ async function onSubmit(form) {
   }
   if (kind === "save-settings") {
     await commit(() => {
-      updateSettings(state, readSettings(form));
-      ui.notice = "Innstillingene er lagret.";
+      const result = applySettingsForm(form);
+      if (!result) return false;
+      ui.notice = result.added ? "Den nye voksne er lagt til." : "Innstillingene er lagret.";
     });
     return;
   }
@@ -1238,9 +1257,29 @@ function readSettings(form) {
   return {
     reminderWeekday: form.reminderWeekday.value,
     reminderHour: form.reminderHour.value,
-    ntfyNils: form.ntfyNils.value,
-    ntfyMor: form.ntfyMor.value,
   };
+}
+
+// Navnet på familien, de voksne slik de står i skjemaet, og en ny voksen.
+function readFamily(form) {
+  const field = (name) => form.elements.namedItem(name);
+  return {
+    name: field("familyName")?.value ?? state.familyName,
+    adults: adultsOf(state).map((adult) => ({
+      id: adult.id,
+      name: field(`adultName-${adult.id}`)?.value ?? adult.name,
+      ntfyTopic: field(`adultTopic-${adult.id}`)?.value ?? adult.ntfyTopic,
+    })),
+    newAdult: field("newAdult")?.value || "",
+  };
+}
+
+// Lagrer familien og påminnelsen. Gir false og viser feilen hvis noe mangler.
+function applySettingsForm(form) {
+  const result = updateFamily(state, readFamily(form));
+  if (!changed(result)) return false;
+  updateSettings(state, readSettings(form));
+  return result;
 }
 
 function chooseChild(id) {

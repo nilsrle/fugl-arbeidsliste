@@ -6,8 +6,9 @@ Appen er statiske filer. Det finnes ingen pakker i nettleseren utover `supabase-
 
 Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 
-- `familyId` og `familyName`: familien som er åpen. Tom i prøvemodus
-- `settings` med det som gjelder hele familien: standard påminnelse, `ntfyNils` og `ntfyMor`. I databasen er det familiens rad i `families`
+- `familyId` og `familyName`: familien som er åpen. `familyId` er tom i prøvemodus, og `familyName` er «Mamma og Nils»
+- `adults`: de voksne i familien, med `id`, `name`, `ntfyTopic` og `position`. I databasen er det `public.adults`
+- `settings` med standard påminnelse. I databasen er det familiens rad i `families`, sammen med navnet
 - `children` med `id`, `name`, `position`, `anchorDate`, `cycleDays`, `stayDays`, `bonusAmount`, `bonusChores`, `payerMode`, egen påminnelse og `ntfyTopic`
 - `chores` katalogen foreldrene redigerer. `childId` tom betyr felles. `icon` er et av `CHORE_ICONS` eller tom, og da gjetter `guessIcon` fra navnet
 - `duties` hverdagsplikter. `childId` tom betyr alle barna
@@ -28,7 +29,7 @@ Endrer en forelder kriteriene på en felles oppgave så en kopi blir ferdig, tar
 
 ## Familier
 
-Databasen kan ha flere familier. Hver familie er en rad i `families` (`id`, `name`, `reminder_weekday`, `reminder_hour`, `ntfy_nils`, `ntfy_mor`). Alle tabellene med familiens data har `family_id not null` med `on delete cascade`. Familien Mamma og Nils er `f-1`.
+Databasen kan ha flere familier. Hver familie er en rad i `families` (`id`, `name`, `reminder_weekday`, `reminder_hour`, og `ntfy_nils` og `ntfy_mor`, som ikke brukes fra 1.5.0). Alle tabellene med familiens data har `family_id not null` med `on delete cascade`. Familien Mamma og Nils er `f-1`.
 
 `members` har én rad per konto og familie, primærnøkkel `(user_id, family_id)`, med `role`, `display_name`, `child_id` og `via`. `via = 'email'` betyr at medlemskapet kommer fra familielisten (`allowed_emails`), og bare slike rader endres og slettes av `claim_membership` og `sync_allowed_member`. `code` og `creator` er satt av for innlogging med kode og for den som lager en familie, som kommer senere. Samme e-post kan stå i flere familielister, og primærnøkkelen i `allowed_emails` er `(family_id, email)`.
 
@@ -46,9 +47,19 @@ Felles oppgaver og plikter gjelder bare barna i sin egen familie. `maintain_peri
 
 Et barn som er med i flere familier, har ett barn per familie (for eksempel `fugl` i `f-1` og et annet barn i `f-2`). `child_action` bruker `payload.child_id` og `set_my_reminder` bruker `p_child`. Begge går gjennom `my_child(p_child)`, som bare godtar et barn kontoen er koblet til. Uten barn gjelder barnet kontoen er i én familie. Er kontoen barn i flere, svarer databasen «velg hvilket barn du er».
 
-`scripts/remind.mjs` leser alle familiene og deler radene opp etter `family_id`, så hver familie får sin egen tilstand og sine egne emner.
+`scripts/remind.mjs` leser alle familiene og deler radene opp etter `family_id`, også `adults`, så hver familie får sin egen tilstand og sine egne emner.
 
 Ingen kan lage eller slette en familie fra appen ennå. Det gjøres i SQL Editor til det kommer.
+
+## Voksne og familiens navn
+
+`adults` har `family_id`, `id`, `name`, `ntfy_topic` og `position`, med primærnøkkel `(family_id, id)`. Alle i familien leser de voksne (`is_member`), fordi barnets telefon varsler dem når uken sendes inn. Bare en forelder i familien skriver (`is_parent`). `guard_family` gjelder også her: en voksen kan ikke flyttes til en annen familie, og en eldre app som ikke sender familien, får kontoens familie. `children.payer_mode` må være en id eller `alternate_` og en id (`children_payer_mode_check`). Databasen sjekker ikke at den voksne finnes, men appen bruker da den første voksne.
+
+`payerFor(period, plan, adults)` i `js/logic.js` gir betaleren: `payerOverride` hvis den voksne finnes, ellers barnets `payerMode`. `alternate_x` starter med `x` i uke 0 og går på rundgang etter `position`. Med Nils og Mamma gir `alternate_nils` Nils i partallsuker og Mamma i oddetallsuker, som før 1.5.0.
+
+`homeName(state)` gir familiens navn til «hos …» i tekstene, eller «familien» når navnet er tomt. `saveCloud` lagrer de voksne med `onConflict: "family_id,id"` og sletter dem med `.eq("family_id", …)`. Navnet lagres med påminnelsen i `update` på familiens rad.
+
+Første gang `schema.sql` fra 1.5.0 kjøres, får familien `f-1` de voksne `nils` (Nils) og `mor` (Mamma), med emnene fra `ntfy_nils` og `ntfy_mor`. Det skjer bare når familien ikke har noen voksne.
 
 ## Hvem som skriver
 
@@ -126,7 +137,7 @@ Forelder har dock med Oppgaver, Godkjenn, Penger, Uker og Mer. Med flere barn st
 
 ## Service worker
 
-`sw.js` bruker `skipWaiting` og `clients.claim`. Nettverkskall til html, js, css og manifest går med `cache: "no-cache"`, så GitHub Pages sitt `max-age=600` ikke blir stående. Er telefonen offline, brukes den lagrede kopien. Finnes ingen kopi, får bare en sideåpning (`request.mode === "navigate"`) forsiden som reserve. Et skript eller stilark får en nettverksfeil, ikke HTML. Når en ny worker tar over (`controllerchange`), laster appen siden på nytt, men ikke når `unsavedInput()` finner noe som er skrevet uten å være sendt, et redigeringsskjema er åpent, eller et anbud ikke kom frem (`ui.missionDraft`). `CACHE` er `fugl-v16`. `index.html` har et importkart som gir `app.js`, `storage.js`, `logic.js`, `map.js`, `render.js`, `bird.js`, `notify.js` og `config.js` adressen `?v=16`. Uten det henter `app.js` `storage.js` uten versjon, og den gamle workeren eller HTTP-cachen kan levere den forrige lagringskoden.
+`sw.js` bruker `skipWaiting` og `clients.claim`. Nettverkskall til html, js, css og manifest går med `cache: "no-cache"`, så GitHub Pages sitt `max-age=600` ikke blir stående. Er telefonen offline, brukes den lagrede kopien. Finnes ingen kopi, får bare en sideåpning (`request.mode === "navigate"`) forsiden som reserve. Et skript eller stilark får en nettverksfeil, ikke HTML. Når en ny worker tar over (`controllerchange`), laster appen siden på nytt, men ikke når `unsavedInput()` finner noe som er skrevet uten å være sendt, et redigeringsskjema er åpent, eller et anbud ikke kom frem (`ui.missionDraft`). `CACHE` er `fugl-v17`. `index.html` har et importkart som gir `app.js`, `storage.js`, `logic.js`, `map.js`, `render.js`, `bird.js`, `notify.js` og `config.js` adressen `?v=17`. Uten det henter `app.js` `storage.js` uten versjon, og den gamle workeren eller HTTP-cachen kan levere den forrige lagringskoden.
 
 Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount` fra selve inputen, `upsertChore` setter `amountKr`, og et øyeblikksbilde tatt før endringen brukes som `before` i `planCloudSave`. Deler `before` og `after` samme objekt, blir diffen tom, ingenting sendes, og appen ville sagt «Lagret.» uten å røre `amount_kr`. `choreToRow` skriver kolonnen `amount_kr`, og `saveCloud` upsert-er raden i `public.chores` med `onConflict: id`. Svaret fra `.select()` må inneholde alle radene, og `amount_kr` må være det samme heltallet som ble sendt. `null` er ikke 0. Tom liste, som PostgREST gir når 0 rader treffes, er en feil. Før skrivingen sjekkes `family_role(familyId)`. Appen kan vise forelder fra `members.role` selv om den funksjonen ikke returnerer `parent`, og da oppdateres 0 rader uten at Postgres kaster.
 
@@ -136,7 +147,7 @@ Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount` fra 
 
 ## Påminnelse
 
-`.github/workflows/reminder.yml` kjører `scripts/remind.mjs` 17 og 47 minutter over hver time med `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY`. GitHub kan starte en planlagt kjøring sent eller hoppe over den, og har mest kø på hel time. `concurrency: reminder` gjør at to kjøringer aldri går samtidig. Skriptet kaller `maintain_periods`, leser tabellene side for side og går gjennom hvert barn i hver familie. Det sender ntfy til barnets emne og foreldrenes når `reminderPlan` sier at klokken er innenfor vinduet: barnets ukedag og time (eller familiens), fra valgt time og `REMINDER_WINDOW_HOURS` (3) timer frem, aldri etter midnatt. `reminder_log` har barn og dag, så hvert barn får påminnelsen bare én gang. Svarer ikke ntfy for ett barn, prøves de andre likevel, og kjøringen feiler til slutt. Mangler hemmelighetene, skriver skriptet `::warning::` og avslutter uten feil. Manuell kjøring setter `FORCE=1` og varsler selv om klokken ikke er inne, uten å bruke opp dagens påminnelse.
+`.github/workflows/reminder.yml` kjører `scripts/remind.mjs` 17 og 47 minutter over hver time med `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY`. GitHub kan starte en planlagt kjøring sent eller hoppe over den, og har mest kø på hel time. `concurrency: reminder` gjør at to kjøringer aldri går samtidig. Skriptet kaller `maintain_periods`, leser tabellene side for side og går gjennom hvert barn i hver familie. Det sender ntfy til barnets emne og emnene til familiens voksne når `reminderPlan` sier at klokken er innenfor vinduet: barnets ukedag og time (eller familiens), fra valgt time og `REMINDER_WINDOW_HOURS` (3) timer frem, aldri etter midnatt. `reminder_log` har barn og dag, så hvert barn får påminnelsen bare én gang. Svarer ikke ntfy for ett barn, prøves de andre likevel, og kjøringen feiler til slutt. Mangler hemmelighetene, skriver skriptet `::warning::` og avslutter uten feil. Manuell kjøring setter `FORCE=1` og varsler selv om klokken ikke er inne, uten å bruke opp dagens påminnelse.
 
 ## Tester
 

@@ -49,6 +49,7 @@ let rows;
 try {
   rows = await Promise.all([
     restAll("families", "id"),
+    restAll("adults", "family_id,id"),
     restAll("children", "position,id"),
     restAll("chores", "id"),
     restAll("periods", "id"),
@@ -56,12 +57,12 @@ try {
     restAll("reminder_log", "child_id,day"),
   ]);
 } catch (error) {
-  if (/children|child_id|families|family_id/.test(error.message)) {
+  if (/children|child_id|families|family_id|adults/.test(error.message)) {
     console.log("::error::Databasen er ikke oppdatert. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.");
   }
   throw error;
 }
-const [families, children, chores, periods, instances, reminders] = rows;
+const [families, adults, children, chores, periods, instances, reminders] = rows;
 
 if (!families.length) {
   console.log("Ingen familier i databasen. Kjør supabase/schema.sql.");
@@ -80,6 +81,7 @@ const inFamily = (list, familyId) => list.filter((row) => row.family_id === fami
 for (const family of families) {
   const state = stateFromTables({
     family,
+    adults: inFamily(adults, family.id),
     children: inFamily(children, family.id),
     chores: inFamily(chores, family.id),
     duties: [],

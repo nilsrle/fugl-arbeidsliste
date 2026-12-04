@@ -70,3 +70,9 @@ select test.ok(not exists (select 1 from public.allowed_emails where family_id <
 select test.ok((select family_id from public.members where email = 'nils@gammel.no') = 'f-1', 'Nils er medlem i familien');
 select test.ok((select child_id from public.members where email = 'fugl@gammel.no') = 'fugl', 'Fugls medlemskap er koblet til Fugl');
 select test.ok(not exists (select 1 from public.members where email = 'borte@gammel.no'), 'En konto som ikke står i familielisten, ble ikke med');
+
+-- Fra 1.5.0 er Nils og Mamma de voksne i familien, med emnene de hadde.
+select test.ok((select array_agg(id || ':' || name order by position) from public.adults where family_id = 'f-1') = array['nils:Nils', 'mor:Mamma'], 'Nils og Mamma er de voksne i familien');
+select test.ok((select ntfy_topic from public.adults where family_id = 'f-1' and id = 'nils') = 'nils-emne', 'Nils sitt emne er flyttet til de voksne');
+select test.ok((select ntfy_topic from public.adults where family_id = 'f-1' and id = 'mor') = '', 'Mamma har ikke noe emne ennå');
+select test.ok((select payer_mode from public.children where id = 'fugl') = 'alternate_mor', 'Betaleren er den samme');

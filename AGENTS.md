@@ -12,7 +12,7 @@ Statisk, mobil PWA uten byggesteg. Barna huker av gjøremål. Mamma og Nils godk
 - Brukergrensesnittet er norsk bokmål, kort og hverdagslig.
 - Maskoten heter fuglen. Skriv aldri kylling eller kyllingen.
 - Husholdningen er Mamma og Nils. Nils er stefar. Kall ham ikke pappa eller far. Den andre voksne heter Mamma, ikke mor eller moren.
-- Teksten i barnets uke er nøyaktig «Du er hos Mamma og Nils denne uken» når barnet er der. Foreldrene ser «{navn} er hos Mamma og Nils denne uken».
+- Teksten i barnets uke er nøyaktig «Du er hos Mamma og Nils denne uken» når barnet er der. Foreldrene ser «{navn} er hos Mamma og Nils denne uken». «Mamma og Nils» er familiens navn (`families.name`, `homeName`), så en annen familie ser sitt eget navn. Skriv aldri «Mamma og Nils» rett i koden.
 
 ## Forretningsregler
 
@@ -32,7 +32,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 
 ## Flere familier
 
-- Fra 1.4.0 kan databasen ha flere familier. `families` har id, navn, standard påminnelse og emnene til de voksne. Alt som fantes før, er familien `f-1`, «Mamma og Nils». `settings` brukes ikke lenger og kan ingen innlogget bruker lese.
+- Fra 1.4.0 kan databasen ha flere familier. `families` har id, navn og standard påminnelse. `ntfy_nils` og `ntfy_mor` brukes ikke fra 1.5.0. Alt som fantes før, er familien `f-1`, «Mamma og Nils». `settings` brukes ikke lenger og kan ingen innlogget bruker lese.
 - Alle tabellene med familiens data har `family_id`: `children`, `chores`, `duties`, `periods`, `chore_instances`, `payouts`, `duty_checks`, `reminder_log`, `missions`, `allowed_emails` og `members`. Kolonnen er påkrevd.
 - `members` har én rad per konto og familie, med `role`, `child_id` og `via` (`email`, `code` eller `creator`). En konto kan være med i flere familier, for eksempel et barn med to hjem. Samme e-post kan stå i familielisten til flere familier. Primærnøkkelen i `allowed_emails` er `(family_id, email)`.
 - Tilgang går gjennom `is_member(f)`, `is_parent(f)`, `family_role(f)` og `sees_child(barn)`. En forelder ser og skriver bare i sin egen familie.
@@ -43,7 +43,14 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 
 ## Flere barn
 
-- `children` har navn, ukeplan (`anchorDate`, `cycleDays`, `stayDays`), bonus, `payerMode`, egen påminnelse og `ntfyTopic`. Familiens rad i `families` har det som gjelder hele familien: standard påminnelse og emnene til Nils og Mamma.
+- `children` har navn, ukeplan (`anchorDate`, `cycleDays`, `stayDays`), bonus, `payerMode`, egen påminnelse og `ntfyTopic`. Familiens rad i `families` har det som gjelder hele familien: navnet og standard påminnelse.
+
+## De voksne
+
+- Fra 1.5.0 har hver familie en liste med voksne i `adults` (`state.adults`): `id`, `name`, `ntfyTopic`, `position`. Primærnøkkelen er `(family_id, id)`, så samme id kan finnes i to familier. Familien `f-1` har `nils` (Nils) og `mor` (Mamma). `blankState` og prøvemodus har de samme to.
+- De voksne betaler og får varsler. Betaleren er en voksen-id: `children.payer_mode` er `id` (alltid den voksne) eller `alternate_id` (etter tur, med den voksne først), `periods.payer_override` og `payouts.payer` er en id. `payerFor(period, child, adultsOf(state))` regner ut betaleren, og `payerName(id, adults)` gir navnet. Med to voksne er «etter tur» annenhver uke, som før. En id som ikke finnes, blir den første voksne.
+- `updateFamily` endrer familiens navn og de voksne og kan legge til en voksen. `removeAdult` nekter å fjerne den siste voksne, en voksen som står på en utbetaling, og en voksen som er valgt som betaler for et barn. Ukene der den voksne var valgt, går tilbake til standard.
+- `adultTopics(state)` gir emnene til de voksne. Varsler om innsending og anbud går dit, utbetalingsvarselet går til betaleren, og påminnelsen går til barnet og de voksne.
 - Oppgaver og plikter har `childId`. Tom betyr felles (oppgave) eller alle barna (plikt). `choresFor` og `dutiesFor` gir barnets egne pluss de felles.
 - Ukens id er `${childId}_${start}`, for eksempel `fugl_2026-11-27`. Understrek fordi `,.:()` er reservert i filtrene til PostgREST. Instans- og utbetalings-id-er endres ikke.
 - Felles oppgave betyr «én jobb, ett barn». Hvert barn med uke får en kopi med `shared: true`. Huker et barn av, får søskens åpne kopier i uker som overlapper status `taken` og `takenBy`. Fjernes haken, åpnes de igjen hvis søskens uke ikke er stengt og ikke er over. `taken` teller ikke i innsending, bonus eller streak, og en uke med bare `taken` er ikke hel. Barnet ser ikke oppgaver et søsken har tatt. Blir en felles kopi ferdig fordi en forelder fjerner et kriterium (`applyChoreToOpen`), tar den første kopien oppgaven på samme måte, så to søsken ikke får betalt for den samme.
@@ -86,10 +93,10 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `js/render.js` | HTML for barn (oppgaverader, lommebok), forelder, ikonvalg, barnevelger, barneskjema, anbud (barnets fane Oppdrag og «Anbud» under Godkjenn), innlogging og avvist konto. |
 | `js/storage.js` | `localStorage`, `loadCloud` og `saveCloud` for familien som er åpen, `familyRole`, feiltekst når skriving avvises. `selectAll` og `readAllPages` leser en tabell side for side. |
 | `js/storage.test.js` | Tester at endret beløp er med i skriveplanen, at avvist svar kaster, at barn og anbud kommer likt tilbake og lagres i riktig rekkefølge, at lesingen får med alle radene når databasen gir færre per svar, og at familien følger med i alt som leses, lagres og slettes. |
-| `js/map.js` | Tilstand ↔ database-rader. Med `state.familyId` får hver rad `family_id`, og innstillingene blir familiens rad i `families`. |
+| `js/map.js` | Tilstand ↔ database-rader. Med `state.familyId` får hver rad `family_id`, og innstillingene og familiens navn blir familiens rad i `families`. De voksne blir rader i `adults`. |
 | `js/bird.js` | SVG for fuglen. |
 | `js/notify.js` | POST til ntfy.sh. |
-| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Bare en sideåpning får forsiden som reserve, aldri et skript eller stilark. Cache `fugl-v16`. |
+| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Bare en sideåpning får forsiden som reserve, aldri et skript eller stilark. Cache `fugl-v17`. |
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. `start_url` og `scope` er `./`, så de virker under `/fugl-arbeidsliste/`. Ikke bruk `/`. |
 | `supabase/schema.sql` | Tabeller, RLS, triggere (også `guard_family`, `guard_mission` og `guard_own_account`), `claim_membership`, `child_action`, `maintain_periods`, `place_missions`, `is_member`, `is_parent`, `family_role`, `my_child_id`, `sees_child`, `shared_claimer`, `apply_checked`, flyttingen fra ett barn til flere og flyttingen til familien `f-1`. Kan kjøres på nytt uten å endre familiens data. Standardoppgaver og eksempeladresser legges bare inn første gang. |
 | `supabase/test/supabase.sql` | Det Supabase har fra før (rollene `anon`, `authenticated`, `service_role`, `auth.users`, `auth.uid()`), pluss testhjelperne `test.ok`, `test.throws`, `test.throws_with`, `test.login` og `test.logout`. Kjøres bare i testene. |
@@ -122,9 +129,9 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 
 ## Supabase, kort
 
-Tabeller: `families`, `allowed_emails`, `members`, `settings` (ikke i bruk), `children`, `chores`, `duties`, `periods`, `chore_instances`, `payouts`, `duty_checks`, `reminder_log`, `missions`.
+Tabeller: `families`, `adults`, `allowed_emails`, `members`, `settings` (ikke i bruk), `children`, `chores`, `duties`, `periods`, `chore_instances`, `payouts`, `duty_checks`, `reminder_log`, `missions`.
 
-RLS: en forelder kan lese alt i sin egen familie. Et barn leser bare sin egen rad i `children`, sine egne uker, instanser, utbetalinger, plikter og påminnelser (`sees_child`), pluss familiens felles oppgaver og plikter og familiens rad i `families`. I `allowed_emails` og `members` ser barnet bare sin egen konto. Bare `is_parent(family_id)` kan skrive katalog, innstillinger, utbetalinger og e-poster. Ingen kan lage eller slette en familie fra appen ennå. Barn skriver perioder, instanser og anbud via `child_action`, ikke direkte. `missions` leses med `sees_child`, og bare en forelder skriver. `guard_mission` lar en forelder bare svare: tekst og pris er barnets, og et svar fra en gammel skjerm (barnet har trukket anbudet eller svart på motbudet) avvises med «anbudet er endret». En forelder kan ikke lage et anbud. `guard_own_account` hindrer en innlogget forelder i å fjerne sin egen konto eller endre sin egen rolle i familien, så det alltid er minst én forelder igjen. `guard_family` holder hver rad i én familie. SQL Editor kan alt. Tilgangsfunksjonene er `security definer` og leser `members`.
+RLS: en forelder kan lese alt i sin egen familie. Et barn leser bare sin egen rad i `children`, sine egne uker, instanser, utbetalinger, plikter og påminnelser (`sees_child`), pluss familiens felles oppgaver og plikter, familiens rad i `families` og de voksne i `adults`. I `allowed_emails` og `members` ser barnet bare sin egen konto. Bare `is_parent(family_id)` kan skrive katalog, innstillinger, utbetalinger og e-poster. Ingen kan lage eller slette en familie fra appen ennå. Barn skriver perioder, instanser og anbud via `child_action`, ikke direkte. `missions` leses med `sees_child`, og bare en forelder skriver. `guard_mission` lar en forelder bare svare: tekst og pris er barnets, og et svar fra en gammel skjerm (barnet har trukket anbudet eller svart på motbudet) avvises med «anbudet er endret». En forelder kan ikke lage et anbud. `guard_own_account` hindrer en innlogget forelder i å fjerne sin egen konto eller endre sin egen rolle i familien, så det alltid er minst én forelder igjen. `guard_family` holder hver rad i én familie. SQL Editor kan alt. Tilgangsfunksjonene er `security definer` og leser `members`.
 
 RPC: `claim_membership`, `child_action` (`maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`, `propose_mission`, `withdraw_mission`, `answer_offer`), `maintain_periods`, `set_my_reminder`, `family_role`, `is_member`, `is_parent`, `member_role`, `my_child_id`. `shared_claimer`, `apply_checked`, `place_missions`, `child_family` og `my_child` er interne: ingen innlogget bruker kan kalle dem. `maintain_periods` vedlikeholder bare familiene til den som er logget inn. Med service-nøkkelen eller i SQL Editor tar den alle.
 

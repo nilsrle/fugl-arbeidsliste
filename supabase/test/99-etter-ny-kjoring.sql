@@ -56,3 +56,8 @@ select test.ok((select count(*) from public.members where email = 'fugl@test.no'
 select test.ok((select child_id from public.members where family_id = 'f-2' and email = 'fugl@test.no') = 'fugl-berg', 'Fugl er fortsatt Fugl i Berg');
 select test.ok(not exists (select 1 from public.chore_instances where chore_id = 'berg-felles' and family_id <> 'f-2'),
   'Den felles oppgaven i Berg er fortsatt bare i Berg');
+
+-- De voksne fra 1.5.0.
+select test.ok((select array_agg(name order by position) from public.adults where family_id = 'f-1') = array['Nils', 'Mamma'], 'De voksne i f-1 er beholdt');
+select test.ok((select ntfy_topic from public.adults where family_id = 'f-1' and id = 'nils') = 'nils-test', 'Emnet Nils satte, er beholdt');
+select test.ok((select count(*) from public.adults where family_id = 'f-2') = 2, 'De voksne i Berg er beholdt');
