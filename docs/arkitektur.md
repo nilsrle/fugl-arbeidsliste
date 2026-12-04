@@ -48,7 +48,7 @@ Bare rollen `child`. Den kaller `maintain_periods` først. Handlinger: `maintain
 
 `js/render.js` velger visning fra `role` og `preview`.
 
-Barnets fane `oppgaver` har samme topp som Meg: ikon, «Hei, Fugl» og fuglen, med easter egget «Du er en fugl!». Under det ligger ukesbanner og gjøremålslisten, pluss «Fullfør uke» når uken er åpen. Fanen `meg` har streak, penger, fuglen, forklaringene, påminnelsen og innloggingslinjen. Docken er `nav.dock.two` og er festet til bunnen.
+Barnets fane `oppgaver` har samme topp som Meg: ikon, «Hei, Fugl» og fuglen, med easter egget «Du er en fugl!». Under det ligger ukesbanner og gjøremålslisten, pluss «Fullfør uke» når uken er åpen og har åpne oppgaver. Før noe er huket av, står det «Huk av det du har gjort» på den grå knappen. Fanen `meg` har streak, penger, fuglen, forklaringene, påminnelsen og innloggingslinjen. Docken er `nav.dock.two` og er festet til bunnen.
 
 Forelder har dock med Oppgaver, Godkjenn, Penger, Uker og Mer. Oppgavelisten åpner et skjema. Beløpsfeltet heter `amount`. Lagre sender skjemaet `save-chore`.
 

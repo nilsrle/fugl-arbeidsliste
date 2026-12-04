@@ -296,7 +296,7 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   padding: 16px;
   box-shadow: 0 8px 0 #e2553c;
 }
-.primary:disabled { background: #e7c2b6; box-shadow: none; }
+.primary:disabled { background: #f3e3d6; color: var(--muted); box-shadow: none; }
 .primary.sticky {
   position: fixed;
   left: 50%;
@@ -359,8 +359,9 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
 }
 
 .edit-row, .add-row, .field { margin-bottom: 10px; }
-.add-row, .edit-row { display: flex; gap: 8px; align-items: center; }
-.add-row input, .field input, .field textarea, .field select, .stack input, .stack textarea, .stack select {
+.add-row, .edit-row, .field .add-row { display: flex; gap: 8px; align-items: center; }
+.add-row button { flex: none; white-space: nowrap; }
+.add-row input, .add-row select, .field input, .field textarea, .field select, .stack input, .stack textarea, .stack select {
   width: 100%;
   border: 2px solid var(--line);
   background: white;
@@ -369,7 +370,8 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
 }
 .stack { display: grid; gap: 8px; }
 label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; }
-.checkline { display: flex; gap: 8px; align-items: center; font-weight: 800; }
+.checkline { display: flex; gap: 10px; align-items: center; font-weight: 800; text-align: left; }
+.checkline input[type="checkbox"] { width: 22px; height: 22px; flex: none; margin: 0; padding: 0; accent-color: var(--coral); }
 .card { padding: 14px; margin-bottom: 12px; }
 .card h3 { margin: 0 0 8px; }
 .edit-main {
@@ -381,6 +383,7 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
   padding: 10px;
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
   box-shadow: var(--shadow);
 }

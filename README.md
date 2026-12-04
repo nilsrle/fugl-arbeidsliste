@@ -52,7 +52,7 @@ Hvem som betaler, kan være alltid Nils, alltid Mamma, eller annenhver uke. En e
 
 ### Fullfør uke
 
-Knappen sender inn det hun har huket av, og stenger uken.
+Knappen sender inn det hun har huket av, og stenger uken. Før noe er huket av, står det «Huk av det du har gjort» på knappen. Når ingen oppgaver er åpne lenger, vises den ikke.
 
 - Oppgaver hun har huket av, blir «venter på godkjenning».
 - Oppgaver hun ikke har huket av, blir «ikke gjort». De gir ingen penger.

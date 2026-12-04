@@ -292,8 +292,8 @@ function childLists(vm, current, open, pending, missed, approved) {
     ${approved.length ? `<h2 class="section-title">Godkjent</h2>${approved.map((item) => choreCard(item, vm, false)).join("")}` : ""}
     ${missed.length ? `<h2 class="section-title">Ikke gjort</h2>${missed.map((item) => choreCard(item, vm, false)).join("")}` : ""}
     ${dutiesBlock(vm)}
-    ${closed || vm.preview ? "" : `<button class="primary sticky above-dock" type="button" data-action="submit-week" data-period="${e(current.id)}" ${checked.length ? "" : "disabled"}>
-      Fullfør uke${checked.length ? ` · ${e(formatKr(sum))}` : ""}
+    ${closed || vm.preview || !open.length ? "" : `<button class="primary sticky above-dock" type="button" data-action="submit-week" data-period="${e(current.id)}" ${checked.length ? "" : "disabled"}>
+      ${checked.length ? `Fullfør uke · ${e(formatKr(sum))}` : "Huk av det du har gjort"}
     </button>`}
   `;
 }

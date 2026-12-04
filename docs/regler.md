@@ -15,7 +15,7 @@ Hver neste aktive uke starter 14 dager etter den forrige. Listen, «Fullfør uke
 
 ## Uken stenges
 
-Fugl trykker **Fullfør uke** når hun vil sende inn. Knappen virker så snart minst én oppgave er huket av. Den krever ikke at alt er gjort.
+Fugl trykker **Fullfør uke** når hun vil sende inn. Knappen virker så snart minst én oppgave er huket av. Den krever ikke at alt er gjort. Før det står det «Huk av det du har gjort» på knappen.
 
 Da skjer dette:
 
