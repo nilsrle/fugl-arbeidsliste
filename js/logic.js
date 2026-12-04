@@ -1048,3 +1048,15 @@ export function safeImage(src) {
   if (/^https:\/\/[^\s]+$/i.test(src)) return src;
   return null;
 }
+
+export function isAppleTouch(userAgent = "", maxTouchPoints = 0) {
+  if (/iPhone|iPad|iPod/.test(userAgent)) return true;
+  return /Macintosh/.test(userAgent) && maxTouchPoints > 1;
+}
+
+export function installOffer({ standalone = false, canPrompt = false, apple = false } = {}) {
+  if (standalone) return "none";
+  if (canPrompt) return "prompt";
+  if (apple) return "apple";
+  return "none";
+}

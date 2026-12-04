@@ -8,6 +8,8 @@ import {
   deleteChore,
   duplicateChore,
   formatRange,
+  installOffer,
+  isAppleTouch,
   isHere,
   materialize,
   nextPeriodStart,
@@ -344,4 +346,23 @@ test("hun kan ikke sende inn før uken har startet", () => {
   const state = materialize(blankState(), "2026-11-20");
   assert.equal(state.instances.length, 0);
   assert.equal(addDays("2026-12-25", 7), "2027-01-01");
+});
+
+test("installasjonsvalget vises bare når det kan brukes", () => {
+  assert.equal(installOffer({ standalone: true, canPrompt: true, apple: true }), "none");
+  assert.equal(installOffer({ canPrompt: true }), "prompt");
+  assert.equal(installOffer({ apple: true }), "apple");
+  assert.equal(installOffer({}), "none");
+  assert.equal(installOffer(), "none");
+});
+
+test("iPhone og iPad gjenkjennes, også iPad som later som den er en Mac", () => {
+  const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
+  const android = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+  assert.equal(isAppleTouch(iphone, 5), true);
+  assert.equal(isAppleTouch(mac, 5), true);
+  assert.equal(isAppleTouch(mac, 0), false);
+  assert.equal(isAppleTouch(android, 5), false);
+  assert.equal(isAppleTouch(), false);
 });

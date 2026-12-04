@@ -1,5 +1,12 @@
 # Endringslogg
 
+## 1.0.8 – 2026-12-04
+
+- Åpnes siden i Safari på iPhone eller iPad, står «Legg appen på Hjem-skjerm» på innloggingssiden, under Meg og under Mer. Den åpner en kort veiledning, og minner om at innloggingen må skje fra ikonet.
+- I Chrome og Edge kommer knappen «Installer app» når nettleseren tilbyr installasjon.
+- Valget er skjult når appen er åpnet fra hjemskjermen.
+- Hurtigbufferen er `fugl-v8`, og skriptene hentes som `?v=8`.
+
 ## 1.0.7 – 2026-12-04
 
 - Bare publiseringsjobben i `pages.yml` har `pages: write` og `id-token: write`. Opplastingsjobben kan bare lese koden.

@@ -27,6 +27,7 @@ import {
   formatKr,
   formatRange,
   groupsOf,
+  isAppleTouch,
 } from "./logic.js";
 import { publish } from "./notify.js";
 import { renderApp } from "./render.js";
@@ -62,6 +63,7 @@ let birdTimer = null;
 let baseline = null;
 let bootstrapping = false;
 let refreshLock = Promise.resolve();
+let installPrompt = null;
 
 function today() {
   const host = location.hostname;
@@ -96,7 +98,16 @@ function viewModel() {
     codeSent: ui.codeSent,
     pendingEmail: ui.pendingEmail,
     birdHello: ui.birdHello,
+    install: {
+      standalone: standalone(),
+      canPrompt: !!installPrompt,
+      apple: isAppleTouch(navigator.userAgent, navigator.maxTouchPoints || 0),
+    },
   };
+}
+
+function standalone() {
+  return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 }
 
 function render() {
@@ -390,7 +401,7 @@ function readChoreForm(form) {
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
-  const openActions = ["login", "logout", "send-code", "verify-code", "bird-hello"];
+  const openActions = ["login", "logout", "send-code", "verify-code", "bird-hello", "install"];
   if (!state && !openActions.includes(button.dataset.action)) return;
   onAction(button);
 });
@@ -439,6 +450,19 @@ async function onAction(button) {
         ui.birdHello = false;
         render();
       }, 3200);
+    }
+    render();
+    return;
+  }
+  if (action === "install") {
+    const prompt = installPrompt;
+    if (!prompt) return;
+    installPrompt = null;
+    try {
+      await prompt.prompt();
+      await prompt.userChoice;
+    } catch {
+      // Nettleseren kan nekte. Da forsvinner bare knappen til den tilbyr installasjon igjen.
     }
     render();
     return;
@@ -887,6 +911,24 @@ function startConfetti() {
   };
   tick();
 }
+
+function refreshInstall() {
+  if (ui.authView === "loading" || ui.busy || ui.screen || typing()) return;
+  render();
+}
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  refreshInstall();
+});
+
+window.addEventListener("appinstalled", () => {
+  installPrompt = null;
+  refreshInstall();
+});
+
+window.matchMedia("(display-mode: standalone)").addEventListener?.("change", refreshInstall);
 
 if ("serviceWorker" in navigator) {
   let reloading = false;
