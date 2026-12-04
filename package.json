@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
+    "test:db": "bash scripts/test-db.sh",
     "start": "python3 -m http.server 4173"
   }
 }

@@ -1,0 +1,102 @@
+-- Det Supabase har fra før, og som supabase/schema.sql bruker.
+-- Bare for databasetestene i en vanlig Postgres. Kjøres aldri i Supabase.
+
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then
+    create role anon nologin noinherit;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+    create role authenticated nologin noinherit;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then
+    create role service_role nologin noinherit bypassrls;
+  end if;
+end $$;
+
+create schema if not exists auth;
+
+create table if not exists auth.users (
+  id uuid primary key,
+  email text,
+  email_confirmed_at timestamptz
+);
+
+-- Samme oppslag som Supabase: PostgREST legger JWT-en i request.jwt.claims.
+create or replace function auth.uid() returns uuid
+language sql stable as $$
+  select nullif(
+    coalesce(
+      current_setting('request.jwt.claim.sub', true),
+      nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'
+    ), ''
+  )::uuid
+$$;
+
+create or replace function auth.role() returns text
+language sql stable as $$
+  select nullif(
+    coalesce(
+      current_setting('request.jwt.claim.role', true),
+      nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'
+    ), ''
+  )::text
+$$;
+
+grant usage on schema auth to anon, authenticated, service_role;
+grant execute on function auth.uid(), auth.role() to anon, authenticated, service_role;
+
+do $$
+begin
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    perform set_config('client_min_messages', 'error', true);
+    create publication supabase_realtime;
+  end if;
+end $$;
+
+-- Supabase gir anon, authenticated og service_role tilgang til alt nytt i public.
+-- Uten dette ville testene ikke sett at anon kan kalle funksjonene.
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+
+-- Hjelpere for testene.
+create schema if not exists test;
+
+create or replace function test.ok(condition boolean, label text) returns void
+language plpgsql as $$
+begin
+  if condition is not true then
+    raise exception 'TEST FEILET: %', label;
+  end if;
+end $$;
+
+create or replace function test.throws(statement text, label text) returns void
+language plpgsql as $$
+begin
+  begin
+    execute statement;
+  exception when others then
+    return;
+  end;
+  raise exception 'TEST FEILET: % skulle ha blitt avvist', label;
+end $$;
+
+-- Logger inn som en bruker, slik PostgREST gjør. Kall «set role» før dette.
+create or replace function test.login(uid uuid, jwt_role text default 'authenticated') returns void
+language sql as $$
+  select set_config(
+    'request.jwt.claims',
+    jsonb_strip_nulls(jsonb_build_object('sub', uid, 'role', jwt_role))::text,
+    false
+  )
+$$;
+
+create or replace function test.logout() returns void
+language sql as $$
+  select set_config('request.jwt.claims', '', false)
+$$;
+
+grant usage on schema test to anon, authenticated, service_role;
+grant execute on all functions in schema test to anon, authenticated, service_role;

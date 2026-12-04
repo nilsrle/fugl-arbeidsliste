@@ -7,7 +7,8 @@ const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const force = process.env.FORCE === "1";
 
 if (!url || !key) {
-  console.log("Supabase-hemmeligheter mangler. Hopper over påminnelsen.");
+  // ::warning:: vises som et gult varsel på kjøringen i GitHub Actions.
+  console.log("::warning::SUPABASE_URL eller SUPABASE_SERVICE_ROLE_KEY mangler under Settings → Secrets and variables → Actions. Ingen påminnelse er sendt.");
   process.exit(0);
 }
 

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Kjører supabase/schema.sql og databasetestene i en tom database.
+# Bruker PGHOST, PGPORT, PGUSER og PGPASSWORD. Standard er postgres/postgres på localhost.
+set -euo pipefail
+shopt -s nullglob
+cd "$(dirname "$0")/.."
+
+export PGHOST="${PGHOST:-localhost}"
+export PGPORT="${PGPORT:-5432}"
+export PGUSER="${PGUSER:-postgres}"
+export PGPASSWORD="${PGPASSWORD:-postgres}"
+export PGOPTIONS="--client-min-messages=warning"
+db="fugl_test"
+
+psql -d postgres -v ON_ERROR_STOP=1 -q -c "drop database if exists $db" -c "create database $db"
+
+run() {
+  echo "· $1"
+  psql -d "$db" -v ON_ERROR_STOP=1 -q -X -o /dev/null -f "$1"
+}
+
+run supabase/test/supabase.sql
+run supabase/schema.sql
+echo "  (en gang til, fordi filen skal kunne kjøres på nytt)"
+run supabase/schema.sql
+
+for file in supabase/test/[0-9]*.sql; do
+  case "$file" in
+    *etter-ny-kjoring*) continue ;;
+  esac
+  run "$file"
+done
+
+echo "  (schema.sql på nytt etter at det finnes data)"
+run supabase/schema.sql
+for file in supabase/test/*etter-ny-kjoring*.sql; do
+  run "$file"
+done
+
+psql -d postgres -q -c "drop database if exists $db"
+echo "Alle databasetestene gikk gjennom."

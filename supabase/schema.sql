@@ -293,7 +293,6 @@ create trigger guard_period
 
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
-grant execute on function public.set_my_reminder(int, int) to authenticated;
 revoke all on all tables in schema public from anon;
 
 drop policy if exists members_read on public.members;
@@ -476,8 +475,6 @@ begin
   return jsonb_build_object('ok', true);
 end;
 $$;
-revoke all on function public.claim_membership() from public;
-grant execute on function public.claim_membership() to authenticated;
 
 create or replace function public.handle_new_user()
 returns trigger
@@ -569,10 +566,15 @@ declare
   fixed_ids jsonb;
   group_json jsonb;
 begin
-  perform set_config('fugl.trusted', '1', true);
-  if auth.uid() is not null and public.member_role() is null then
+  -- Uten bruker er det bare service-nøkkelen (påminnelsen) og SQL Editor (ingen JWT) som slipper til.
+  if auth.uid() is null then
+    if coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', '') not in ('', 'service_role') then
+      raise exception 'ikke innlogget';
+    end if;
+  elsif public.member_role() is null then
     raise exception 'ikke medlem';
   end if;
+  perform set_config('fugl.trusted', '1', true);
   select * into s from public.settings where id = 1;
   if s.id is null then
     return;
@@ -662,10 +664,10 @@ declare
   criterion text;
   done_list jsonb;
 begin
-  perform set_config('fugl.trusted', '1', true);
   if public.member_role() is distinct from 'child' then
     raise exception 'bare Fugl kan gjøre dette';
   end if;
+  perform set_config('fugl.trusted', '1', true);
   perform public.maintain_periods();
 
   if action = 'maintain' then
@@ -917,6 +919,16 @@ begin
 end;
 $$;
 
+-- Postgres lar alle (public) kalle nye funksjoner, og Supabase gir i tillegg anon rett til dem.
+-- Ingen av disse skal kunne kalles uten innlogging. Triggerfunksjonene kan ikke kalles direkte.
+revoke execute on function public.member_role() from public, anon;
+revoke execute on function public.set_my_reminder(int, int) from public, anon;
+revoke execute on function public.claim_membership() from public, anon;
+revoke execute on function public.maintain_periods() from public, anon;
+revoke execute on function public.child_action(text, jsonb) from public, anon;
+grant execute on function public.member_role() to authenticated, service_role;
+grant execute on function public.set_my_reminder(int, int) to authenticated;
+grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.maintain_periods() to authenticated, service_role;
 grant execute on function public.child_action(text, jsonb) to authenticated;
 

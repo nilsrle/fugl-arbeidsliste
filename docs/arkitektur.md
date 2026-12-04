@@ -37,6 +37,8 @@ Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 - Katalog, plikter, innstillinger, utbetalinger, tillatte e-poster: skriving bare for `parent`.
 - Perioder og instanser: direkte skriving bare for `parent`. Barnet bruker `child_action`.
 - Triggere på `chore_instances` og `periods` slipper en forelder gjennom. For et barn fryser de beløp, tittel og godkjenning. Et barn kan ikke sette status til `approved`.
+- `anon` har ingen tabellrettigheter og kan ikke kalle noen RPC. Postgres gir `public` rett til å kalle nye funksjoner, og Supabase gir `anon` det samme. Nederst i `schema.sql` tas `execute` fra begge for `member_role`, `set_my_reminder`, `claim_membership`, `maintain_periods` og `child_action`.
+- `maintain_periods` krever et medlem når det finnes en bruker. Uten bruker slipper den bare gjennom med service-nøkkelen (rollen `service_role` i `request.jwt.claims`) eller uten JWT, som i SQL Editor. Flagget `fugl.trusted` settes først etter sjekken.
 
 Seed-innlegget i `schema.sql` bruker `on conflict do nothing`. Å kjøre filen på nytt setter ikke standardbeløpene tilbake.
 
@@ -64,8 +66,14 @@ Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount` fra 
 
 ## Påminnelse
 
-`.github/workflows/reminder.yml` kjører `scripts/remind.mjs` hver time med `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY`. Skriptet kaller `maintain_periods` og sender ntfy bare når `reminderPlan` sier at timen treffer. Manuell kjøring setter `FORCE=1` og varsler selv om klokken ikke er inne, uten å bruke opp dagens påminnelse.
+`.github/workflows/reminder.yml` kjører `scripts/remind.mjs` 17 og 47 minutter over hver time med `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY`. GitHub kan starte en planlagt kjøring sent eller hoppe over den, og har mest kø på hel time. `concurrency: reminder` gjør at to kjøringer aldri går samtidig. Skriptet kaller `maintain_periods` og sender ntfy når `reminderPlan` sier at klokken er innenfor vinduet: valgt ukedag, fra valgt time og `REMINDER_WINDOW_HOURS` (3) timer frem, aldri etter midnatt. `reminder_log` har dagen, så påminnelsen går bare én gang. Mangler hemmelighetene, skriver skriptet `::warning::` og avslutter uten feil. Manuell kjøring setter `FORCE=1` og varsler selv om klokken ikke er inne, uten å bruke opp dagens påminnelse.
 
 ## Tester
 
 `npm test` kjører Node sitt innebygde testløp. Domenetester ligger i `js/logic.test.js`. `js/storage.test.js` kjører `saveCloud` mot en falsk klient: nytt beløp skal sendes, tomt upsert-svar og RLS-feil skal kaste, og en sletting som alt er borte skal gå gjennom.
+
+`npm run test:db` kjører `scripts/test-db.sh` mot en vanlig Postgres. `supabase/test/supabase.sql` lager det Supabase har fra før: rollene `anon`, `authenticated` og `service_role`, `auth.users` og `auth.uid()`, og de samme standardrettighetene som gir `anon` tilgang til alt nytt i `public`. Uten de standardrettighetene ville testene ikke sett hullet i `maintain_periods`. Deretter kjøres `schema.sql` to ganger, så testfilene i nummerrekkefølge, så `schema.sql` en gang til oppå dataene, og til slutt `*etter-ny-kjoring*.sql`.
+
+En test bytter bruker med `set role` og `test.login(uid, rolle)`, som setter `request.jwt.claims` slik PostgREST gjør. `test.ok` kaster hvis betingelsen ikke er sann. `test.throws` kaster hvis setningen *ikke* feiler. Første feil stopper kjøringen med `TEST FEILET: ...`.
+
+`.github/workflows/test.yml` kjører begge testene mot en Postgres 16-tjeneste ved push til `main` og i pull requests. `pages.yml` kjører `npm test` før opplastingen.

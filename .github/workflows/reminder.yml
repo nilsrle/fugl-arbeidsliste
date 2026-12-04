@@ -2,8 +2,14 @@ name: Påminnelse
 
 on:
   schedule:
-    - cron: "0 * * * *"
+    # To ganger i timen og ikke på hel time, når GitHub har mest kø.
+    - cron: "17,47 * * * *"
   workflow_dispatch:
+
+# To kjøringer skal aldri gå samtidig, ellers kan begge sende.
+concurrency:
+  group: reminder
+  cancel-in-progress: false
 
 jobs:
   remind:
