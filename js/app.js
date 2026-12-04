@@ -728,7 +728,7 @@ async function onAction(button) {
       updateSettings(state, settings);
       await persist();
       const sent = await publish(topics(state.settings.ntfyNils, state.settings.ntfyMor, state.settings.ntfyFugl), {
-        title: "Test fra Fugls oppgaver",
+        title: "Test fra Fugleappen",
         body: "Varslet virker. Da er telefonen klar.",
         tags: "hatched_chick",
       });

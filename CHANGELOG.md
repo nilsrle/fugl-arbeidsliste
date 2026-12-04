@@ -1,5 +1,11 @@
 # Endringslogg
 
+## 1.0.10 – 2026-12-04
+
+- Appen heter Fugleappen. Navnet står i fanen i nettleseren, under ikonet på hjemskjermen, øverst på innloggingssiden, i veiledningen for hjemskjermen og i testvarselet. «Hei, Fugl» og «Se Fugls side» handler om Fugl og er uendret.
+- Repoet og adressen heter fortsatt `fugl-arbeidsliste`.
+- Hurtigbufferen er `fugl-v10`, og skriptene hentes som `?v=10`.
+
 ## 1.0.9 – 2026-12-04
 
 - «Logg inn med Google» er en stor hvit knapp med Googles G, like bred og høy som «Send kode». En linje med «eller» skiller den fra innlogging med kode.

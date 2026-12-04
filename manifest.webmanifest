@@ -1,6 +1,6 @@
 {
-  "name": "Fugls oppgaver",
-  "short_name": "Fugl",
+  "name": "Fugleappen",
+  "short_name": "Fugleappen",
   "description": "Oppgaver, godkjenning og premie for Fugl.",
   "start_url": "./",
   "scope": "./",

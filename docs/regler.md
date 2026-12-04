@@ -1,4 +1,4 @@
-# Regler for Fugls oppgaver
+# Regler for Fugleappen
 
 Dette er reglene appen følger. Brukerforklaringen står også i README.
 

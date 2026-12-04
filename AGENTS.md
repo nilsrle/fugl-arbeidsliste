@@ -8,6 +8,7 @@ Statisk, mobil PWA uten byggesteg. Fugl huker av gjøremål. Mamma og Nils godkj
 
 ## Språk og navn
 
+- Appen heter Fugleappen. Fugl er barnet, så «Hei, Fugl» og «Se Fugls side» handler om henne, ikke om appen. Repoet og adressen heter fortsatt `fugl-arbeidsliste`.
 - Brukergrensesnittet er norsk bokmål, kort og hverdagslig.
 - Maskoten heter fuglen. Skriv aldri kylling eller kyllingen.
 - Husholdningen er Mamma og Nils. Nils er stefar. Kall ham ikke pappa eller far. Den andre voksne heter Mamma, ikke mor eller moren.
@@ -56,7 +57,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `js/map.js` | Tilstand ↔ database-rader. |
 | `js/bird.js` | SVG for fuglen. |
 | `js/notify.js` | POST til ntfy.sh. |
-| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v9`. |
+| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v10`. |
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. `start_url` og `scope` er `./`, så de virker under `/fugl-arbeidsliste/`. Ikke bruk `/`. |
 | `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt. |
 | `scripts/remind.mjs` | Timevis påminnelse. Bruker service role bare her, aldri i nettleseren. |

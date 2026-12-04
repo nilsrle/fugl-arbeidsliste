@@ -1,4 +1,4 @@
--- Fugls arbeidsliste
+-- Fugleappen
 -- Kjør hele filen i Supabase → SQL Editor.
 -- Bytt ut de tre eksempel-e-postene nederst FØR noen logger inn.
 -- Du kan kjøre filen på nytt. Det som allerede finnes, blir ikke overskrevet.
