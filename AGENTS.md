@@ -59,9 +59,10 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `js/notify.js` | POST til ntfy.sh. |
 | `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v11`. |
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. `start_url` og `scope` er `./`, så de virker under `/fugl-arbeidsliste/`. Ikke bruk `/`. |
-| `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt. |
+| `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt uten å endre familiens data. Standardoppgaver og eksempeladresser legges bare inn første gang. |
 | `supabase/test/supabase.sql` | Det Supabase har fra før (rollene `anon`, `authenticated`, `service_role`, `auth.users`, `auth.uid()`), pluss testhjelperne `test.ok`, `test.throws`, `test.login` og `test.logout`. Kjøres bare i testene. |
 | `supabase/test/01-tilgang.sql` | Hvem kan lese, skrive og kalle funksjonene: anon, fremmed, ubekreftet, forelder, barn og service-nøkkelen. |
+| `supabase/test/02-familiedata.sql` | Legger inn en godkjenning og en utbetalt ukeslønn, og sletter en standardoppgave og eksempeladressene. |
 | `supabase/test/99-etter-ny-kjoring.sql` | Kjøres etter at `schema.sql` er kjørt på nytt oppå data. Sjekker at ingenting er tilbakestilt. |
 | `scripts/test-db.sh` | Lager databasen `fugl_test`, kjører `schema.sql` to ganger, testene, `schema.sql` igjen og `*etter-ny-kjoring*`, og sletter databasen. |
 | `scripts/remind.mjs` | Påminnelse fra GitHub Actions. Bruker service role bare her, aldri i nettleseren. Skriver `::warning::` når hemmelighetene mangler. |

@@ -1,0 +1,27 @@
+-- Data som en familie har lagt inn over tid: en godkjent oppgave, en utbetalt ukeslønn,
+-- en slettet standardoppgave og fjernede eksempeladresser.
+-- 99-etter-ny-kjoring.sql sjekker at alt står likt etter at schema.sql er kjørt på nytt.
+
+set role authenticated;
+select test.login('11111111-1111-1111-1111-111111111111');
+
+update public.chore_instances
+  set status = 'approved', checked = true
+  where chore_id = 'bad';
+select test.ok((select status from public.chore_instances where chore_id = 'bad') = 'approved', 'Nils godkjenner badet');
+
+insert into public.payouts (id, period_id, amount_kr, chore_kr, bonus_kr, payer, paid, paid_at)
+select 'test-ukeslonn', id, 145, 95, 50, 'nils', true, '2026-12-04T18:00:00Z'
+from public.periods
+order by start_date
+limit 1;
+select test.ok((select paid from public.payouts where id = 'test-ukeslonn'), 'Nils betaler ukeslønnen');
+
+delete from public.chores where id = 'middag';
+select test.ok(not exists (select 1 from public.chores where id = 'middag'), 'Nils sletter en standardoppgave');
+
+delete from public.allowed_emails where email like 'bytt-ut-%';
+select test.ok(not exists (select 1 from public.allowed_emails where email like 'bytt-ut-%'), 'Nils fjerner eksempeladressene');
+
+reset role;
+select test.logout();

@@ -40,7 +40,7 @@ Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 - `anon` har ingen tabellrettigheter og kan ikke kalle noen RPC. Postgres gir `public` rett til å kalle nye funksjoner, og Supabase gir `anon` det samme. Nederst i `schema.sql` tas `execute` fra begge for `member_role`, `set_my_reminder`, `claim_membership`, `maintain_periods` og `child_action`.
 - `maintain_periods` krever et medlem når det finnes en bruker. Uten bruker slipper den bare gjennom med service-nøkkelen (rollen `service_role` i `request.jwt.claims`) eller uten JWT, som i SQL Editor. Flagget `fugl.trusted` settes først etter sjekken.
 
-Seed-innlegget i `schema.sql` bruker `on conflict do nothing`. Å kjøre filen på nytt setter ikke standardbeløpene tilbake.
+Standardoppgavene og eksempeladressene legges bare inn når `settings` ikke har noen rad, altså første gang. Å kjøre filen på nytt setter ikke beløpene tilbake og legger ikke tilbake oppgaver eller adresser som er slettet. Utbetalinger, uker, godkjenninger, hverdagsplikter og påminnelsesloggen har ingen setninger i filen som endrer eksisterende rader.
 
 ## `child_action`
 

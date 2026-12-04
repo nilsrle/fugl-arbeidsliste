@@ -15,3 +15,11 @@ select test.throws('select public.maintain_periods()', 'anon kaller maintain_per
 select test.throws('select count(*) from public.chores', 'anon leser oppgavene etter ny kjøring');
 reset role;
 select test.logout();
+
+-- Ukeslønn, godkjenninger og slettinger fra 02-familiedata.sql.
+select test.ok((select amount_kr from public.payouts where id = 'test-ukeslonn') = 145, 'Ukeslønnen er beholdt');
+select test.ok((select paid from public.payouts where id = 'test-ukeslonn'), 'Ukeslønnen er fortsatt betalt');
+select test.ok((select paid_at from public.payouts where id = 'test-ukeslonn') = '2026-12-04T18:00:00Z', 'Betalingstidspunktet er beholdt');
+select test.ok((select status from public.chore_instances where chore_id = 'bad') = 'approved', 'Godkjenningen er beholdt');
+select test.ok(not exists (select 1 from public.chores where id = 'middag'), 'Slettet standardoppgave kommer ikke tilbake');
+select test.ok(not exists (select 1 from public.allowed_emails where email like 'bytt-ut-%'), 'Eksempeladressene kommer ikke tilbake');

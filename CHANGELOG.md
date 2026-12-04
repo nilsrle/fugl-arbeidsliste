@@ -10,6 +10,7 @@
 - Mangler `SUPABASE_URL` eller `SUPABASE_SERVICE_ROLE_KEY` i GitHub, får kjøringen et gult varsel som sier det.
 - Databasetester: `npm run test:db` kjører `supabase/schema.sql` i en tom Postgres og sjekker hva anon, en fremmed, en ubekreftet konto, forelder, barn og service-nøkkelen kan gjøre. Den sjekker også at data overlever når filen kjøres på nytt.
 - Testene kjører i GitHub Actions ved push og i pull requests. Publiseringen stopper hvis `npm test` feiler.
+- Å kjøre `schema.sql` på nytt legger ikke lenger tilbake standardoppgaver eller eksempeladresser (`bytt-ut-…@gmail.com`) som er slettet. De legges bare inn første gang. Utbetalinger, uker og godkjenninger ble aldri endret av filen, og testene sjekker nå det.
 - `schema.sql` må kjøres på nytt i Supabase → SQL Editor etter denne versjonen.
 
 ## 1.0.11 – 2026-12-04

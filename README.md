@@ -161,7 +161,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 2. Åpne SQL Editor, lim inn hele `supabase/schema.sql`, og kjør.
 3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Mamma og Nils skal ha rollen `parent`. Fugl skal ha rollen `child`.
 4. Du kan også legge til adressene senere i appen, under Mer → Familien, når du selv er logget inn som forelder. Fjerner du en e-post der, mister den kontoen tilgangen med en gang.
-5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Etter at denne versjonen er merget, må du gjøre det i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Uten det nye skriptet kan en fjernet e-post beholde tilgangen, og vedlikeholdet av ukene kan kalles uten innlogging.
+5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Etter at denne versjonen er merget, må du gjøre det i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Uten det nye skriptet kan en fjernet e-post beholde tilgangen, og vedlikeholdet av ukene kan kalles uten innlogging.
 6. Gå til Project Settings → API Keys. Kopier Project URL og den offentlige nøkkelen. Det kan være den nye **publishable**-nøkkelen (`sb_publishable_...`) eller den eldre **anon**-nøkkelen (`eyJ...`). Begge virker i appen.
 7. Lim dem inn i `js/config.js` i feltet `supabaseAnonKey`:
 
