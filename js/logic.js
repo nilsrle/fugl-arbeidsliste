@@ -10,20 +10,28 @@
  *   Uferdige oppgaver gir ingen penger og flyttes ikke til neste uke.
  */
 
+// Det som gjelder hele familien. Samværsplan, bonus, betaler og barnets emne ligger på hvert barn.
 export const DEFAULT_SETTINGS = {
+  reminderWeekday: 2,
+  reminderHour: 18,
+  ntfyNils: "",
+  ntfyMor: "",
+};
+
+// Første barn. Fugl er kallenavnet, og id-en «fugl» brukes i databasen og i ukenes id-er.
+export const DEFAULT_CHILD = {
+  id: "fugl",
+  name: "Fugl",
+  position: 0,
   anchorDate: "2026-11-27",
   cycleDays: 14,
   stayDays: 7,
   bonusAmount: 50,
   bonusChores: 3,
   payerMode: "nils",
-  reminderWeekday: 2,
-  reminderHour: 18,
-  fuglReminderWeekday: null,
-  fuglReminderHour: null,
-  ntfyNils: "",
-  ntfyMor: "",
-  ntfyFugl: "",
+  reminderWeekday: null,
+  reminderHour: null,
+  ntfyTopic: "",
 };
 
 export const SEED_CHORES = [
@@ -151,7 +159,8 @@ export function blankState() {
   return {
     seeded: true,
     settings: { ...DEFAULT_SETTINGS },
-    chores: SEED_CHORES.map((chore) => ({ ...chore, doneCriteria: [...chore.doneCriteria] })),
+    children: [{ ...DEFAULT_CHILD }],
+    chores: SEED_CHORES.map((chore) => ({ ...chore, childId: DEFAULT_CHILD.id, doneCriteria: [...chore.doneCriteria] })),
     duties: [],
     periods: {},
     instances: [],
@@ -236,84 +245,165 @@ export function clampInt(value, min, max, fallback) {
 }
 
 export function normalizeSettings(input = {}) {
-  const settings = { ...DEFAULT_SETTINGS, ...input };
-  settings.cycleDays = clampInt(settings.cycleDays, 2, 60, DEFAULT_SETTINGS.cycleDays);
-  settings.stayDays = clampInt(settings.stayDays, 0, settings.cycleDays - 1, DEFAULT_SETTINGS.stayDays);
-  settings.bonusAmount = clampInt(settings.bonusAmount, 0, 10000, DEFAULT_SETTINGS.bonusAmount);
-  settings.bonusChores = clampInt(settings.bonusChores, 0, 50, DEFAULT_SETTINGS.bonusChores);
-  settings.reminderWeekday = clampInt(settings.reminderWeekday, 0, 6, 2);
-  settings.reminderHour = clampInt(settings.reminderHour, 0, 23, 18);
-  settings.fuglReminderWeekday =
-    settings.fuglReminderWeekday == null || settings.fuglReminderWeekday === ""
-      ? null
-      : clampInt(settings.fuglReminderWeekday, 0, 6, 2);
-  settings.fuglReminderHour =
-    settings.fuglReminderHour == null || settings.fuglReminderHour === ""
-      ? null
-      : clampInt(settings.fuglReminderHour, 0, 23, 18);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(settings.anchorDate || "")) {
-    settings.anchorDate = DEFAULT_SETTINGS.anchorDate;
-  }
-  if (!["nils", "mor", "alternate_nils", "alternate_mor"].includes(settings.payerMode)) {
-    settings.payerMode = "nils";
-  }
-  for (const key of ["ntfyNils", "ntfyMor", "ntfyFugl"]) {
-    settings[key] = String(settings[key] || "").trim();
-  }
-  return settings;
+  return {
+    reminderWeekday: clampInt(input.reminderWeekday ?? DEFAULT_SETTINGS.reminderWeekday, 0, 6, 2),
+    reminderHour: clampInt(input.reminderHour ?? DEFAULT_SETTINGS.reminderHour, 0, 23, 18),
+    ntfyNils: String(input.ntfyNils || "").trim(),
+    ntfyMor: String(input.ntfyMor || "").trim(),
+  };
 }
 
-export function periodFromIndex(index, settings) {
-  const start = addDays(settings.anchorDate, index * settings.cycleDays);
+function optionalInt(value, min, max, fallback) {
+  if (value == null || value === "") return null;
+  return clampInt(value, min, max, fallback);
+}
+
+export const PAYER_MODES = ["nils", "mor", "alternate_nils", "alternate_mor"];
+
+export function normalizeChild(input = {}, position = 0) {
+  const child = { ...DEFAULT_CHILD, ...input };
+  const cycleDays = clampInt(child.cycleDays, 2, 60, DEFAULT_CHILD.cycleDays);
   return {
-    id: start,
+    id: String(child.id || "").trim() || DEFAULT_CHILD.id,
+    name: String(child.name || "").trim().slice(0, 40) || "Barn",
+    position: Number.isFinite(Number(input.position)) ? Number(input.position) : position,
+    anchorDate: /^\d{4}-\d{2}-\d{2}$/.test(child.anchorDate || "") ? child.anchorDate : DEFAULT_CHILD.anchorDate,
+    cycleDays,
+    stayDays: clampInt(child.stayDays, 0, cycleDays - 1, DEFAULT_CHILD.stayDays),
+    bonusAmount: clampInt(child.bonusAmount, 0, 10000, DEFAULT_CHILD.bonusAmount),
+    bonusChores: clampInt(child.bonusChores, 0, 50, DEFAULT_CHILD.bonusChores),
+    payerMode: PAYER_MODES.includes(child.payerMode) ? child.payerMode : "nils",
+    reminderWeekday: optionalInt(child.reminderWeekday, 0, 6, 2),
+    reminderHour: optionalInt(child.reminderHour, 0, 23, 18),
+    ntfyTopic: String(child.ntfyTopic || "").trim(),
+  };
+}
+
+// Data fra før det fantes flere barn: alt blir det første barnets, og ukene får barnet i id-en.
+// Samme flytting gjør supabase/schema.sql i databasen.
+export function upgradeLegacyState(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw.children)) return raw;
+  const old = raw.settings || {};
+  const child = normalizeChild({
+    anchorDate: old.anchorDate,
+    cycleDays: old.cycleDays,
+    stayDays: old.stayDays,
+    bonusAmount: old.bonusAmount,
+    bonusChores: old.bonusChores,
+    payerMode: old.payerMode,
+    reminderWeekday: old.fuglReminderWeekday,
+    reminderHour: old.fuglReminderHour,
+    ntfyTopic: old.ntfyFugl,
+  });
+  const id = child.id;
+  const rename = (periodId) => (!periodId || String(periodId).startsWith(`${id}_`) ? periodId : periodKey(id, periodId));
+  const periods = {};
+  for (const period of Object.values(raw.periods || {})) {
+    const newId = rename(period.id);
+    periods[newId] = { ...period, id: newId, childId: id };
+  }
+  const dutyChecks = Object.keys(raw.dutyChecks || {}).length ? { [id]: raw.dutyChecks } : {};
+  return {
+    ...raw,
+    settings: { reminderWeekday: old.reminderWeekday, reminderHour: old.reminderHour, ntfyNils: old.ntfyNils, ntfyMor: old.ntfyMor },
+    children: [child],
+    chores: Array.isArray(raw.chores) ? raw.chores.map((chore) => ({ ...chore, childId: chore.childId ?? id })) : raw.chores,
+    duties: Array.isArray(raw.duties) ? raw.duties.map((duty) => ({ ...duty, childId: duty.childId ?? id })) : raw.duties,
+    periods,
+    instances: (raw.instances || []).map((item) => ({
+      ...item,
+      periodId: rename(item.periodId),
+      originPeriodId: rename(item.originPeriodId),
+      childId: id,
+      shared: false,
+      takenBy: null,
+    })),
+    payouts: (raw.payouts || []).map((item) => ({ ...item, periodId: rename(item.periodId), childId: id })),
+    dutyChecks,
+    reminderLog: (raw.reminderLog || []).map((day) => (String(day).includes("|") ? day : reminderKey(id, day))),
+    allowedEmails: (raw.allowedEmails || []).map((item) => (item.role === "child" ? { ...item, childId: item.childId ?? id } : item)),
+  };
+}
+
+export function childrenOf(state) {
+  return (state.children || []).slice().sort((a, b) => a.position - b.position || String(a.name).localeCompare(String(b.name), "nb"));
+}
+
+export function childById(state, id) {
+  return (state.children || []).find((child) => child.id === id) || null;
+}
+
+export function childName(state, id) {
+  return childById(state, id)?.name || "Barnet";
+}
+
+// Oppgaver barnet har: sine egne og de felles.
+export function choresFor(state, childId) {
+  return state.chores.filter((chore) => !chore.childId || chore.childId === childId);
+}
+
+export function dutiesFor(state, childId) {
+  return state.duties.filter((duty) => !duty.childId || duty.childId === childId);
+}
+
+// Ukens id har barnet foran datoen, så to barn kan ha uke fra samme dag.
+// Understrek, ikke kolon: kolon og punktum er reserverte tegn i filtrene til Supabase.
+export function periodKey(childId, start) {
+  return childId ? `${childId}_${start}` : start;
+}
+
+export function periodFromIndex(index, plan) {
+  const start = addDays(plan.anchorDate, index * plan.cycleDays);
+  return {
+    id: periodKey(plan.id, start),
+    childId: plan.id || null,
     start,
-    end: addDays(start, settings.stayDays),
+    end: addDays(start, plan.stayDays),
     index,
   };
 }
 
-export function periodIndexForDate(iso, settings) {
-  const days = diffDays(settings.anchorDate, iso);
+export function periodIndexForDate(iso, plan) {
+  const days = diffDays(plan.anchorDate, iso);
   if (days < 0) return -1;
-  return Math.floor(days / settings.cycleDays);
+  return Math.floor(days / plan.cycleDays);
 }
 
-export function isHere(iso, settings) {
-  const days = diffDays(settings.anchorDate, iso);
+export function isHere(iso, plan) {
+  const days = diffDays(plan.anchorDate, iso);
   if (days < 0) return false;
-  return days % settings.cycleDays <= settings.stayDays;
+  return days % plan.cycleDays <= plan.stayDays;
 }
 
-export function periodForDate(iso, settings) {
-  if (!isHere(iso, settings)) return null;
-  return periodFromIndex(periodIndexForDate(iso, settings), settings);
+export function periodForDate(iso, plan) {
+  if (!isHere(iso, plan)) return null;
+  return periodFromIndex(periodIndexForDate(iso, plan), plan);
 }
 
-export function nextPeriodStart(iso, settings) {
-  if (iso < settings.anchorDate) return settings.anchorDate;
-  const current = periodForDate(iso, settings);
-  if (current) return addDays(current.start, settings.cycleDays);
-  const index = periodIndexForDate(iso, settings);
-  return addDays(settings.anchorDate, (index + 1) * settings.cycleDays);
+export function nextPeriodStart(iso, plan) {
+  if (iso < plan.anchorDate) return plan.anchorDate;
+  const current = periodForDate(iso, plan);
+  if (current) return addDays(current.start, plan.cycleDays);
+  const index = periodIndexForDate(iso, plan);
+  return addDays(plan.anchorDate, (index + 1) * plan.cycleDays);
 }
 
-export function periodsThrough(iso, settings) {
-  if (iso < settings.anchorDate) return [periodFromIndex(0, settings)];
-  const last = periodIndexForDate(iso, settings);
-  const extra = isHere(iso, settings) ? 1 : 0;
+export function periodsThrough(iso, plan) {
+  if (iso < plan.anchorDate) return [periodFromIndex(0, plan)];
+  const last = periodIndexForDate(iso, plan);
+  const extra = isHere(iso, plan) ? 1 : 0;
   const periods = [];
   for (let index = 0; index <= last + extra; index += 1) {
-    periods.push(periodFromIndex(index, settings));
+    periods.push(periodFromIndex(index, plan));
   }
   return periods;
 }
 
-export function payerFor(period, settings) {
+export function payerFor(period, plan) {
   if (period?.payerOverride === "nils" || period?.payerOverride === "mor") return period.payerOverride;
-  if (settings.payerMode === "mor") return "mor";
-  if (settings.payerMode === "alternate_nils") return period.index % 2 === 0 ? "nils" : "mor";
-  if (settings.payerMode === "alternate_mor") return period.index % 2 === 0 ? "mor" : "nils";
+  if (plan.payerMode === "mor") return "mor";
+  if (plan.payerMode === "alternate_nils") return period.index % 2 === 0 ? "nils" : "mor";
+  if (plan.payerMode === "alternate_mor") return period.index % 2 === 0 ? "mor" : "nils";
   return "nils";
 }
 
@@ -364,6 +454,7 @@ export function fixedChores(chores) {
 function emptyPeriod(meta) {
   return {
     id: meta.id,
+    childId: meta.childId || null,
     start: meta.start,
     end: meta.end,
     index: meta.index,
@@ -382,12 +473,15 @@ function instanceId(periodId, choreId) {
   return `i-${periodId}-${choreId}`;
 }
 
-function snapshotFromChore(chore, periodId) {
+function snapshotFromChore(chore, period) {
   return {
-    id: instanceId(periodId, chore.id),
-    periodId,
+    id: instanceId(period.id, chore.id),
+    periodId: period.id,
+    childId: period.childId || null,
     choreId: chore.id,
-    originPeriodId: periodId,
+    originPeriodId: period.id,
+    shared: !chore.childId,
+    takenBy: null,
     title: chore.title,
     amountKr: chore.amountKr,
     doneCriteria: [...(chore.doneCriteria || [])],
@@ -414,30 +508,84 @@ function syncRequirements(state, period, today) {
     period.requirementsFrozen = true;
     return;
   }
-  const groups = groupsOf(state.chores);
+  const chores = choresFor(state, period.childId);
+  const groups = groupsOf(chores);
   period.requirements = {
-    fixedIds: fixedChores(state.chores).map((chore) => chore.id),
+    fixedIds: fixedChores(chores).map((chore) => chore.id),
     groups: groups.map((group) => ({ name: group.name, pick: group.pick })),
   };
   if (ended) period.requirementsFrozen = true;
 }
 
+function overlaps(a, b) {
+  return Boolean(a && b && a.start <= b.end && a.end >= b.start);
+}
+
+// Barnet som har tatt en felles oppgave i en uke som overlapper. Avhuket, venter eller godkjent teller.
+export function sharedClaimer(state, choreId, childId, start, end) {
+  const range = { start, end };
+  const hit = state.instances
+    .filter((item) => {
+      if (item.choreId !== choreId || !item.shared || item.childId === childId) return false;
+      const claimed = (item.status === "open" && item.checked) || item.status === "pending" || item.status === "approved";
+      return claimed && overlaps(state.periods[item.periodId], range);
+    })
+    .sort((a, b) => String(a.childId).localeCompare(String(b.childId)))[0];
+  return hit ? hit.childId : null;
+}
+
+// Én jobb, ett barn: den som huker av først, tar oppgaven fra søsken med uke samtidig.
+function claimShared(state, instance) {
+  if (!instance.shared) return;
+  const period = state.periods[instance.periodId];
+  for (const other of state.instances) {
+    if (other === instance || other.choreId !== instance.choreId || !other.shared) continue;
+    if (other.childId === instance.childId || other.status !== "open") continue;
+    if (!overlaps(period, state.periods[other.periodId])) continue;
+    other.status = "taken";
+    other.takenBy = instance.childId;
+    other.checked = false;
+    other.criteriaDone = [];
+  }
+}
+
+// Huker barnet av igjen, kommer oppgaven tilbake hos søsken med en uke som fortsatt er åpen.
+function releaseShared(state, instance, today) {
+  if (!instance.shared) return;
+  const period = state.periods[instance.periodId];
+  for (const other of state.instances) {
+    if (other.status !== "taken" || other.takenBy !== instance.childId || other.choreId !== instance.choreId) continue;
+    const otherPeriod = state.periods[other.periodId];
+    if (!otherPeriod || otherPeriod.closed || (today && today > otherPeriod.end)) continue;
+    if (!overlaps(period, otherPeriod)) continue;
+    other.status = "open";
+    other.takenBy = null;
+  }
+}
+
 function ensureInstances(state, period) {
   const existing = (choreId) =>
     state.instances.some((item) => item.periodId === period.id && item.choreId === choreId);
+  const chores = choresFor(state, period.childId);
 
-  for (const chore of fixedChores(state.chores)) {
+  for (const chore of fixedChores(chores)) {
     if (existing(chore.id)) continue;
-    state.instances.push(snapshotFromChore(chore, period.id));
+    const instance = snapshotFromChore(chore, period);
+    const claimer = instance.shared ? sharedClaimer(state, chore.id, period.childId, period.start, period.end) : null;
+    if (claimer) {
+      instance.status = "taken";
+      instance.takenBy = claimer;
+    }
+    state.instances.push(instance);
   }
 
-  const groups = groupsOf(state.chores);
+  const groups = groupsOf(chores);
   for (const group of groups) {
     const picks = period.picks[group.name] || [];
     for (const choreId of picks) {
       const chore = group.chores.find((item) => item.id === choreId);
       if (!chore || existing(chore.id)) continue;
-      const instance = snapshotFromChore(chore, period.id);
+      const instance = snapshotFromChore(chore, period);
       instance.choiceGroup = group.name;
       state.instances.push(instance);
     }
@@ -457,16 +605,23 @@ function forfeitOpen(state, period) {
 
 export function materialize(state, today) {
   state.settings = normalizeSettings(state.settings);
-  const settings = state.settings;
-  for (const meta of periodsThrough(today, settings)) {
+  state.children = (state.children || []).map((child, index) => normalizeChild(child, index));
+  for (const child of childrenOf(state)) materializeChild(state, child, today);
+  return state;
+}
+
+function materializeChild(state, child, today) {
+  const metas = periodsThrough(today, child);
+  for (const meta of metas) {
     if (!state.periods[meta.id]) state.periods[meta.id] = emptyPeriod(meta);
     else {
+      state.periods[meta.id].childId = child.id;
       state.periods[meta.id].start = meta.start;
       state.periods[meta.id].end = meta.end;
       state.periods[meta.id].index = meta.index;
     }
   }
-  for (const meta of periodsThrough(today, settings)) {
+  for (const meta of metas) {
     if (meta.start > today) continue;
     const period = state.periods[meta.id];
     const openNow = period.start <= today && period.end >= today;
@@ -481,17 +636,17 @@ export function materialize(state, today) {
   return state;
 }
 
+// En felles oppgave som et søsken har tatt, teller som ferdig, men gir ikke uken noe å vise til alene.
 export function periodQualifies(state, period) {
   if (!period?.requirements) return false;
-  const own = state.instances.filter((item) => item.originPeriodId === period.id);
+  const own = state.instances.filter((item) => item.originPeriodId === period.id && item.status !== "taken");
   const fixedOk = period.requirements.fixedIds.every((choreId) =>
     state.instances.some(
       (item) =>
         item.periodId === period.id &&
         item.choreId === choreId &&
-        item.status === "approved" &&
-        item.submittedOn &&
-        item.submittedOn <= period.end,
+        (item.status === "taken" ||
+          (item.status === "approved" && item.submittedOn && item.submittedOn <= period.end)),
     ),
   );
   if (!fixedOk) return false;
@@ -502,7 +657,7 @@ export function periodQualifies(state, period) {
       return false;
     }
   }
-  if (own.length === 0 && period.requirements.fixedIds.length === 0) return false;
+  if (own.length === 0) return false;
   return own.every((item) => item.status === "approved" && item.submittedOn && item.submittedOn <= period.end);
 }
 
@@ -511,12 +666,14 @@ function addressedInTime(item, period) {
 }
 
 function waitingOnApproval(state, period) {
-  const own = state.instances.filter((item) => item.originPeriodId === period.id);
+  const own = state.instances.filter((item) => item.originPeriodId === period.id && item.status !== "taken");
   if (state.instances.some((item) => item.periodId === period.id && item.status === "missed")) return false;
-  if (!own.length && !(period.requirements?.fixedIds || []).length) return false;
+  if (!own.length) return false;
   if (!own.every((item) => addressedInTime(item, period))) return false;
   const fixedOk = (period.requirements?.fixedIds || []).every((choreId) =>
-    state.instances.some((item) => item.periodId === period.id && item.choreId === choreId && addressedInTime(item, period)),
+    state.instances.some(
+      (item) => item.periodId === period.id && item.choreId === choreId && (item.status === "taken" || addressedInTime(item, period)),
+    ),
   );
   if (!fixedOk) return false;
   for (const group of period.requirements?.groups || []) {
@@ -526,8 +683,10 @@ function waitingOnApproval(state, period) {
   return own.some((item) => item.status === "pending");
 }
 
-export function streakInfo(state, today) {
-  const periods = Object.values(state.periods).sort((a, b) => a.start.localeCompare(b.start));
+export function streakInfo(state, today, childId = null) {
+  const periods = Object.values(state.periods)
+    .filter((period) => !childId || period.childId === childId)
+    .sort((a, b) => a.start.localeCompare(b.start));
   let streak = 0;
   let completedWeeks = 0;
   let pendingWouldQualify = false;
@@ -575,26 +734,52 @@ function findInstance(state, id) {
   return state.instances.find((item) => item.id === id) || null;
 }
 
-export function toggleInstance(state, id) {
-  const instance = findInstance(state, id);
-  if (!instance || instance.status !== "open") return state;
-  instance.checked = !instance.checked;
-  instance.criteriaDone = instance.checked ? [...instance.doneCriteria] : [];
-  if (instance.checked) instance.reviewNote = null;
-  return state;
+const TAKEN_MESSAGE = "Et søsken har allerede tatt denne oppgaven.";
+
+function blockedByClaim(state, instance) {
+  if (!instance.shared) return false;
+  const period = state.periods[instance.periodId];
+  if (!period) return false;
+  const claimer = sharedClaimer(state, instance.choreId, instance.childId, period.start, period.end);
+  if (!claimer) return false;
+  instance.status = "taken";
+  instance.takenBy = claimer;
+  instance.checked = false;
+  instance.criteriaDone = [];
+  return true;
 }
 
-export function toggleCriterion(state, id, criterion) {
+function setChecked(state, instance, checked, criteriaDone, today) {
+  const was = instance.checked;
+  if (checked && !was && blockedByClaim(state, instance)) return { ok: false, message: TAKEN_MESSAGE };
+  instance.checked = checked;
+  instance.criteriaDone = criteriaDone;
+  if (checked) instance.reviewNote = null;
+  if (checked && !was) claimShared(state, instance);
+  if (!checked && was) releaseShared(state, instance, today);
+  return { ok: true, instance };
+}
+
+export function toggleInstance(state, id, today = null) {
   const instance = findInstance(state, id);
-  if (!instance || instance.status !== "open") return state;
-  if (!instance.doneCriteria.includes(criterion)) return state;
-  if (instance.criteriaDone.includes(criterion)) {
-    instance.criteriaDone = instance.criteriaDone.filter((item) => item !== criterion);
-  } else {
-    instance.criteriaDone = [...instance.criteriaDone, criterion];
+  if (!instance || instance.status !== "open") return { ok: false, message: "Oppgaven kan ikke endres." };
+  const checked = !instance.checked;
+  return setChecked(state, instance, checked, checked ? [...instance.doneCriteria] : [], today);
+}
+
+export function toggleCriterion(state, id, criterion, today = null) {
+  const instance = findInstance(state, id);
+  if (!instance || instance.status !== "open") return { ok: false, message: "Oppgaven kan ikke endres." };
+  if (!instance.doneCriteria.includes(criterion)) return { ok: false, message: "Punktet finnes ikke." };
+  const done = instance.criteriaDone.includes(criterion)
+    ? instance.criteriaDone.filter((item) => item !== criterion)
+    : [...instance.criteriaDone, criterion];
+  const checked = instance.doneCriteria.every((item) => done.includes(item));
+  if (checked === instance.checked) {
+    instance.criteriaDone = done;
+    return { ok: true, instance };
   }
-  instance.checked = instance.doneCriteria.every((item) => instance.criteriaDone.includes(item));
-  return state;
+  return setChecked(state, instance, checked, done, today);
 }
 
 export function reorderInstances(state, periodId, id, direction) {
@@ -615,10 +800,11 @@ export function reorderInstances(state, periodId, id, direction) {
 
 export function pickChore(state, periodId, choreId) {
   const period = state.periods[periodId];
-  const chore = state.chores.find((item) => item.id === choreId && item.active);
+  const chores = period ? choresFor(state, period.childId) : [];
+  const chore = chores.find((item) => item.id === choreId && item.active);
   if (!period || !chore) return { ok: false, message: "Oppgaven finnes ikke." };
   const groupName = String(chore.choiceGroup || "").trim();
-  const group = groupsOf(state.chores).find((item) => item.name === groupName);
+  const group = groupsOf(chores).find((item) => item.name === groupName);
   if (!group) return { ok: false, message: "Oppgaven er ikke et valg." };
   if (period.closed) return { ok: false, message: "Uken er stengt." };
   if (state.instances.some((item) => item.periodId === periodId && item.choreId === choreId)) {
@@ -628,7 +814,7 @@ export function pickChore(state, periodId, choreId) {
   if (picks.size >= group.pick) return { ok: false, message: `Du kan velge ${group.pick}.` };
   picks.add(choreId);
   period.picks[groupName] = [...picks];
-  const instance = snapshotFromChore(chore, periodId);
+  const instance = snapshotFromChore(chore, period);
   instance.choiceGroup = groupName;
   state.instances.push(instance);
   return { ok: true };
@@ -704,23 +890,25 @@ export function approvePending(state, periodId, today, nowIso = new Date().toISO
     detail.push({ title: occurrenceLabel(instance, weekItems, state.chores), amountKr: instance.amountKr });
   }
   const approvedCount = state.instances.filter((item) => item.periodId === periodId && item.status === "approved").length;
+  const child = planFor(state, period);
   let bonusKr = 0;
   if (
     !period.bonusAwarded &&
-    state.settings.bonusChores > 0 &&
-    state.settings.bonusAmount > 0 &&
-    approvedCount >= state.settings.bonusChores
+    child.bonusChores > 0 &&
+    child.bonusAmount > 0 &&
+    approvedCount >= child.bonusChores
   ) {
     period.bonusAwarded = true;
-    bonusKr = state.settings.bonusAmount;
+    bonusKr = child.bonusAmount;
   }
   const payout = {
     id: payoutId(periodId, pending),
     periodId,
+    childId: period.childId || null,
     amountKr: choreKr + bonusKr,
     bonusKr,
     choreKr,
-    payer: payerFor(period, state.settings),
+    payer: payerFor(period, child),
     detail,
     paid: false,
     paidAt: null,
@@ -767,9 +955,22 @@ export function markPaid(state, payoutId, nowIso = new Date().toISOString()) {
   return { ok: true, payout };
 }
 
+function stillOpen(instance) {
+  return instance.status === "open" || instance.status === "taken";
+}
+
 function applyChoreToOpen(state, chore) {
+  // Flyttes oppgaven til et annet barn, forsvinner den fra de åpne ukene til de andre barna.
+  state.instances = state.instances.filter(
+    (item) => item.choreId !== chore.id || !stillOpen(item) || !chore.childId || item.childId === chore.childId,
+  );
   for (const instance of state.instances) {
-    if (instance.choreId !== chore.id || instance.status !== "open") continue;
+    if (instance.choreId !== chore.id || !stillOpen(instance)) continue;
+    instance.shared = !chore.childId;
+    if (!instance.shared && instance.status === "taken") {
+      instance.status = "open";
+      instance.takenBy = null;
+    }
     instance.title = chore.title;
     instance.amountKr = chore.amountKr;
     instance.instructions = chore.instructions || "";
@@ -779,6 +980,7 @@ function applyChoreToOpen(state, chore) {
     const previous = new Set(instance.criteriaDone);
     instance.doneCriteria = [...(chore.doneCriteria || [])];
     instance.criteriaDone = instance.doneCriteria.filter((item) => previous.has(item));
+    if (instance.status !== "open") continue;
     instance.checked =
       instance.doneCriteria.length > 0
         ? instance.doneCriteria.every((item) => instance.criteriaDone.includes(item))
@@ -799,8 +1001,13 @@ export function upsertChore(state, input) {
   if (!title) return { ok: false, message: "Oppgaven trenger et navn." };
   const amountKr = parseAmountKr(input.amountKr);
   if (amountKr == null) return { ok: false, message: "Skriv beløpet som et helt tall, for eksempel 80." };
+  const childId = input.childId && childById(state, input.childId) ? input.childId : null;
+  if (!childId && (input.egetOmrade || String(input.choiceGroup || "").trim())) {
+    return { ok: false, message: "En felles oppgave kan ikke være eget område eller ligge i en valggruppe." };
+  }
   const chore = {
-    id: input.id || `c-${Date.now().toString(36)}`,
+    id: input.id || `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    childId,
     title,
     amountKr,
     position: Number.isFinite(Number(input.position)) ? Number(input.position) : state.chores.length,
@@ -865,7 +1072,7 @@ export function duplicateChore(state, id) {
 
 export function deleteChore(state, id) {
   state.chores = state.chores.filter((item) => item.id !== id);
-  state.instances = state.instances.filter((item) => item.choreId !== id || item.status !== "open");
+  state.instances = state.instances.filter((item) => item.choreId !== id || !stillOpen(item));
   for (const period of Object.values(state.periods)) {
     for (const [groupName, picks] of Object.entries(period.picks || {})) {
       period.picks[groupName] = picks.filter((choreId) => choreId !== id);
@@ -875,8 +1082,9 @@ export function deleteChore(state, id) {
   return state;
 }
 
-export function reorderChore(state, id, direction) {
-  const list = state.chores.slice().sort((a, b) => a.position - b.position);
+// Med barnet flyttes oppgaven forbi neste oppgave barnet ser, ikke forbi et søskens oppgave.
+export function reorderChore(state, id, direction, childId = null) {
+  const list = (childId ? choresFor(state, childId) : state.chores).slice().sort((a, b) => a.position - b.position);
   const index = list.findIndex((item) => item.id === id);
   const swap = index + direction;
   if (index < 0 || swap < 0 || swap >= list.length) return state;
@@ -899,7 +1107,8 @@ export function upsertDuty(state, input) {
   const title = String(input.title || "").trim();
   if (!title) return { ok: false, message: "Plikten trenger et navn." };
   const duty = {
-    id: input.id || `d-${Date.now().toString(36)}`,
+    id: input.id || `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    childId: input.childId && childById(state, input.childId) ? input.childId : null,
     title,
     position: Number.isFinite(Number(input.position)) ? Number(input.position) : state.duties.length,
     active: input.active !== false,
@@ -917,8 +1126,8 @@ export function deleteDuty(state, id) {
   return state;
 }
 
-export function reorderDuty(state, id, direction) {
-  const list = state.duties.slice().sort((a, b) => a.position - b.position);
+export function reorderDuty(state, id, direction, childId = null) {
+  const list = (childId ? dutiesFor(state, childId) : state.duties).slice().sort((a, b) => a.position - b.position);
   const index = list.findIndex((item) => item.id === id);
   const swap = index + direction;
   if (index < 0 || swap < 0 || swap >= list.length) return state;
@@ -930,9 +1139,15 @@ export function reorderDuty(state, id, direction) {
   return state;
 }
 
-export function toggleDuty(state, dutyId, today) {
-  if (!state.dutyChecks[today]) state.dutyChecks[today] = {};
-  state.dutyChecks[today][dutyId] = !state.dutyChecks[today][dutyId];
+// Avhuking av hverdagsplikter: dutyChecks[barn][dag][plikt].
+export function dutyDone(state, childId, day, dutyId) {
+  return Boolean(state.dutyChecks?.[childId]?.[day]?.[dutyId]);
+}
+
+export function toggleDuty(state, dutyId, today, childId) {
+  if (!state.dutyChecks[childId]) state.dutyChecks[childId] = {};
+  if (!state.dutyChecks[childId][today]) state.dutyChecks[childId][today] = {};
+  state.dutyChecks[childId][today][dutyId] = !state.dutyChecks[childId][today][dutyId];
   return state;
 }
 
@@ -941,13 +1156,39 @@ export function updateSettings(state, patch) {
   return state;
 }
 
-export function setFuglReminder(state, weekday, hour) {
-  state.settings = normalizeSettings({
-    ...state.settings,
-    fuglReminderWeekday: weekday,
-    fuglReminderHour: hour,
-  });
+export function setChildReminder(state, childId, weekday, hour) {
+  state.children = (state.children || []).map((child, index) =>
+    child.id === childId ? normalizeChild({ ...child, reminderWeekday: weekday, reminderHour: hour }, index) : child,
+  );
   return state;
+}
+
+function newChildId(state) {
+  let id = "";
+  do id = `b-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  while (childById(state, id));
+  return id;
+}
+
+export function upsertChild(state, input) {
+  const name = String(input.name || "").trim();
+  if (!name) return { ok: false, message: "Barnet trenger et navn." };
+  if (input.anchorDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.anchorDate)) {
+    return { ok: false, message: "Velg datoen den første uken starter." };
+  }
+  const existing = input.id ? childById(state, input.id) : null;
+  const children = state.children || [];
+  const child = normalizeChild(
+    { ...(existing || {}), ...input, id: existing?.id || (input.id && !childById(state, input.id) ? input.id : newChildId(state)), name },
+    existing ? existing.position : children.length,
+  );
+  state.children = existing ? children.map((item) => (item.id === child.id ? child : item)) : [...children, child];
+  return { ok: true, child };
+}
+
+// Planen for barnet som eier uken. Gamle uker uten barn bruker det første barnet.
+export function planFor(state, period) {
+  return childById(state, period?.childId) || childrenOf(state)[0] || normalizeChild(DEFAULT_CHILD);
 }
 
 export function setPayerOverride(state, periodId, payer) {
@@ -957,11 +1198,12 @@ export function setPayerOverride(state, periodId, payer) {
   return state;
 }
 
-export function stats(state) {
-  const earned = state.payouts.reduce((sum, item) => sum + item.amountKr, 0);
-  const paid = state.payouts.filter((item) => item.paid).reduce((sum, item) => sum + item.amountKr, 0);
+export function stats(state, childId = null) {
+  const payouts = state.payouts.filter((item) => !childId || item.childId === childId);
+  const earned = payouts.reduce((sum, item) => sum + item.amountKr, 0);
+  const paid = payouts.filter((item) => item.paid).reduce((sum, item) => sum + item.amountKr, 0);
   const pendingKr = state.instances
-    .filter((item) => item.status === "pending")
+    .filter((item) => item.status === "pending" && (!childId || item.childId === childId))
     .reduce((sum, item) => sum + item.amountKr, 0);
   return {
     earned,
@@ -971,19 +1213,20 @@ export function stats(state) {
   };
 }
 
-export function bonusProgress(state, period) {
-  if (!period) return { have: 0, need: state.settings.bonusChores, amount: state.settings.bonusAmount, awarded: false };
+export function bonusProgress(state, period, child = planFor(state, period)) {
+  if (!period) return { have: 0, need: child.bonusChores, amount: child.bonusAmount, awarded: false };
   const have = state.instances.filter((item) => item.periodId === period.id && item.status === "approved").length;
   return {
     have,
-    need: state.settings.bonusChores,
-    amount: state.settings.bonusAmount,
+    need: child.bonusChores,
+    amount: child.bonusAmount,
     awarded: !!period.bonusAwarded,
   };
 }
 
-export function periodSummaries(state, today) {
+export function periodSummaries(state, today, childId = null) {
   return Object.values(state.periods)
+    .filter((period) => !childId || period.childId === childId)
     .filter((period) => period.start <= today || state.instances.some((item) => item.periodId === period.id))
     .sort((a, b) => b.start.localeCompare(a.start))
     .map((period) => {
@@ -1000,44 +1243,52 @@ export function periodSummaries(state, today) {
     });
 }
 
-export function effectiveReminder(settings) {
+export function effectiveReminder(settings, child = {}) {
   return {
-    weekday: settings.fuglReminderWeekday == null ? settings.reminderWeekday : settings.fuglReminderWeekday,
-    hour: settings.fuglReminderHour == null ? settings.reminderHour : settings.fuglReminderHour,
+    weekday: child.reminderWeekday == null ? settings.reminderWeekday : child.reminderWeekday,
+    hour: child.reminderHour == null ? settings.reminderHour : child.reminderHour,
   };
+}
+
+export function reminderKey(childId, day) {
+  return `${childId}|${day}`;
 }
 
 // GitHub kan starte oppdraget sent eller hoppe over en kjøring.
 // Derfor sendes påminnelsen fra valgt time og inntil to timer etter, men aldri etter midnatt.
 export const REMINDER_WINDOW_HOURS = 3;
 
-export function reminderPlan(state, today, hour, weekday, force = false) {
+export function reminderPlan(state, childId, today, hour, weekday, force = false) {
   const settings = state.settings;
-  const when = effectiveReminder(settings);
-  const period = periodForDate(today, settings);
-  if (!period) return { send: false, reason: "ikke-hos-nils" };
-  if (!force && state.reminderLog.includes(today)) return { send: false, reason: "allerede-sendt" };
+  const child = childById(state, childId);
+  if (!child) return { send: false, reason: "ukjent-barn" };
+  const when = effectiveReminder(settings, child);
+  const period = periodForDate(today, child);
+  if (!period) return { send: false, reason: "ikke-hos-oss" };
+  if (!force && state.reminderLog.includes(reminderKey(childId, today))) return { send: false, reason: "allerede-sendt" };
   const late = hour - when.hour;
   const inWindow = weekday === when.weekday && late >= 0 && late < REMINDER_WINDOW_HOURS;
   if (!force && !inWindow) return { send: false, reason: "feil-tid" };
   const open = state.instances.filter((item) => item.periodId === period.id && item.status === "open");
   if (!open.length) return { send: false, reason: "ingen-apne" };
-  const topics = [settings.ntfyFugl, settings.ntfyNils, settings.ntfyMor].filter(Boolean);
+  const topics = [child.ntfyTopic, settings.ntfyNils, settings.ntfyMor].filter(Boolean);
   return {
     send: topics.length > 0,
     reason: topics.length ? "klar" : "ingen-emne",
+    childId,
     openCount: open.length,
     topics,
     title: "En liten påminnelse",
     body:
       open.length === 1
-        ? "Hei Fugl! Du har fortsatt 1 oppgave denne uken. Du rekker det."
-        : `Hei Fugl! Du har fortsatt ${open.length} oppgaver denne uken. Du rekker det.`,
+        ? `Hei ${child.name}! Du har fortsatt 1 oppgave denne uken. Du rekker det.`
+        : `Hei ${child.name}! Du har fortsatt ${open.length} oppgaver denne uken. Du rekker det.`,
   };
 }
 
-export function markReminded(state, today) {
-  if (!state.reminderLog.includes(today)) state.reminderLog.push(today);
+export function markReminded(state, childId, today) {
+  const key = reminderKey(childId, today);
+  if (!state.reminderLog.includes(key)) state.reminderLog.push(key);
   return state;
 }
 

@@ -1,8 +1,12 @@
 import {
   approvePending,
+  childById,
+  childrenOf,
+  choresFor,
   deleteChore,
   deleteDuty,
   duplicateChore,
+  dutyDone,
   markPaid,
   materialize,
   occurrenceLabel,
@@ -10,11 +14,12 @@ import {
   payerName,
   periodForDate,
   pickChore,
+  planFor,
   reorderChore,
   reorderDuty,
   reorderInstances,
   sendBack,
-  setFuglReminder,
+  setChildReminder,
   setPayerOverride,
   submitWeek,
   toggleCriterion,
@@ -22,6 +27,7 @@ import {
   toggleInstance,
   unpickChore,
   updateSettings,
+  upsertChild,
   upsertChore,
   upsertDuty,
   formatKr,
@@ -31,7 +37,18 @@ import {
 } from "./logic.js";
 import { publish } from "./notify.js";
 import { renderApp } from "./render.js";
-import { createClient, isConfigured, loadCloud, loadLocal, missingChoreAmount, redirectUrl, saveCloud, saveLocal } from "./storage.js";
+import {
+  OUTDATED_DATABASE,
+  createClient,
+  isConfigured,
+  loadCloud,
+  loadLocal,
+  missingChoreAmount,
+  outdatedDatabase,
+  redirectUrl,
+  saveCloud,
+  saveLocal,
+} from "./storage.js";
 
 const root = document.querySelector("#app");
 const ui = {
@@ -43,6 +60,8 @@ const ui = {
   preview: false,
   howtoId: null,
   roleLocal: localStorage.getItem("fugl-rolle") || "child",
+  // Barnet forelderen ser på, eller barnet som prøves i prøvemodus.
+  childId: localStorage.getItem("fugl-barn") || null,
   busy: false,
   authView: "loading",
   email: "",
@@ -79,12 +98,21 @@ function role() {
   return member?.role || null;
 }
 
+// Barnekontoen er alltid sitt eget barn. Ellers barnet som er valgt, eller det første.
+function activeChild() {
+  if (!state) return null;
+  if (mode === "cloud" && role() === "child") return childById(state, member?.childId) || null;
+  return childById(state, ui.childId) || childrenOf(state)[0] || null;
+}
+
 function viewModel() {
   return {
     mode,
     role: role(),
     today: today(),
     state,
+    child: activeChild(),
+    children: state ? childrenOf(state) : [],
     tab: ui.tab,
     screen: ui.screen,
     notice: ui.notice,
@@ -123,7 +151,7 @@ function remember() {
 
 function roleLabel(value) {
   if (value === "parent") return "Forelder";
-  if (value === "child") return "Fugl";
+  if (value === "child") return activeChild()?.name || "barn";
   return "ingen rolle";
 }
 
@@ -139,6 +167,8 @@ async function persist(before) {
     saveLocal(state);
     return;
   }
+  // Barnets endringer er allerede lagret av child_action og set_my_reminder i databasen.
+  if (role() === "child") return;
   if (role() !== "parent") {
     throw new Error(`${identityLine()} Bare en forelder kan lagre beløp og oppgaver.`);
   }
@@ -163,9 +193,21 @@ function cloudChild() {
   return mode === "cloud" && role() === "child";
 }
 
+// Feilmeldingene fra databasen starter med liten bokstav.
+function sentence(text) {
+  const value = String(text || "").trim();
+  if (!value) return "Kunne ikke lagre.";
+  const first = value.charAt(0).toUpperCase() + value.slice(1);
+  return /[.!?]$/.test(first) ? first : `${first}.`;
+}
+
 async function childDo(action, payload = {}) {
   const { error } = await client.rpc("child_action", { action, payload });
-  if (error) throw new Error(error.message || "Kunne ikke lagre.");
+  if (error) {
+    state = await loadCloud(client);
+    remember();
+    throw new Error(outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message));
+  }
   state = await loadCloud(client);
   remember();
 }
@@ -223,8 +265,11 @@ function celebrate(title, text) {
 
 function maybeCelebrateApproval() {
   if (role() !== "child" && !ui.preview) return;
+  const child = activeChild();
+  if (!child) return;
   const seen = new Set(JSON.parse(localStorage.getItem("fugl-sett-utbetaling") || "[]"));
-  const fresh = state.payouts.filter((item) => !seen.has(item.id) && Date.now() - Date.parse(item.createdAt) < 1000 * 60 * 60 * 18);
+  const fresh = state.payouts.filter((item) =>
+    item.childId === child.id && !seen.has(item.id) && Date.now() - Date.parse(item.createdAt) < 1000 * 60 * 60 * 18);
   if (!fresh.length) return;
   const amount = fresh.reduce((sum, item) => sum + item.amountKr, 0);
   fresh.forEach((item) => seen.add(item.id));
@@ -319,17 +364,29 @@ async function refreshMemberBody() {
   if (error || !data) {
     member = null;
     ui.authView = "denied";
-    ui.error = ui.error || `${ui.email || "Denne kontoen"} har ingen rolle. E-posten må ligge i familielisten som forelder eller Fugl.`;
+    ui.error = ui.error || `${ui.email || "Denne kontoen"} har ingen rolle. E-posten må ligge i familielisten som forelder eller barn.`;
     render();
     return;
   }
-  member = data;
+  member = { ...data, childId: null };
   ui.memberName = data.display_name || data.email;
-  ui.authView = "app";
   if (data.role === "child") {
+    const mine = await client.rpc("my_child_id");
+    if (mine.error) throw new Error(outdatedDatabase(mine.error) ? OUTDATED_DATABASE : sentence(mine.error.message));
+    if (!mine.data) {
+      member = null;
+      state = null;
+      baseline = null;
+      ui.authView = "denied";
+      ui.error = `${ui.email || "Kontoen"} er ikke koblet til et barn ennå. En forelder må velge barnet under Mer → Kontoer.`;
+      render();
+      return;
+    }
+    member.childId = mine.data;
     const maintained = await client.rpc("child_action", { action: "maintain", payload: {} });
-    if (maintained.error) throw new Error(maintained.error.message);
+    if (maintained.error) throw new Error(outdatedDatabase(maintained.error) ? OUTDATED_DATABASE : sentence(maintained.error.message));
   }
+  ui.authView = "app";
   state = await loadCloud(client);
   if (data.role === "parent") {
     const loaded = structuredClone(state);
@@ -395,6 +452,24 @@ function readChoreForm(form) {
     egetOmrade: Boolean(form.querySelector('[name="eget"]')?.checked),
     choiceGroup: value("group"),
     choicePick: value("pick"),
+    childId: value("who") || null,
+  };
+}
+
+function readChildForm(form) {
+  const value = (name) => form.querySelector(`[name="${name}"]`)?.value ?? "";
+  return {
+    id: form.dataset.id || undefined,
+    name: value("name"),
+    anchorDate: value("anchorDate"),
+    cycleDays: value("cycleDays"),
+    stayDays: value("stayDays"),
+    bonusChores: value("bonusChores"),
+    bonusAmount: value("bonusAmount"),
+    payerMode: value("payerMode"),
+    reminderWeekday: value("reminderWeekday") === "" || value("reminderHour") === "" ? null : value("reminderWeekday"),
+    reminderHour: value("reminderWeekday") === "" || value("reminderHour") === "" ? null : value("reminderHour"),
+    ntfyTopic: value("ntfyTopic"),
   };
 }
 
@@ -480,6 +555,12 @@ async function onAction(button) {
     ui.roleLocal = button.dataset.role;
     ui.preview = false;
     localStorage.setItem("fugl-rolle", ui.roleLocal);
+    if (button.dataset.child) chooseChild(button.dataset.child);
+    render();
+    return;
+  }
+  if (action === "pick-child") {
+    chooseChild(button.dataset.child);
     render();
     return;
   }
@@ -540,13 +621,25 @@ async function onAction(button) {
     render();
     return;
   }
+  if (action === "edit-child") {
+    ui.screen = { type: "child", child: childById(state, button.dataset.id) };
+    render();
+    return;
+  }
+  if (action === "new-child") {
+    ui.screen = { type: "child", child: null };
+    render();
+    return;
+  }
   if (action === "toggle") {
     if (cloudChild()) {
       const instance = state.instances.find((item) => item.id === button.dataset.id);
       await commit(() => childDo("set_checked", { instance_id: button.dataset.id, checked: !instance.checked }));
       return;
     }
-    await commit(() => toggleInstance(state, button.dataset.id));
+    await commit(() => {
+      if (!changed(toggleInstance(state, button.dataset.id, today()))) return false;
+    });
     return;
   }
   if (action === "criterion") {
@@ -560,7 +653,9 @@ async function onAction(button) {
       }));
       return;
     }
-    await commit(() => toggleCriterion(state, button.dataset.id, criterion));
+    await commit(() => {
+      if (!changed(toggleCriterion(state, button.dataset.id, criterion, today()))) return false;
+    });
     return;
   }
   if (action === "up" || action === "down") {
@@ -573,7 +668,7 @@ async function onAction(button) {
     return;
   }
   if (action === "pick") {
-    const current = periodForDate(today(), state.settings);
+    const current = periodForDate(today(), activeChild());
     if (cloudChild()) {
       await commit(() => childDo("pick", { period_id: current?.id, chore_id: button.dataset.id }));
       return;
@@ -593,20 +688,22 @@ async function onAction(button) {
     return;
   }
   if (action === "duty") {
+    const child = activeChild();
+    if (!child) return;
     if (cloudChild()) {
-      const done = !((state.dutyChecks[today()] || {})[button.dataset.id]);
+      const done = !dutyDone(state, child.id, today(), button.dataset.id);
       await commit(() => childDo("set_duty", { duty_id: button.dataset.id, done }));
       return;
     }
-    await commit(() => toggleDuty(state, button.dataset.id, today()));
+    await commit(() => toggleDuty(state, button.dataset.id, today(), child.id));
     return;
   }
   if (action === "chore-up" || action === "chore-down") {
-    await commit(() => reorderChore(state, button.dataset.id, action === "chore-up" ? -1 : 1));
+    await commit(() => reorderChore(state, button.dataset.id, action === "chore-up" ? -1 : 1, activeChild()?.id));
     return;
   }
   if (action === "duty-up" || action === "duty-down") {
-    await commit(() => reorderDuty(state, button.dataset.id, action === "duty-up" ? -1 : 1));
+    await commit(() => reorderDuty(state, button.dataset.id, action === "duty-up" ? -1 : 1, activeChild()?.id));
     return;
   }
   if (action === "duplicate-chore") {
@@ -643,6 +740,7 @@ async function onAction(button) {
       await commit(async () => {
         await childDo("submit_week", { period_id: button.dataset.period });
         const period = state.periods[button.dataset.period];
+        const name = activeChild()?.name || "Barnet";
         const pending = state.instances.filter((item) => item.periodId === button.dataset.period && item.status === "pending");
         const missed = state.instances.filter((item) => item.periodId === button.dataset.period && item.status === "missed" && item.submittedOn == null);
         const label = (item) => occurrenceLabel(item, state.instances.filter((row) => row.periodId === button.dataset.period), state.chores);
@@ -650,7 +748,7 @@ async function onAction(button) {
         const missedText = missed.length ? `\n\nIkke gjort, og gir ikke penger:\n${missed.map((item) => label(item)).join("\n")}` : "";
         await tell(topics(state.settings.ntfyNils, state.settings.ntfyMor), {
           title: "Venter på godkjenning",
-          body: `Fugl har sendt inn uken ${formatRange(period.start, period.end)}.\n\n${lines}${missedText}`,
+          body: `${name} har sendt inn uken ${formatRange(period.start, period.end)}.\n\n${lines}${missedText}`,
           tags: "hatched_chick",
         });
         celebrate("Sendt!", "En forelder ser på det nå.");
@@ -664,9 +762,10 @@ async function onAction(button) {
       const label = (item) => occurrenceLabel(item, weekItems, state.chores);
       const lines = result.instances.map((item) => `${label(item)} (${formatKr(item.amountKr)})`).join("\n");
       const missed = result.missed?.length ? `\n\nIkke gjort, og gir ikke penger:\n${result.missed.map((item) => label(item)).join("\n")}` : "";
+      const period = state.periods[button.dataset.period];
       await tell(topics(state.settings.ntfyNils, state.settings.ntfyMor), {
         title: "Venter på godkjenning",
-        body: `Fugl har sendt inn uken ${formatRange(state.periods[button.dataset.period].start, state.periods[button.dataset.period].end)}.\n\n${lines}${missed}`,
+        body: `${planFor(state, period).name} har sendt inn uken ${formatRange(period.start, period.end)}.\n\n${lines}${missed}`,
         tags: "hatched_chick",
       });
       celebrate("Sendt!", "En forelder ser på det nå.");
@@ -679,14 +778,15 @@ async function onAction(button) {
       if (!changed(result)) return false;
       const payout = result.payout;
       const period = state.periods[payout.periodId];
+      const child = planFor(state, period);
       const detail = payout.detail.map((item) => `${item.title}: ${formatKr(item.amountKr)}`).join("\n");
       const bonus = payout.bonusKr ? `\nBonus: ${formatKr(payout.bonusKr)}` : "";
       await tell([payout.payer === "mor" ? state.settings.ntfyMor : state.settings.ntfyNils], {
-        title: "Fugl skal ha penger",
+        title: `${child.name} skal ha penger`,
         body: `Godkjent for ${formatRange(period.start, period.end)}.\n\n${detail}${bonus}\n\nÅ betale: ${formatKr(payout.amountKr)}. ${payerName(payout.payer)} betaler.`,
         tags: "moneybag",
       });
-      await tell([state.settings.ntfyFugl], {
+      await tell([child.ntfyTopic], {
         title: "Godkjent",
         body: `Så fint! Du fikk ${formatKr(payout.amountKr)}.`,
         tags: "tada",
@@ -698,27 +798,22 @@ async function onAction(button) {
     await commit(() => markPaid(state, button.dataset.id));
     return;
   }
-  if (action === "save-reminder") {
+  if (action === "save-reminder" || action === "clear-reminder") {
+    const child = activeChild();
+    if (!child) return;
+    const clear = action === "clear-reminder";
+    const weekday = clear ? null : Number(document.querySelector("#remind-day").value);
+    const hour = clear ? null : Number(document.querySelector("#remind-hour").value);
     await commit(async () => {
-      const weekday = Number(document.querySelector("#remind-day").value);
-      const hour = Number(document.querySelector("#remind-hour").value);
-      setFuglReminder(state, weekday, hour);
-      if (mode === "cloud") {
+      if (cloudChild()) {
         const { error } = await client.rpc("set_my_reminder", { weekday, hour });
-        if (error) throw error;
+        if (error) throw new Error(outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message));
+        state = await loadCloud(client);
+        remember();
+      } else {
+        setChildReminder(state, child.id, weekday, hour);
       }
-      ui.notice = "Påminnelsen er lagret.";
-    });
-    return;
-  }
-  if (action === "clear-reminder") {
-    await commit(async () => {
-      state.settings.fuglReminderWeekday = null;
-      state.settings.fuglReminderHour = null;
-      if (mode === "cloud") {
-        const { error } = await client.rpc("set_my_reminder", { weekday: null, hour: null });
-        if (error) throw error;
-      }
+      ui.notice = clear ? "Du bruker foreldrenes tid." : "Påminnelsen er lagret.";
     });
     return;
   }
@@ -727,7 +822,7 @@ async function onAction(button) {
       const settings = readSettings(document.querySelector("[data-form=save-settings]"));
       updateSettings(state, settings);
       await persist();
-      const sent = await publish(topics(state.settings.ntfyNils, state.settings.ntfyMor, state.settings.ntfyFugl), {
+      const sent = await publish(topics(state.settings.ntfyNils, state.settings.ntfyMor, ...childrenOf(state).map((child) => child.ntfyTopic)), {
         title: "Test fra Fugleappen",
         body: "Varslet virker. Da er telefonen klar.",
         tags: "hatched_chick",
@@ -744,7 +839,7 @@ function confirmSubmit(periodId) {
   const period = state.periods[periodId];
   if (!period) return false;
   const unchecked = state.instances.filter((item) => item.periodId === periodId && item.status === "open" && !item.checked).length;
-  const shortGroup = groupsOf(state.chores).some((group) => (period.picks[group.name] || []).length < group.pick);
+  const shortGroup = groupsOf(choresFor(state, period.childId)).some((group) => (period.picks?.[group.name] || []).length < group.pick);
   if (!unchecked && !shortGroup) return true;
   return window.confirm("Noen oppgaver er ikke gjort. De blir stengt og gir ingen penger. Vil du sende inn uken likevel?");
 }
@@ -797,7 +892,7 @@ async function onSubmit(form) {
   const kind = form.dataset.form;
   if (kind === "add-chore") {
     await commit(() => {
-      const result = upsertChore(state, { title: form.title.value, amountKr: form.amount.value });
+      const result = upsertChore(state, { title: form.title.value, amountKr: form.amount.value, childId: activeChild()?.id });
       if (!changed(result)) return false;
       form.reset();
     });
@@ -805,7 +900,7 @@ async function onSubmit(form) {
   }
   if (kind === "add-duty") {
     await commit(() => {
-      const result = upsertDuty(state, { title: form.title.value });
+      const result = upsertDuty(state, { title: form.title.value, childId: activeChild()?.id });
       if (!changed(result)) return false;
     });
     return;
@@ -824,9 +919,24 @@ async function onSubmit(form) {
   }
   if (kind === "save-duty") {
     await commit(() => {
-      const result = upsertDuty(state, { id: form.dataset.id || undefined, position: form.dataset.position === "" ? undefined : Number(form.dataset.position), title: form.title.value });
+      const result = upsertDuty(state, {
+        id: form.dataset.id || undefined,
+        position: form.dataset.position === "" ? undefined : Number(form.dataset.position),
+        title: form.title.value,
+        childId: form.querySelector('[name="who"]')?.value || null,
+      });
       if (!changed(result)) return false;
       ui.screen = null;
+    });
+    return;
+  }
+  if (kind === "save-child") {
+    await commit(() => {
+      const result = upsertChild(state, readChildForm(form));
+      if (!changed(result)) return false;
+      chooseChild(result.child.id);
+      ui.screen = null;
+      ui.notice = form.dataset.id ? `${result.child.name} er lagret.` : `${result.child.name} er lagt til. Legg inn oppgaver under Oppgaver.`;
     });
     return;
   }
@@ -844,8 +954,14 @@ async function onSubmit(form) {
         ui.error = "Skriv en ekte e-postadresse.";
         return false;
       }
+      const role = form.role.value === "child" ? "child" : "parent";
+      const childId = role === "child" ? form.childId?.value || childrenOf(state)[0]?.id || null : null;
+      if (role === "child" && !childById(state, childId)) {
+        ui.error = "Legg til barnet under Barna først, og velg det her.";
+        return false;
+      }
       state.allowedEmails = state.allowedEmails.filter((item) => item.email !== email);
-      state.allowedEmails.push({ email, role: form.role.value, displayName: form.displayName.value.trim() });
+      state.allowedEmails.push({ email, role, displayName: form.displayName.value.trim(), childId });
     });
     return;
   }
@@ -854,34 +970,33 @@ async function onSubmit(form) {
     await commit(async () => {
       const result = sendBack(state, form.dataset.period, ids, form.note.value, today());
       if (!changed(result)) return false;
-      const period = state.periods[form.dataset.period];
+      const child = planFor(state, state.periods[form.dataset.period]);
       const weekItems = state.instances.filter((item) => item.periodId === form.dataset.period);
       const names = result.instances.map((item) => occurrenceLabel(item, weekItems, state.chores)).join(", ");
       const ending = result.missed ? " Uken er over, så dette gir ingen penger." : " Du kan rette det og sende inn på nytt.";
-      await tell([state.settings.ntfyFugl], {
+      await tell([child.ntfyTopic], {
         title: "Se på oppgaven igjen",
         body: `${result.note}\n\nGjelder: ${names}.${ending}`,
         tags: "pencil",
       });
-      ui.notice = result.missed ? "Uken er over. Oppgavene gir ingen penger." : "Sendt tilbake til Fugl.";
+      ui.notice = result.missed ? "Uken er over. Oppgavene gir ingen penger." : `Sendt tilbake til ${child.name}.`;
     });
   }
 }
 
 function readSettings(form) {
   return {
-    bonusChores: form.bonusChores.value,
-    bonusAmount: form.bonusAmount.value,
-    anchorDate: form.anchorDate.value,
-    cycleDays: form.cycleDays.value,
-    stayDays: form.stayDays.value,
-    payerMode: form.payerMode.value,
     reminderWeekday: form.reminderWeekday.value,
     reminderHour: form.reminderHour.value,
     ntfyNils: form.ntfyNils.value,
     ntfyMor: form.ntfyMor.value,
-    ntfyFugl: form.ntfyFugl.value,
   };
+}
+
+function chooseChild(id) {
+  if (!id) return;
+  ui.childId = id;
+  localStorage.setItem("fugl-barn", id);
 }
 
 function startConfetti() {
@@ -935,7 +1050,7 @@ if ("serviceWorker" in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadController || reloading) return;
-    if (document.querySelector("[data-form='save-chore'], [data-form='save-duty']")) return;
+    if (document.querySelector("[data-form='save-chore'], [data-form='save-duty'], [data-form='save-child']")) return;
     reloading = true;
     location.reload();
   });

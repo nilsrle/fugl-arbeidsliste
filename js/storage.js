@@ -1,4 +1,4 @@
-import { blankState, normalizeSettings } from "./logic.js";
+import { blankState, normalizeChild, normalizeSettings, upgradeLegacyState } from "./logic.js";
 import {
   choreFromRow,
   dutyFromRow,
@@ -24,12 +24,16 @@ function asArray(value, fallback) {
   return Array.isArray(value) ? value : fallback;
 }
 
-export function hydrate(parsed) {
+export function hydrate(raw) {
   const state = blankState();
-  if (!parsed || typeof parsed !== "object") return state;
+  if (!raw || typeof raw !== "object") return state;
+  const parsed = upgradeLegacyState(raw);
   state.settings = normalizeSettings(parsed.settings || {});
+  const children = asArray(parsed.children, []).map((child, index) => normalizeChild(child, index));
+  if (children.length) state.children = children;
   state.chores = asArray(parsed.chores, state.chores).map((chore) => choreFromRow({
     id: chore.id,
+    child_id: chore.childId ?? chore.child_id ?? null,
     title: chore.title,
     amount_kr: chore.amountKr ?? chore.amount_kr ?? 0,
     position: chore.position ?? 0,
@@ -43,6 +47,7 @@ export function hydrate(parsed) {
   }));
   state.duties = asArray(parsed.duties, []).map((duty) => dutyFromRow({
     id: duty.id,
+    child_id: duty.childId ?? duty.child_id ?? null,
     title: duty.title,
     position: duty.position ?? 0,
     active: duty.active,
@@ -51,6 +56,7 @@ export function hydrate(parsed) {
   for (const period of Object.values(parsed.periods || {})) {
     const normalized = periodFromRow({
       id: period.id,
+      child_id: period.childId || period.child_id || null,
       start_date: period.start || period.start_date,
       end_date: period.end || period.end_date,
       period_index: period.index ?? period.period_index ?? 0,
@@ -68,8 +74,11 @@ export function hydrate(parsed) {
   state.instances = asArray(parsed.instances, []).map((item) => instanceFromRow({
     id: item.id,
     period_id: item.periodId || item.period_id,
+    child_id: item.childId || item.child_id || null,
     chore_id: item.choreId || item.chore_id || null,
     origin_period_id: item.originPeriodId || item.origin_period_id,
+    shared: item.shared,
+    taken_by: item.takenBy || item.taken_by || null,
     title: item.title,
     amount_kr: item.amountKr ?? item.amount_kr ?? 0,
     done_criteria: item.doneCriteria || item.done_criteria || [],
@@ -87,6 +96,7 @@ export function hydrate(parsed) {
   state.payouts = asArray(parsed.payouts, []).map((item) => payoutFromRow({
     id: item.id,
     period_id: item.periodId || item.period_id,
+    child_id: item.childId || item.child_id || null,
     amount_kr: item.amountKr ?? item.amount_kr ?? 0,
     bonus_kr: item.bonusKr ?? item.bonus_kr ?? 0,
     chore_kr: item.choreKr ?? item.chore_kr ?? 0,
@@ -102,6 +112,7 @@ export function hydrate(parsed) {
     email: item.email,
     role: item.role,
     display_name: item.displayName || item.display_name || "",
+    child_id: item.childId || item.child_id || null,
   }));
   return state;
 }
@@ -203,8 +214,9 @@ export function planCloudSave(beforeState, afterState) {
   const after = tablesFromState(afterState);
   const before = beforeState
     ? tablesFromState(beforeState)
-    : { chores: [], duties: [], periods: [], instances: [], payouts: [], dutyChecks: [], emails: [], settings: null };
+    : { children: [], chores: [], duties: [], periods: [], instances: [], payouts: [], dutyChecks: [], emails: [], settings: null };
   return {
+    children: rowDiff(before.children, after.children),
     chores: rowDiff(before.chores, after.chores),
     duties: rowDiff(before.duties, after.duties),
     periods: rowDiff(before.periods, after.periods),
@@ -246,9 +258,18 @@ async function applyPlan(client, table, diff, key = "id") {
   }
 }
 
+// Svarer databasen at children-tabellen eller en ny kolonne mangler, er ikke schema.sql kjørt etter oppdateringen.
+export function outdatedDatabase(error) {
+  const text = [error?.code, error?.message, error?.details, error?.hint].filter(Boolean).join(" ");
+  return /42P01|42703|PGRST204|PGRST205|schema cache|does not exist|children|child_id/i.test(text);
+}
+
+export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjonen av appen. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.";
+
 export async function loadCloud(client) {
-  const [settings, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails] = await Promise.all([
+  const [settings, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails] = await Promise.all([
     client.from("settings").select("*").eq("id", 1).maybeSingle(),
+    client.from("children").select("*").order("position"),
     client.from("chores").select("*"),
     client.from("duties").select("*"),
     client.from("periods").select("*"),
@@ -258,7 +279,8 @@ export async function loadCloud(client) {
     client.from("reminder_log").select("*"),
     client.from("allowed_emails").select("*"),
   ]);
-  for (const result of [settings, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails]) {
+  for (const result of [settings, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails]) {
+    if (result.error && outdatedDatabase(result.error)) throw new Error(OUTDATED_DATABASE);
     if (result.error) throw result.error;
   }
   if (!settings.data) {
@@ -267,6 +289,7 @@ export async function loadCloud(client) {
   const { stateFromTables } = await import("./map.js");
   return stateFromTables({
     settings: settings.data,
+    children: children.data,
     chores: chores.data,
     duties: duties.data,
     periods: periods.data,
@@ -280,6 +303,7 @@ export async function loadCloud(client) {
 
 export async function saveCloud(client, beforeState, afterState) {
   const plan = planCloudSave(beforeState, afterState);
+  await applyPlan(client, "children", plan.children);
   await applyPlan(client, "chores", plan.chores);
   await applyPlan(client, "duties", plan.duties);
   await applyPlan(client, "periods", plan.periods);

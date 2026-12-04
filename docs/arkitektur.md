@@ -6,20 +6,23 @@ Appen er statiske filer. Det finnes ingen pakker i nettleseren utover `supabase-
 
 Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 
-- `settings` med `anchorDate`, `cycleDays`, `stayDays`, `bonusAmount`, `bonusChores`, `payerMode` og påminnelse
-- `chores` katalogen foreldrene redigerer
-- `duties` hverdagsplikter
-- `periods` nøklet på startdato, for eksempel `2026-11-27`
-- `instances` radene Fugl ser i en uke
-- `payouts`, `dutyChecks`, `reminderLog`, `allowedEmails`
+- `settings` med det som gjelder hele familien: standard påminnelse, `ntfyNils` og `ntfyMor`
+- `children` med `id`, `name`, `position`, `anchorDate`, `cycleDays`, `stayDays`, `bonusAmount`, `bonusChores`, `payerMode`, egen påminnelse og `ntfyTopic`
+- `chores` katalogen foreldrene redigerer. `childId` tom betyr felles
+- `duties` hverdagsplikter. `childId` tom betyr alle barna
+- `periods` nøklet på barn og startdato, for eksempel `fugl_2026-11-27`
+- `instances` radene barnet ser i en uke, med `childId`, `shared` og `takenBy`
+- `payouts` med `childId`, `dutyChecks[barn][dag][plikt]`, `reminderLog` med `barn|dag`, `allowedEmails` med `childId` for barnekontoer
 
-`materialize(state, today)` oppretter manglende perioder frem til i dag, lager åpne instanser for aktive uker og stenger uker som er over. Den endrer ikke beløp i katalogen tilbake til standardverdiene.
+`materialize(state, today)` går gjennom hvert barn. Den oppretter manglende perioder frem til i dag etter barnets plan, lager åpne instanser for aktive uker og stenger uker som er over. En felles oppgave som et søsken allerede har tatt i en uke som overlapper, kommer inn som `taken`. Den endrer ikke beløp i katalogen tilbake til standardverdiene.
+
+`upgradeLegacyState` i `js/logic.js` flytter data fra før flere barn, for eksempel i `localStorage`: innstillingene blir barnet Fugl, og ukene får ny id. `hydrate` i `js/storage.js` kaller den.
 
 `js/map.js` oversetter mellom dette objektet og radene i Postgres. `planCloudSave` i `js/storage.js` sammenligner før og etter. Bare rader som faktisk er endret, sendes.
 
 ## Hvem som skriver
 
-| Handling | Prøvemodus | Forelder i skyen | Fugl i skyen |
+| Handling | Prøvemodus | Forelder i skyen | Barn i skyen |
 | --- | --- | --- | --- |
 | Endre katalog, beløp, innstillinger | `localStorage` | `saveCloud` | ikke lov |
 | Huke av, velge, sende inn uke | `localStorage` | Bare forhåndsvisning, lagres ikke | `child_action` |
@@ -33,30 +36,47 @@ Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 
 `member_role()` er `security definer`. Den kobler `members` med `allowed_emails` på e-post og returnerer `allowed.role` for `auth.uid()`. Uten treff i familielisten er rollen tom.
 
-- Lesing: alle medlemmer.
+- Lesing: en forelder leser alt. Et barn leser sin egen rad i `children` og sine egne rader i `periods`, `chore_instances`, `payouts`, `duty_checks` og `reminder_log`. Det leser sine egne og de felles `chores` og `duties`, bare sin egen konto i `allowed_emails` og bare seg selv i `members`. `sees_child(target)` er sann for en forelder, og for barnet når `target = my_child_id()`.
+- `my_child_id()` slår opp `allowed_emails.child_id` for den innloggede barnekontoen.
 - Katalog, plikter, innstillinger, utbetalinger, tillatte e-poster: skriving bare for `parent`.
 - Perioder og instanser: direkte skriving bare for `parent`. Barnet bruker `child_action`.
 - Triggere på `chore_instances` og `periods` slipper en forelder gjennom. For et barn fryser de beløp, tittel og godkjenning. Et barn kan ikke sette status til `approved`.
-- `anon` har ingen tabellrettigheter og kan ikke kalle noen RPC. Postgres gir `public` rett til å kalle nye funksjoner, og Supabase gir `anon` det samme. Nederst i `schema.sql` tas `execute` fra begge for `member_role`, `set_my_reminder`, `claim_membership`, `maintain_periods` og `child_action`.
+- `anon` har ingen tabellrettigheter og kan ikke kalle noen RPC. Postgres gir `public` rett til å kalle nye funksjoner, og Supabase gir `anon` det samme. Nederst i `schema.sql` tas `execute` fra begge for `member_role`, `my_child_id`, `sees_child`, `set_my_reminder`, `claim_membership`, `maintain_periods` og `child_action`. `shared_claimer` og `apply_checked` tas også fra `authenticated`, så bare funksjonene i filen kan bruke dem.
 - `maintain_periods` krever et medlem når det finnes en bruker. Uten bruker slipper den bare gjennom med service-nøkkelen (rollen `service_role` i `request.jwt.claims`) eller uten JWT, som i SQL Editor. Flagget `fugl.trusted` settes først etter sjekken.
+
+## Fra ett barn til flere
+
+Første gang `schema.sql` fra 1.1.0 kjøres, finnes ingen rad i `children`. Da lages barnet `fugl` av de gamle kolonnene i `settings` (ukeplan, bonus, betaler, `fugl_reminder_*`, `ntfy_fugl`), og alle oppgaver og plikter får `child_id = 'fugl'`. De gamle kolonnene står igjen, men brukes ikke. Deretter:
+
+- Uker, instanser, utbetalinger, plikter og påminnelser uten barn får barnet til uken, ellers det første barnet.
+- Har familien bare ett barn, kobles barnekontoer uten barn til det.
+- Uker med en ren dato som id (`^\d{4}-\d{2}-\d{2}$`) får barnet foran, og `period_id` og `origin_period_id` følger med. Fremmednøkkelen fra instansene er `on update cascade`.
+- `duty_checks.id` blir `plikt|barn|dag`. `reminder_log` får primærnøkkel `(child_id, day)`.
+- `child_id` blir `not null` på uker, instanser, utbetalinger, plikter og påminnelser. En gammel app i hurtigbufferen som ikke kjenner barna, blir avvist i stedet for å lage uker uten barn.
+
+Alt er skrevet slik at en ny kjøring ikke endrer noe. Migreringstesten sjekker det.
 
 Standardoppgavene og eksempeladressene legges bare inn når `settings` ikke har noen rad, altså første gang. Å kjøre filen på nytt setter ikke beløpene tilbake og legger ikke tilbake oppgaver eller adresser som er slettet. Utbetalinger, uker, godkjenninger, hverdagsplikter og påminnelsesloggen har ingen setninger i filen som endrer eksisterende rader.
 
 ## `child_action`
 
-Bare rollen `child`. Den kaller `maintain_periods` først. Handlinger: `maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`. Innsending følger de samme reglene som `submitWeek` i `js/logic.js`: avhuket blir `pending`, resten av de åpne blir `missed`, uken stenges.
+Bare rollen `child`, og bare med et barn fra `my_child_id()`. Uten barn kaster den «kontoen er ikke koblet til et barn». Den kaller `maintain_periods` først. Handlinger: `maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`. Hvert oppslag har `child_id = me`, så et barn kan ikke røre et søskens rader. `pick` godtar bare barnets egne oppgaver. `set_duty` godtar barnets egne og de felles pliktene. Innsending følger de samme reglene som `submitWeek` i `js/logic.js`: avhuket blir `pending`, resten av de åpne blir `missed`, uken stenges. `taken` blir stående.
+
+Avhuking går gjennom `apply_checked`. For en felles oppgave låses først alle kopiene i fast rekkefølge, så to søsken ikke kan ta den samtidig. Har et søsken tatt den (`shared_claimer`: avhuket og åpen, venter eller godkjent i en uke som overlapper), kaster den. Ellers blir søskens åpne kopier `taken`. Fjernes haken, åpnes kopiene som barnet tok, hvis søskens uke ikke er stengt og ikke er over.
+
+`maintain_periods` går gjennom hvert barn i `children`. Den lager barnets uke med id `barn_dato`, og instanser for barnets egne og de felles oppgavene. En felles oppgave et søsken allerede har tatt, kommer inn som `taken`.
 
 ## Skjermer
 
 `js/render.js` velger visning fra `role` og `preview`.
 
-Barnets fane `oppgaver` har samme topp som Meg: ikon, «Hei, Fugl» og fuglen, med easter egget «Du er en fugl!». Under det ligger ukesbanner og gjøremålslisten, pluss «Fullfør uke» når uken er åpen og har åpne oppgaver. Før noe er huket av, står det «Huk av det du har gjort» på den grå knappen. Fanen `meg` har streak, penger, fuglen, forklaringene, påminnelsen og innloggingslinjen. Docken er `nav.dock.two` og er festet til bunnen.
+Barnets fane `oppgaver` har samme topp som Meg: ikon, «Hei, {navn}» og fuglen, med easter egget «Du er en fugl!». Under det ligger ukesbanner og gjøremålslisten, pluss «Fullfør uke» når uken er åpen og har åpne oppgaver. Før noe er huket av, står det «Huk av det du har gjort» på den grå knappen. Fanen `meg` har streak, penger, fuglen, forklaringene, påminnelsen og innloggingslinjen. Docken er `nav.dock.two` og er festet til bunnen.
 
-Forelder har dock med Oppgaver, Godkjenn, Penger, Uker og Mer. Oppgavelisten åpner et skjema. Beløpsfeltet heter `amount`. Lagre sender skjemaet `save-chore`.
+Forelder har dock med Oppgaver, Godkjenn, Penger, Uker og Mer. Med flere barn står barnevelgeren `nav.kids` over Oppgaver, Penger og Uker. Godkjenn viser alle barna med navn. Mer har Barna (skjemaet `save-child`), Familien (`save-settings`) og Kontoer (`add-email` med barn). Oppgavelisten åpner et skjema. Beløpsfeltet heter `amount`, og «Hvem gjør den?» heter `who`. Lagre sender skjemaet `save-chore`.
 
 ## Service worker
 
-`sw.js` bruker `skipWaiting` og `clients.claim`. Nettverkskall til html, js, css og manifest går med `cache: "no-cache"`, så GitHub Pages sitt `max-age=600` ikke blir stående. Er telefonen offline, brukes den lagrede kopien. `CACHE` er `fugl-v11`. `index.html` har et importkart som gir `app.js`, `storage.js`, `logic.js`, `map.js`, `render.js`, `bird.js`, `notify.js` og `config.js` adressen `?v=11`. Uten det henter `app.js` `storage.js` uten versjon, og den gamle workeren eller HTTP-cachen kan levere den forrige lagringskoden.
+`sw.js` bruker `skipWaiting` og `clients.claim`. Nettverkskall til html, js, css og manifest går med `cache: "no-cache"`, så GitHub Pages sitt `max-age=600` ikke blir stående. Er telefonen offline, brukes den lagrede kopien. `CACHE` er `fugl-v12`. `index.html` har et importkart som gir `app.js`, `storage.js`, `logic.js`, `map.js`, `render.js`, `bird.js`, `notify.js` og `config.js` adressen `?v=12`. Uten det henter `app.js` `storage.js` uten versjon, og den gamle workeren eller HTTP-cachen kan levere den forrige lagringskoden.
 
 Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount` fra selve inputen, `upsertChore` setter `amountKr`, og et øyeblikksbilde tatt før endringen brukes som `before` i `planCloudSave`. Deler `before` og `after` samme objekt, blir diffen tom, ingenting sendes, og appen ville sagt «Lagret.» uten å røre `amount_kr`. `choreToRow` skriver kolonnen `amount_kr`, og `saveCloud` upsert-er raden i `public.chores` med `onConflict: id`. Svaret fra `.select()` må inneholde alle radene, og `amount_kr` må være det samme heltallet som ble sendt. `null` er ikke 0. Tom liste, som PostgREST gir når 0 rader treffes, er en feil. Før skrivingen sjekkes `member_role()`. Appen kan vise forelder fra `members.role` selv om den funksjonen ikke returnerer `parent`, og da oppdateres 0 rader uten at Postgres kaster.
 
@@ -66,14 +86,16 @@ Lagring av et beløp går slik: skjemaet `save-chore` leser feltet `amount` fra 
 
 ## Påminnelse
 
-`.github/workflows/reminder.yml` kjører `scripts/remind.mjs` 17 og 47 minutter over hver time med `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY`. GitHub kan starte en planlagt kjøring sent eller hoppe over den, og har mest kø på hel time. `concurrency: reminder` gjør at to kjøringer aldri går samtidig. Skriptet kaller `maintain_periods` og sender ntfy når `reminderPlan` sier at klokken er innenfor vinduet: valgt ukedag, fra valgt time og `REMINDER_WINDOW_HOURS` (3) timer frem, aldri etter midnatt. `reminder_log` har dagen, så påminnelsen går bare én gang. Mangler hemmelighetene, skriver skriptet `::warning::` og avslutter uten feil. Manuell kjøring setter `FORCE=1` og varsler selv om klokken ikke er inne, uten å bruke opp dagens påminnelse.
+`.github/workflows/reminder.yml` kjører `scripts/remind.mjs` 17 og 47 minutter over hver time med `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY`. GitHub kan starte en planlagt kjøring sent eller hoppe over den, og har mest kø på hel time. `concurrency: reminder` gjør at to kjøringer aldri går samtidig. Skriptet kaller `maintain_periods` og går gjennom hvert barn. Det sender ntfy til barnets emne og foreldrenes når `reminderPlan` sier at klokken er innenfor vinduet: barnets ukedag og time (eller familiens), fra valgt time og `REMINDER_WINDOW_HOURS` (3) timer frem, aldri etter midnatt. `reminder_log` har barn og dag, så hvert barn får påminnelsen bare én gang. Svarer ikke ntfy for ett barn, prøves de andre likevel, og kjøringen feiler til slutt. Mangler hemmelighetene, skriver skriptet `::warning::` og avslutter uten feil. Manuell kjøring setter `FORCE=1` og varsler selv om klokken ikke er inne, uten å bruke opp dagens påminnelse.
 
 ## Tester
 
 `npm test` kjører Node sitt innebygde testløp. Domenetester ligger i `js/logic.test.js`. `js/storage.test.js` kjører `saveCloud` mot en falsk klient: nytt beløp skal sendes, tomt upsert-svar og RLS-feil skal kaste, og en sletting som alt er borte skal gå gjennom.
 
-`npm run test:db` kjører `scripts/test-db.sh` mot en vanlig Postgres. `supabase/test/supabase.sql` lager det Supabase har fra før: rollene `anon`, `authenticated` og `service_role`, `auth.users` og `auth.uid()`, og de samme standardrettighetene som gir `anon` tilgang til alt nytt i `public`. Uten de standardrettighetene ville testene ikke sett hullet i `maintain_periods`. Deretter kjøres `schema.sql` to ganger, så testfilene i nummerrekkefølge, så `schema.sql` en gang til oppå dataene, og til slutt `*etter-ny-kjoring*.sql`.
+`npm run test:db` kjører `scripts/test-db.sh` mot en vanlig Postgres. `supabase/test/supabase.sql` lager det Supabase har fra før: rollene `anon`, `authenticated` og `service_role`, `auth.users` og `auth.uid()`, og de samme standardrettighetene som gir `anon` tilgang til alt nytt i `public`. Uten de standardrettighetene ville testene ikke sett hullet i `maintain_periods`. Deretter kjøres `schema.sql` to ganger, så testfilene i nummerrekkefølge, så `schema.sql` en gang til oppå dataene, og til slutt `*etter-ny-kjoring*.sql`. Testene setter Fugls ankerdato til dagens dato, så de ikke avhenger av når de kjøres.
 
-En test bytter bruker med `set role` og `test.login(uid, rolle)`, som setter `request.jwt.claims` slik PostgREST gjør. `test.ok` kaster hvis betingelsen ikke er sann. `test.throws` kaster hvis setningen *ikke* feiler. Første feil stopper kjøringen med `TEST FEILET: ...`.
+Migreringstesten bruker en egen database. Den kjører `supabase/test/fixtures/schema-1.0.12.sql`, legger inn gamle data med `migrering/01-gammel.sql`, kjører den nye `schema.sql` og sjekker med `migrering/02-sjekk.sql`. Så kjøres `schema.sql` og sjekken en gang til.
+
+En test bytter bruker med `set role` og `test.login(uid, rolle)`, som setter `request.jwt.claims` slik PostgREST gjør. `test.ok` kaster hvis betingelsen ikke er sann. `test.throws` kaster hvis setningen *ikke* feiler. `test.throws_with` krever i tillegg at feilmeldingen inneholder en bestemt tekst. Første feil stopper kjøringen med `TEST FEILET: ...`.
 
 `.github/workflows/test.yml` kjører begge testene mot en Postgres 16-tjeneste ved push til `main` og i pull requests. `pages.yml` kjører `npm test` før opplastingen.

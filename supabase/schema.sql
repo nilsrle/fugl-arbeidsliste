@@ -2,6 +2,8 @@
 -- Kjør hele filen i Supabase → SQL Editor.
 -- Bytt ut de tre eksempel-e-postene nederst FØR noen logger inn.
 -- Du kan kjøre filen på nytt. Det som allerede finnes, blir ikke overskrevet.
+-- Fra 1.1.0 kan familien ha flere barn. Første gang filen kjøres etter det, blir alt som finnes
+-- barnet «fugl» sitt, og ukene får nye id-er (2026-11-27 blir fugl_2026-11-27).
 
 create table if not exists public.allowed_emails (
   email text primary key,
@@ -116,6 +118,40 @@ create table if not exists public.reminder_log (
   day date primary key
 );
 
+-- Hvert barn har sin egen ukeplan, bonus, betaler, påminnelse og varslingsemne.
+create table if not exists public.children (
+  id text primary key,
+  name text not null,
+  position int not null default 0,
+  anchor_date date not null default '2026-11-27',
+  cycle_days int not null default 14 check (cycle_days between 2 and 60),
+  stay_days int not null default 7 check (stay_days >= 0),
+  bonus_amount int not null default 50 check (bonus_amount >= 0),
+  bonus_chores int not null default 3 check (bonus_chores >= 0),
+  payer_mode text not null default 'nils' check (payer_mode in ('nils', 'mor', 'alternate_nils', 'alternate_mor')),
+  reminder_weekday int check (reminder_weekday between 0 and 6),
+  reminder_hour int check (reminder_hour between 0 and 23),
+  ntfy_topic text not null default ''
+);
+
+-- Barnekontoen i familielisten peker på barnet. For en forelder er den tom.
+alter table public.allowed_emails add column if not exists child_id text references public.children (id) on delete set null;
+-- Tom child_id på en oppgave eller plikt betyr felles.
+alter table public.chores add column if not exists child_id text references public.children (id);
+alter table public.duties add column if not exists child_id text references public.children (id);
+alter table public.periods add column if not exists child_id text references public.children (id);
+alter table public.chore_instances add column if not exists child_id text references public.children (id);
+-- Felles oppgave: den som huker av først, tar den. Søsken med uke samtidig får status taken.
+alter table public.chore_instances add column if not exists shared boolean not null default false;
+alter table public.chore_instances add column if not exists taken_by text;
+alter table public.payouts add column if not exists child_id text references public.children (id);
+alter table public.duty_checks add column if not exists child_id text references public.children (id);
+alter table public.reminder_log add column if not exists child_id text references public.children (id);
+
+alter table public.chore_instances drop constraint if exists chore_instances_status_check;
+alter table public.chore_instances add constraint chore_instances_status_check
+  check (status in ('open', 'pending', 'approved', 'missed', 'taken'));
+
 alter table public.allowed_emails enable row level security;
 alter table public.members enable row level security;
 alter table public.settings enable row level security;
@@ -126,6 +162,7 @@ alter table public.chore_instances enable row level security;
 alter table public.payouts enable row level security;
 alter table public.duty_checks enable row level security;
 alter table public.reminder_log enable row level security;
+alter table public.children enable row level security;
 
 create or replace function public.member_role()
 returns text
@@ -138,6 +175,32 @@ as $$
   from public.members
   join public.allowed_emails allowed on lower(allowed.email) = lower(members.email)
   where members.user_id = auth.uid()
+$$;
+
+-- Barnet den innloggede barnekontoen hører til. Tom for foreldre.
+create or replace function public.my_child_id()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select allowed.child_id
+  from public.members
+  join public.allowed_emails allowed on lower(allowed.email) = lower(members.email)
+  where members.user_id = auth.uid() and allowed.role = 'child'
+$$;
+
+-- Forelder ser alle barna. Et barn ser bare seg selv.
+create or replace function public.sees_child(target text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(public.member_role() = 'parent', false)
+    or (target is not null and target = public.my_child_id())
 $$;
 
 create or replace function public.handle_new_user()
@@ -173,21 +236,23 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  me text := public.my_child_id();
 begin
-  if public.member_role() is null then
-    raise exception 'ikke medlem';
+  if public.member_role() is distinct from 'child' or me is null then
+    raise exception 'bare et barn kan velge sin egen påminnelse';
   end if;
   if weekday is null or hour is null then
-    update public.settings set fugl_reminder_weekday = null, fugl_reminder_hour = null where id = 1;
+    update public.children set reminder_weekday = null, reminder_hour = null where id = me;
     return;
   end if;
   if weekday < 0 or weekday > 6 or hour < 0 or hour > 23 then
     raise exception 'ugyldig tid';
   end if;
-  update public.settings
-    set fugl_reminder_weekday = weekday,
-        fugl_reminder_hour = hour
-    where id = 1;
+  update public.children
+    set reminder_weekday = weekday,
+        reminder_hour = hour
+    where id = me;
 end;
 $$;
 
@@ -298,11 +363,13 @@ revoke all on all tables in schema public from anon;
 drop policy if exists members_read on public.members;
 create policy members_read on public.members
   for select to authenticated
-  using (user_id = auth.uid() or public.member_role() is not null);
+  using (user_id = auth.uid() or public.member_role() = 'parent');
 
+-- Foreldre ser hele listen. Et barn ser bare kontoen som hører til seg selv, ikke søsknenes.
 drop policy if exists emails_read on public.allowed_emails;
 create policy emails_read on public.allowed_emails
-  for select to authenticated using (public.member_role() is not null);
+  for select to authenticated
+  using (public.member_role() = 'parent' or (child_id is not null and public.sees_child(child_id)));
 drop policy if exists emails_write on public.allowed_emails;
 create policy emails_write on public.allowed_emails
   for all to authenticated
@@ -318,9 +385,19 @@ create policy settings_write on public.settings
   using (public.member_role() = 'parent')
   with check (public.member_role() = 'parent');
 
+drop policy if exists children_read on public.children;
+create policy children_read on public.children
+  for select to authenticated using (public.sees_child(id));
+drop policy if exists children_write on public.children;
+create policy children_write on public.children
+  for all to authenticated
+  using (public.member_role() = 'parent')
+  with check (public.member_role() = 'parent');
+
 drop policy if exists chores_read on public.chores;
 create policy chores_read on public.chores
-  for select to authenticated using (public.member_role() is not null);
+  for select to authenticated
+  using (public.sees_child(child_id) or (child_id is null and public.member_role() is not null));
 drop policy if exists chores_write on public.chores;
 create policy chores_write on public.chores
   for all to authenticated
@@ -329,7 +406,8 @@ create policy chores_write on public.chores
 
 drop policy if exists duties_read on public.duties;
 create policy duties_read on public.duties
-  for select to authenticated using (public.member_role() is not null);
+  for select to authenticated
+  using (public.sees_child(child_id) or (child_id is null and public.member_role() is not null));
 drop policy if exists duties_write on public.duties;
 create policy duties_write on public.duties
   for all to authenticated
@@ -338,7 +416,7 @@ create policy duties_write on public.duties
 
 drop policy if exists periods_read on public.periods;
 create policy periods_read on public.periods
-  for select to authenticated using (public.member_role() is not null);
+  for select to authenticated using (public.sees_child(child_id));
 drop policy if exists periods_insert on public.periods;
 create policy periods_insert on public.periods
   for insert to authenticated with check (public.member_role() is not null);
@@ -353,7 +431,7 @@ create policy periods_delete on public.periods
 
 drop policy if exists instances_read on public.chore_instances;
 create policy instances_read on public.chore_instances
-  for select to authenticated using (public.member_role() is not null);
+  for select to authenticated using (public.sees_child(child_id));
 drop policy if exists instances_insert on public.chore_instances;
 create policy instances_insert on public.chore_instances
   for insert to authenticated with check (public.member_role() is not null);
@@ -372,7 +450,7 @@ create policy instances_delete on public.chore_instances
 
 drop policy if exists payouts_read on public.payouts;
 create policy payouts_read on public.payouts
-  for select to authenticated using (public.member_role() is not null);
+  for select to authenticated using (public.sees_child(child_id));
 drop policy if exists payouts_write on public.payouts;
 create policy payouts_write on public.payouts
   for all to authenticated
@@ -381,7 +459,7 @@ create policy payouts_write on public.payouts
 
 drop policy if exists checks_read on public.duty_checks;
 create policy checks_read on public.duty_checks
-  for select to authenticated using (public.member_role() is not null);
+  for select to authenticated using (public.sees_child(child_id));
 drop policy if exists checks_write on public.duty_checks;
 create policy checks_write on public.duty_checks
   for all to authenticated
@@ -390,7 +468,7 @@ create policy checks_write on public.duty_checks
 
 drop policy if exists reminder_read on public.reminder_log;
 create policy reminder_read on public.reminder_log
-  for select to authenticated using (public.member_role() is not null);
+  for select to authenticated using (public.sees_child(child_id));
 
 -- Standardoppgavene og eksempeladressene legges bare inn første gang, når innstillingene ikke finnes.
 -- Ellers ville en oppgave eller adresse familien har slettet, kommet tilbake ved hver ny kjøring.
@@ -426,12 +504,118 @@ begin
   on conflict (email) do nothing;
 end $$;
 
+-- Første uke er 27. nov–4. des 2026. Oppdater bare hvis den gamle standarden fortsatt står.
+alter table public.settings alter column anchor_date set default '2026-11-27';
+update public.settings set anchor_date = '2026-11-27' where id = 1 and anchor_date = '2026-12-11';
+
+-- Fra ett barn til flere. Kjøres bare når det ikke finnes noe barn ennå: ved første kjøring etter
+-- oppdateringen, og i en helt ny database. Det første barnet får ukeplan, bonus, betaler,
+-- egen påminnelse og varslingsemne fra innstillingene, og alle oppgaver og plikter blir hennes.
+do $$
+declare
+  s public.settings%rowtype;
+begin
+  if exists (select 1 from public.children) then
+    return;
+  end if;
+  select * into s from public.settings where id = 1;
+  insert into public.children (
+    id, name, position, anchor_date, cycle_days, stay_days, bonus_amount, bonus_chores,
+    payer_mode, reminder_weekday, reminder_hour, ntfy_topic
+  ) values (
+    'fugl', 'Fugl', 0,
+    coalesce(s.anchor_date, '2026-11-27'), coalesce(s.cycle_days, 14), coalesce(s.stay_days, 7),
+    coalesce(s.bonus_amount, 50), coalesce(s.bonus_chores, 3), coalesce(s.payer_mode, 'nils'),
+    s.fugl_reminder_weekday, s.fugl_reminder_hour, coalesce(s.ntfy_fugl, '')
+  );
+  update public.chores set child_id = 'fugl' where child_id is null;
+  update public.duties set child_id = 'fugl' where child_id is null;
+end $$;
+
+-- Rader fra før det fantes flere barn, hører til barnet uken tilhører, ellers det første barnet.
+do $$
+declare
+  first_child text;
+begin
+  select id into first_child from public.children order by position, id limit 1;
+  update public.periods set child_id = first_child where child_id is null;
+  update public.chore_instances i set child_id = p.child_id
+    from public.periods p
+    where i.child_id is null and p.id = i.period_id;
+  update public.chore_instances set child_id = first_child where child_id is null;
+  update public.payouts x set child_id = p.child_id
+    from public.periods p
+    where x.child_id is null and p.id = x.period_id;
+  update public.payouts set child_id = first_child where child_id is null;
+  update public.duty_checks set child_id = first_child where child_id is null;
+  update public.reminder_log set child_id = first_child where child_id is null;
+  -- Har familien bare ett barn, hører en barnekonto uten barn til det.
+  if (select count(*) from public.children) = 1 then
+    update public.allowed_emails set child_id = first_child where role = 'child' and child_id is null;
+  end if;
+end $$;
+
+-- Ukene får barnet i id-en, så to barn kan ha uke fra samme dag: 2026-11-27 blir fugl_2026-11-27.
+-- Bare id-er som er en ren dato, er gamle. Oppgaver, utbetalinger og «startet i uke» følger med.
+-- Id-ene til oppgavene og utbetalingene endres ikke.
+do $$
+begin
+  if not exists (select 1 from public.periods where id ~ '^\d{4}-\d{2}-\d{2}$') then
+    return;
+  end if;
+  alter table public.chore_instances drop constraint if exists chore_instances_period_id_fkey;
+  update public.chore_instances i set period_id = p.child_id || '_' || p.id
+    from public.periods p
+    where i.period_id = p.id and p.id ~ '^\d{4}-\d{2}-\d{2}$';
+  update public.chore_instances i set origin_period_id = p.child_id || '_' || p.id
+    from public.periods p
+    where i.origin_period_id = p.id and p.id ~ '^\d{4}-\d{2}-\d{2}$';
+  update public.payouts x set period_id = p.child_id || '_' || p.id
+    from public.periods p
+    where x.period_id = p.id and p.id ~ '^\d{4}-\d{2}-\d{2}$';
+  update public.periods set id = child_id || '_' || id where id ~ '^\d{4}-\d{2}-\d{2}$';
+end $$;
+
+-- Endres en ukes id senere, følger oppgavene med.
+alter table public.chore_instances drop constraint if exists chore_instances_period_id_fkey;
+alter table public.chore_instances add constraint chore_instances_period_id_fkey
+  foreign key (period_id) references public.periods (id) on update cascade on delete cascade;
+
+-- Avhukede plikter har barnet i id-en: plikt|barn|dag.
+update public.duty_checks set id = duty_id || '|' || child_id || '|' || day::text
+  where id = duty_id || '|' || day::text;
+
+-- Alt som hører til et barn, må ha barnet. En gammel app som ikke vet om barna, blir avvist
+-- i stedet for å lage uker uten barn.
+alter table public.periods alter column child_id set not null;
+alter table public.chore_instances alter column child_id set not null;
+alter table public.payouts alter column child_id set not null;
+alter table public.duty_checks alter column child_id set not null;
+alter table public.reminder_log alter column child_id set not null;
+
+-- En felles oppgave er én vanlig oppgave: ikke eget område og ikke i en valggruppe.
+alter table public.chores drop constraint if exists chores_felles_check;
+alter table public.chores add constraint chores_felles_check
+  check (child_id is not null or (not eget_omrade and nullif(btrim(choice_group), '') is null));
+
+-- Påminnelsen sendes én gang per barn per dag.
+do $$
+begin
+  if exists (
+    select 1 from pg_constraint
+    where conname = 'reminder_log_pkey' and conrelid = 'public.reminder_log'::regclass and array_length(conkey, 1) = 1
+  ) then
+    alter table public.reminder_log drop constraint reminder_log_pkey;
+    alter table public.reminder_log add constraint reminder_log_pkey primary key (child_id, day);
+  end if;
+end $$;
+
 do $$
 declare
   tab text;
 begin
   foreach tab in array array[
-    'allowed_emails', 'members', 'settings', 'chores', 'duties',
+    'allowed_emails', 'members', 'settings', 'children', 'chores', 'duties',
     'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log'
   ]
   loop
@@ -556,6 +740,24 @@ create policy checks_write on public.duty_checks
   using (public.member_role() = 'parent')
   with check (public.member_role() = 'parent');
 
+-- Barnet som har tatt en felles oppgave i en uke som overlapper. Avhuket, venter eller godkjent teller.
+create or replace function public.shared_claimer(p_chore text, p_child text, p_start date, p_end date)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select o.child_id
+  from public.chore_instances o
+  join public.periods op on op.id = o.period_id
+  where o.chore_id = p_chore and o.shared and o.child_id <> p_child
+    and ((o.status = 'open' and o.checked) or o.status in ('pending', 'approved'))
+    and op.start_date <= p_end and op.end_date >= p_start
+  order by o.child_id
+  limit 1
+$$;
+
 create or replace function public.maintain_periods()
 returns void
 language plpgsql
@@ -563,7 +765,7 @@ security definer
 set search_path = public
 as $$
 declare
-  s public.settings%rowtype;
+  kid public.children%rowtype;
   today date := (now() at time zone 'Europe/Oslo')::date;
   days int;
   idx int;
@@ -583,10 +785,6 @@ begin
     raise exception 'ikke medlem';
   end if;
   perform set_config('fugl.trusted', '1', true);
-  select * into s from public.settings where id = 1;
-  if s.id is null then
-    return;
-  end if;
 
   update public.chore_instances i
     set status = 'missed', checked = false, criteria_done = '[]'::jsonb
@@ -596,61 +794,117 @@ begin
     set closed = true, requirements_frozen = true
     where end_date < today and closed = false;
 
-  if today < s.anchor_date then
-    return;
-  end if;
-  days := today - s.anchor_date;
-  idx := days / s.cycle_days;
-  pos := days % s.cycle_days;
-  if pos > s.stay_days then
-    return;
-  end if;
-  period_start := s.anchor_date + (idx * s.cycle_days);
-  period_end := period_start + s.stay_days;
-  period_key := period_start::text;
+  for kid in select * from public.children order by position, id loop
+    if today < kid.anchor_date then
+      continue;
+    end if;
+    days := today - kid.anchor_date;
+    idx := days / kid.cycle_days;
+    pos := days % kid.cycle_days;
+    if pos > kid.stay_days then
+      continue;
+    end if;
+    period_start := kid.anchor_date + (idx * kid.cycle_days);
+    period_end := period_start + kid.stay_days;
+    period_key := kid.id || '_' || period_start::text;
 
-  insert into public.periods (id, start_date, end_date, period_index)
-  values (period_key, period_start, period_end, idx)
-  on conflict (id) do nothing;
+    insert into public.periods (id, child_id, start_date, end_date, period_index)
+    values (period_key, kid.id, period_start, period_end, idx)
+    on conflict (id) do nothing;
 
-  if exists (select 1 from public.periods where id = period_key and (closed or requirements_frozen)) then
-    return;
-  end if;
+    if exists (select 1 from public.periods where id = period_key and (closed or requirements_frozen)) then
+      continue;
+    end if;
 
-  select coalesce(jsonb_agg(id order by position), '[]'::jsonb) into fixed_ids
-  from public.chores
-  where active and (eget_omrade or nullif(btrim(choice_group), '') is null);
-
-  select coalesce(jsonb_agg(jsonb_build_object('name', choice_group, 'pick', least(coalesce(pick, 1), chores))), '[]'::jsonb)
-    into group_json
-  from (
-    select choice_group,
-           min(choice_pick) as pick,
-           count(*) as chores
+    select coalesce(jsonb_agg(id order by position), '[]'::jsonb) into fixed_ids
     from public.chores
-    where active and not eget_omrade and nullif(btrim(choice_group), '') is not null
-    group by choice_group
-  ) grouped;
+    where active and (child_id is null or child_id = kid.id)
+      and (eget_omrade or nullif(btrim(choice_group), '') is null);
 
-  update public.periods
-    set requirements = jsonb_build_object('fixedIds', fixed_ids, 'groups', group_json),
-        menu_created = true
-    where id = period_key and not requirements_frozen and not closed;
+    select coalesce(jsonb_agg(jsonb_build_object('name', choice_group, 'pick', least(coalesce(pick, 1), chores))), '[]'::jsonb)
+      into group_json
+    from (
+      select choice_group,
+             min(choice_pick) as pick,
+             count(*) as chores
+      from public.chores
+      where active and (child_id is null or child_id = kid.id)
+        and not eget_omrade and nullif(btrim(choice_group), '') is not null
+      group by choice_group
+    ) grouped;
 
-  insert into public.chore_instances (
-    id, period_id, chore_id, origin_period_id, title, amount_kr, done_criteria, criteria_done,
-    instructions, instruction_image, eget_omrade, choice_group, sort_order, status, checked
-  )
-  select
-    'i-' || period_key || '-' || c.id,
-    period_key, c.id, period_key, c.title, c.amount_kr, c.done_criteria, '[]'::jsonb,
-    c.instructions, c.instruction_image, c.eget_omrade, null, c.position, 'open', false
-  from public.chores c
-  where c.active and (c.eget_omrade or nullif(btrim(c.choice_group), '') is null)
-    and not exists (
-      select 1 from public.chore_instances i
-      where i.period_id = period_key and i.chore_id = c.id
-    );
+    update public.periods
+      set requirements = jsonb_build_object('fixedIds', fixed_ids, 'groups', group_json),
+          menu_created = true
+      where id = period_key and not requirements_frozen and not closed;
+
+    insert into public.chore_instances (
+      id, period_id, child_id, chore_id, origin_period_id, shared, taken_by, title, amount_kr,
+      done_criteria, criteria_done, instructions, instruction_image, eget_omrade, choice_group,
+      sort_order, status, checked
+    )
+    select
+      'i-' || period_key || '-' || c.id,
+      period_key, kid.id, c.id, period_key, c.child_id is null, claim.claimer, c.title, c.amount_kr,
+      c.done_criteria, '[]'::jsonb, c.instructions, c.instruction_image, c.eget_omrade, null,
+      c.position, case when claim.claimer is null then 'open' else 'taken' end, false
+    from public.chores c
+    cross join lateral (
+      select case when c.child_id is null
+        then public.shared_claimer(c.id, kid.id, period_start, period_end)
+      end as claimer
+    ) claim
+    where c.active and (c.child_id is null or c.child_id = kid.id)
+      and (c.eget_omrade or nullif(btrim(c.choice_group), '') is null)
+      and not exists (
+        select 1 from public.chore_instances i
+        where i.period_id = period_key and i.chore_id = c.id
+      );
+  end loop;
+end;
+$$;
+
+-- Huker av eller angrer på en oppgave. En felles oppgave tas fra søsken med uke samtidig,
+-- og kommer tilbake hos dem hvis barnet angrer mens uken deres fortsatt er åpen.
+create or replace function public.apply_checked(p_id text, p_checked boolean, p_done jsonb, p_today date)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  item public.chore_instances%rowtype;
+  period public.periods%rowtype;
+begin
+  select * into item from public.chore_instances where id = p_id;
+  select * into period from public.periods where id = item.period_id;
+  if p_checked and not item.checked and item.shared
+    and public.shared_claimer(item.chore_id, item.child_id, period.start_date, period.end_date) is not null then
+    raise exception 'et søsken har allerede tatt denne oppgaven';
+  end if;
+  update public.chore_instances
+    set checked = p_checked,
+        criteria_done = p_done,
+        review_note = case when p_checked then null else review_note end
+    where id = item.id;
+  if not item.shared or p_checked = item.checked then
+    return;
+  end if;
+  if p_checked then
+    update public.chore_instances o
+      set status = 'taken', taken_by = item.child_id, checked = false, criteria_done = '[]'::jsonb
+      from public.periods op
+      where op.id = o.period_id and o.chore_id = item.chore_id and o.shared
+        and o.child_id <> item.child_id and o.status = 'open'
+        and op.start_date <= period.end_date and op.end_date >= period.start_date;
+  else
+    update public.chore_instances o
+      set status = 'open', taken_by = null
+      from public.periods op
+      where op.id = o.period_id and o.chore_id = item.chore_id and o.status = 'taken'
+        and o.taken_by = item.child_id and not op.closed and op.end_date >= p_today
+        and op.start_date <= period.end_date and op.end_date >= period.start_date;
+  end if;
 end;
 $$;
 
@@ -662,6 +916,7 @@ set search_path = public
 as $$
 declare
   today date := (now() at time zone 'Europe/Oslo')::date;
+  me text := public.my_child_id();
   instance public.chore_instances%rowtype;
   period public.periods%rowtype;
   chore public.chores%rowtype;
@@ -671,17 +926,29 @@ declare
   picked int;
   criterion text;
   done_list jsonb;
+  all_done boolean;
 begin
   if public.member_role() is distinct from 'child' then
-    raise exception 'bare Fugl kan gjøre dette';
+    raise exception 'bare barnet kan gjøre dette';
+  end if;
+  if me is null then
+    raise exception 'kontoen er ikke koblet til et barn. En forelder må velge barnet under Mer → Familien.';
   end if;
   perform set_config('fugl.trusted', '1', true);
   perform public.maintain_periods();
 
   if action = 'maintain' then
     return;
-  elsif action = 'set_checked' then
-    select * into instance from public.chore_instances where id = payload->>'instance_id';
+  elsif action in ('set_checked', 'set_criterion') then
+    select * into instance from public.chore_instances where id = payload->>'instance_id' and child_id = me;
+    if instance.id is not null and instance.shared then
+      -- Lås alle kopiene i samme rekkefølge, så to søsken ikke tar samme oppgave samtidig.
+      perform 1 from public.chore_instances where chore_id = instance.chore_id and shared order by id for update;
+      select * into instance from public.chore_instances where id = instance.id;
+    end if;
+    if instance.status = 'taken' then
+      raise exception 'et søsken har allerede tatt denne oppgaven';
+    end if;
     if instance.id is null or instance.status <> 'open' then
       raise exception 'oppgaven kan ikke endres';
     end if;
@@ -689,24 +956,17 @@ begin
     if period.closed or today < period.start_date or today > period.end_date then
       raise exception 'uken er ikke åpen';
     end if;
-    if coalesce((payload->>'checked')::boolean, false) then
-      update public.chore_instances
-        set checked = true, criteria_done = done_criteria, review_note = null
-        where id = instance.id;
-    else
-      update public.chore_instances
-        set checked = false, criteria_done = '[]'::jsonb
-        where id = instance.id;
+    if action = 'set_checked' then
+      if coalesce((payload->>'checked')::boolean, false) then
+        perform public.apply_checked(instance.id, true, instance.done_criteria, today);
+      else
+        perform public.apply_checked(instance.id, false, '[]'::jsonb, today);
+      end if;
+      return;
     end if;
-  elsif action = 'set_criterion' then
     criterion := payload->>'criterion';
-    select * into instance from public.chore_instances where id = payload->>'instance_id';
-    if instance.id is null or instance.status <> 'open' or not (instance.done_criteria ? criterion) then
+    if not (instance.done_criteria ? criterion) then
       raise exception 'punktet finnes ikke';
-    end if;
-    select * into period from public.periods where id = instance.period_id;
-    if period.closed or today < period.start_date or today > period.end_date then
-      raise exception 'uken er ikke åpen';
     end if;
     if coalesce((payload->>'done')::boolean, false) then
       select coalesce(jsonb_agg(distinct value), '[]'::jsonb) into done_list
@@ -716,19 +976,18 @@ begin
       from jsonb_array_elements_text(instance.criteria_done) value
       where value <> criterion;
     end if;
-    update public.chore_instances
-      set criteria_done = done_list,
-          checked = not exists (
-            select 1 from jsonb_array_elements_text(done_criteria) needed
-            where not (done_list ? needed)
-          ),
-          review_note = case when not exists (
-            select 1 from jsonb_array_elements_text(done_criteria) needed
-            where not (done_list ? needed)
-          ) then null else review_note end
-      where id = instance.id;
+    all_done := not exists (
+      select 1 from jsonb_array_elements_text(instance.done_criteria) needed
+      where not (done_list ? needed)
+    );
+    if all_done = instance.checked then
+      update public.chore_instances set criteria_done = done_list where id = instance.id;
+    else
+      perform public.apply_checked(instance.id, all_done, done_list, today);
+    end if;
   elsif action = 'move' then
-    select * into instance from public.chore_instances where id = payload->>'instance_id' and status = 'open';
+    select * into instance from public.chore_instances
+      where id = payload->>'instance_id' and child_id = me and status = 'open';
     if instance.id is null then
       raise exception 'oppgaven kan ikke flyttes';
     end if;
@@ -746,8 +1005,9 @@ begin
       update public.chore_instances set sort_order = instance.sort_order where id = neighbor.id;
     end if;
   elsif action = 'pick' then
-    select * into period from public.periods where id = payload->>'period_id';
-    select * into chore from public.chores where id = payload->>'chore_id' and active;
+    select * into period from public.periods where id = payload->>'period_id' and child_id = me;
+    select * into chore from public.chores
+      where id = payload->>'chore_id' and active and child_id = me;
     if period.id is null or chore.id is null or period.closed or today < period.start_date or today > period.end_date then
       raise exception 'uken er ikke åpen';
     end if;
@@ -757,7 +1017,7 @@ begin
     end if;
     select least(coalesce(min(choice_pick), 1), count(*)::int) into group_pick
     from public.chores
-    where active and not eget_omrade and btrim(choice_group) = group_name;
+    where active and child_id = me and not eget_omrade and btrim(choice_group) = group_name;
     select count(*) into picked from public.chore_instances
       where period_id = period.id and choice_group = group_name and status <> 'missed';
     if picked >= group_pick then
@@ -767,10 +1027,10 @@ begin
       raise exception 'den er allerede valgt';
     end if;
     insert into public.chore_instances (
-      id, period_id, chore_id, origin_period_id, title, amount_kr, done_criteria, criteria_done,
+      id, period_id, child_id, chore_id, origin_period_id, shared, title, amount_kr, done_criteria, criteria_done,
       instructions, instruction_image, eget_omrade, choice_group, sort_order, status, checked
     ) values (
-      'i-' || period.id || '-' || chore.id, period.id, chore.id, period.id, chore.title, chore.amount_kr,
+      'i-' || period.id || '-' || chore.id, period.id, me, chore.id, period.id, false, chore.title, chore.amount_kr,
       chore.done_criteria, '[]'::jsonb, chore.instructions, chore.instruction_image, false, group_name,
       chore.position, 'open', false
     );
@@ -785,6 +1045,7 @@ begin
   elsif action = 'unpick' then
     delete from public.chore_instances
       where period_id = payload->>'period_id'
+        and child_id = me
         and chore_id = payload->>'chore_id'
         and status = 'open'
         and checked = false
@@ -800,9 +1061,9 @@ begin
           group by key
         ) cleaned
       )
-      where p.id = payload->>'period_id';
+      where p.id = payload->>'period_id' and p.child_id = me;
   elsif action = 'submit_week' then
-    select * into period from public.periods where id = payload->>'period_id';
+    select * into period from public.periods where id = payload->>'period_id' and child_id = me;
     if period.id is null or period.closed or today < period.start_date or today > period.end_date then
       raise exception 'uken kan ikke sendes inn';
     end if;
@@ -831,13 +1092,19 @@ begin
       set closed = true, requirements_frozen = true
       where id = period.id;
   elsif action = 'set_duty' then
+    if not exists (
+      select 1 from public.duties
+      where id = payload->>'duty_id' and active and (child_id is null or child_id = me)
+    ) then
+      raise exception 'plikten finnes ikke';
+    end if;
     if coalesce((payload->>'done')::boolean, false) then
-      insert into public.duty_checks (id, duty_id, day, done)
-      values (payload->>'duty_id' || '|' || today::text, payload->>'duty_id', today, true)
+      insert into public.duty_checks (id, duty_id, child_id, day, done)
+      values (payload->>'duty_id' || '|' || me || '|' || today::text, payload->>'duty_id', me, today, true)
       on conflict (id) do update set done = true;
     else
       delete from public.duty_checks
-        where duty_id = payload->>'duty_id' and day = today;
+        where duty_id = payload->>'duty_id' and child_id = me and day = today;
     end if;
   else
     raise exception 'ukjent handling';
@@ -930,16 +1197,20 @@ $$;
 -- Postgres lar alle (public) kalle nye funksjoner, og Supabase gir i tillegg anon rett til dem.
 -- Ingen av disse skal kunne kalles uten innlogging. Triggerfunksjonene kan ikke kalles direkte.
 revoke execute on function public.member_role() from public, anon;
+revoke execute on function public.my_child_id() from public, anon;
+revoke execute on function public.sees_child(text) from public, anon;
+-- Bare for funksjonene over. Ingen innlogget bruker skal kalle disse direkte.
+revoke execute on function public.shared_claimer(text, text, date, date) from public, anon, authenticated;
+revoke execute on function public.apply_checked(text, boolean, jsonb, date) from public, anon, authenticated;
 revoke execute on function public.set_my_reminder(int, int) from public, anon;
 revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;
 revoke execute on function public.child_action(text, jsonb) from public, anon;
 grant execute on function public.member_role() to authenticated, service_role;
+grant execute on function public.my_child_id() to authenticated, service_role;
+grant execute on function public.sees_child(text) to authenticated, service_role;
 grant execute on function public.set_my_reminder(int, int) to authenticated;
 grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.maintain_periods() to authenticated, service_role;
 grant execute on function public.child_action(text, jsonb) to authenticated;
 
--- Første uke er 27. nov–4. des 2026. Oppdater bare hvis den gamle standarden fortsatt står.
-alter table public.settings alter column anchor_date set default '2026-11-27';
-update public.settings set anchor_date = '2026-11-27' where id = 1 and anchor_date = '2026-12-11';

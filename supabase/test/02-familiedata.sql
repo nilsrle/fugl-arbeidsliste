@@ -10,8 +10,8 @@ update public.chore_instances
   where chore_id = 'bad';
 select test.ok((select status from public.chore_instances where chore_id = 'bad') = 'approved', 'Nils godkjenner badet');
 
-insert into public.payouts (id, period_id, amount_kr, chore_kr, bonus_kr, payer, paid, paid_at)
-select 'test-ukeslonn', id, 145, 95, 50, 'nils', true, '2026-12-04T18:00:00Z'
+insert into public.payouts (id, period_id, child_id, amount_kr, chore_kr, bonus_kr, payer, paid, paid_at)
+select 'test-ukeslonn', id, child_id, 145, 95, 50, 'nils', true, '2026-12-04T18:00:00Z'
 from public.periods
 order by start_date
 limit 1;

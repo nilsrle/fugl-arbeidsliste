@@ -2,11 +2,12 @@
 -- Ingenting av det familien har lagt inn, skal forsvinne eller tilbakestilles.
 
 select test.ok((select amount_kr from public.chores where id = 'bad') = 95, 'Beløpet Nils endret, er beholdt');
-select test.ok((select bonus_amount from public.settings where id = 1) = 60, 'Bonusen er beholdt');
-select test.ok((select fugl_reminder_weekday from public.settings where id = 1) = 3, 'Fugls påminnelse er beholdt');
-select test.ok((select count(*) from public.members where email in ('nils@test.no', 'fugl@test.no')) = 2, 'Medlemmene er beholdt');
+select test.ok((select bonus_amount from public.children where id = 'fugl') = 60, 'Bonusen er beholdt');
+select test.ok((select reminder_weekday from public.children where id = 'fugl') = 3, 'Fugls påminnelse er beholdt');
+select test.ok((select child_id from public.allowed_emails where email = 'fugl@test.no') = 'fugl', 'Fugls konto er fortsatt koblet til Fugl');
+select test.ok((select count(*) from public.members where email in ('nils@test.no', 'fugl@test.no', 'ola@test.no')) = 3, 'Medlemmene er beholdt');
 select test.ok((select role from public.members where email = 'fugl@test.no') = 'child', 'Fugl er fortsatt barn');
-select test.ok((select count(*) from public.allowed_emails where email like '%@test.no') = 3, 'Familielisten er beholdt');
+select test.ok((select count(*) from public.allowed_emails where email like '%@test.no') = 4, 'Familielisten er beholdt');
 
 -- Tilgangene skal også være riktige etter en ny kjøring.
 set role anon;
@@ -23,3 +24,15 @@ select test.ok((select paid_at from public.payouts where id = 'test-ukeslonn') =
 select test.ok((select status from public.chore_instances where chore_id = 'bad') = 'approved', 'Godkjenningen er beholdt');
 select test.ok(not exists (select 1 from public.chores where id = 'middag'), 'Slettet standardoppgave kommer ikke tilbake');
 select test.ok(not exists (select 1 from public.allowed_emails where email like 'bytt-ut-%'), 'Eksempeladressene kommer ikke tilbake');
+
+-- Barna fra 03-flere-barn.sql.
+select test.ok((select count(*) from public.children) = 2, 'Begge barna er beholdt');
+select test.ok((select child_id from public.allowed_emails where email = 'ola@test.no') = 'ola', 'Olas konto er fortsatt koblet til Ola');
+select test.ok((select reminder_weekday from public.children where id = 'ola') = 2, 'Olas påminnelse er beholdt');
+select test.ok((select child_id from public.chores where id = 'hund') = 'ola', 'Olas oppgave er fortsatt hans');
+select test.ok((select child_id from public.chores where id = 'soppel') is null, 'Den felles oppgaven er fortsatt felles');
+select test.ok((select child_id from public.chores where id = 'bad') = 'fugl', 'Fugls oppgave er fortsatt hennes');
+select test.ok((select status from public.chore_instances where child_id = 'ola' and chore_id = 'soppel') = 'taken', 'Søppelet Fugl tok, er fortsatt tatt');
+select test.ok((select status from public.chore_instances where child_id = 'ola' and chore_id = 'hund') = 'pending', 'Olas innsending venter fortsatt');
+select test.ok((select count(*) from public.duty_checks) = 3, 'Pliktene er beholdt');
+select test.ok((select count(*) from public.periods where id ~ '^\d{4}-\d{2}-\d{2}$') = 0, 'Ingen uke har gammel id');

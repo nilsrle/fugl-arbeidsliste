@@ -1,6 +1,8 @@
 # Fugleappen
 
-En enkel, mobil arbeidsliste for Fugl. Hun huker av oppgaver på telefonen sin. Mamma og Nils godkjenner, ser hva som er tjent, og kan endre listen fra sin egen telefon.
+En enkel, mobil arbeidsliste for barna i familien. Fugl var den første. Barna huker av oppgaver på telefonen sin. Mamma og Nils godkjenner, ser hva som er tjent, og kan endre listen fra sin egen telefon.
+
+En familie kan ha flere barn. Hvert barn har sin egen ukeplan, sine egne oppgaver, sin egen bonus og sine egne penger. Noen oppgaver kan være felles. Da tar barnet som gjør den først, oppgaven.
 
 Siden er statisk og skal ligge på GitHub Pages:
 
@@ -10,11 +12,11 @@ Før Supabase er koblet på, virker appen i prøvemodus. Da lagres alt bare på 
 
 ## Slik brukes den
 
-Fugl logger inn med Google-kontoen sin. Startsiden har toppen med ikon, «Hei, Fugl» og fuglen, og under det et kompakt ukesbanner og listen over gjøremål. Nederst ligger fanene Oppgaver og Meg, alltid synlige. Fanen Meg har streak, opptjente penger, fuglen med antrekk, forklaringene og påminnelsen. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
+Barnet logger inn med Google-kontoen sin eller en kode på e-post. Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, og under det et kompakt ukesbanner og listen over gjøremål. Nederst ligger fanene Oppgaver og Meg, alltid synlige. Fanen Meg har streak, opptjente penger, fuglen med antrekk, forklaringene og påminnelsen. Hun velger selv rekkefølge og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
 
 Når hun er fornøyd, trykker hun **Fullfør uke**. Da sendes de avhukede oppgavene til godkjenning. En forelder godkjenner, eller sender tilbake med én konkret beskjed. Først når en forelder godkjenner, telles pengene.
 
-Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp, ser historikk og markerer utbetaling som betalt.
+Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp, ser historikk og markerer utbetaling som betalt. Med flere barn velger de barnet øverst i Oppgaver, Penger og Uker. Godkjenn viser det som venter fra alle barna, med navn.
 
 ## Regler
 
@@ -24,7 +26,7 @@ Fugl er hos Mamma og Nils annenhver uke, fra fredag til fredag. Første uke er f
 
 En uke teller som «her» på ankomstdagen og på avreisedagen. Dagene imellom er hun et annet sted. Appen sier om hun er her, og når neste uke starter.
 
-Startdato, lengde på oppholdet og avstanden mellom ukene kan endres under Mer.
+Startdato, lengde på oppholdet og avstanden mellom ukene kan endres for hvert barn under Mer → Barna. Søsken kan ha ulik plan, for eksempel en uke hver uke for det ene og annenhver uke for det andre.
 
 ### Penger
 
@@ -48,7 +50,21 @@ Foreldre kan endre beløpene. Beløpet som gjelder, er det som sto på oppgaven 
 
 Bonus: når et valgt antall oppgaver er godkjent i samme uke, legges et bonusbeløp på. Standard er 50 kr når 3 oppgaver er godkjent. Bonusen gis én gang per uke. Både antall og beløp kan endres. Det finnes ingen pengebonus for flere uker på rad.
 
-Hvem som betaler, kan være alltid Nils, alltid Mamma, eller annenhver uke. En enkelt uke kan overstyres under Uker. Mamma og Nils er de voksne i husholdningen.
+Bonusen settes for hvert barn.
+
+Hvem som betaler, kan være alltid Nils, alltid Mamma, eller annenhver uke, og settes for hvert barn. En enkelt uke kan overstyres under Uker. Mamma og Nils er de voksne i husholdningen.
+
+### Flere barn og felles oppgaver
+
+- Legg til et barn under Mer → Barna. Barnet får navn, ukeplan, bonus, hvem som betaler, påminnelse og sitt eget ntfy-emne.
+- En oppgave er for ett barn eller felles. Velg det under «Hvem gjør den?» når du redigerer oppgaven. Nye oppgaver hører til barnet som er valgt øverst.
+- En felles oppgave står hos alle barna som har uke. Barnet som huker den av først, tar den. Den forsvinner da fra søsknenes liste, og bare det barnet får pengene.
+- Angrer barnet og fjerner haken, kommer oppgaven tilbake hos søsknene, så lenge uken deres ikke er sendt inn eller over.
+- En felles oppgave kan ikke være eget område eller ligge i en valggruppe.
+- En oppgave et søsken har tatt, teller ikke mot uken til de andre. Den gjør ikke uken hel alene, og den bryter ikke rekken.
+- Hverdagsplikter er for ett barn eller for alle barna. Hvert barn huker av sine egne.
+- Barna ser bare sine egne oppgaver, uker, plikter og penger. De ser ikke søsknenes. Foreldre ser alt.
+- Et barn kan ikke slettes i appen. Oppgaver, uker og penger hører til barnet.
 
 ### Fullfør uke
 
@@ -66,7 +82,7 @@ En forelder kan sende en oppgave tilbake med én beskjed:
 - Er uken fortsatt i gang, åpnes akkurat den oppgaven igjen. Hun retter og trykker Fullfør uke på nytt.
 - Er uken over, blir oppgaven ikke godkjent. Den gir ingen penger, og den flyttes ikke til neste uke.
 
-Penger skrives først når en forelder godkjenner. Da varsles den som skal betale, og Fugl varsles om at det ble godkjent. Foreldre ser ubetalte beløp og kan markere dem som betalt.
+Penger skrives først når en forelder godkjenner. Da varsles den som skal betale, og barnet varsles om at det ble godkjent. Foreldre ser ubetalte beløp og kan markere dem som betalt.
 
 ### Uker på rad
 
@@ -96,15 +112,15 @@ Alt brukeren ser, er statiske filer: `index.html`, `css/app.css` og `js/`. Det e
 
 Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google via Supabase Auth. Bare e-postadresser i `allowed_emails` får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
 
-- begge roller kan lese familiens data
+- foreldre kan lese alt, og et barn kan bare lese sine egne oppgaver, uker, plikter og penger, pluss de felles oppgavene og pliktene
 - barnet kan huke av, velge rekkefølge, sende inn uken og sette sin egen påminnelse
 - barnet ikke kan godkjenne, endre beløp, betale eller endre oppgavelisten
 - foreldre kan alt det
 - ingen ting kan leses eller kalles uten innlogging, heller ikke vedlikeholdet av ukene
 
-Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter mellom Fugl og Forelder, så begge visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
+Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter med hvert barn og Forelder, så alle visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
 
-Varsler sendes til [ntfy.sh](https://ntfy.sh) rett fra telefonen når en uke sendes inn, godkjennes eller sendes tilbake. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Den sendes bare én gang per dag og aldri etter midnatt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen.
+Varsler sendes til [ntfy.sh](https://ntfy.sh) rett fra telefonen når en uke sendes inn, godkjennes eller sendes tilbake. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen.
 
 ## Kjøre lokalt
 
@@ -115,7 +131,7 @@ python3 -m http.server 4173
 
 Åpne http://127.0.0.1:4173/
 
-Databasetestene kjører `supabase/schema.sql` i en tom Postgres og sjekker hvem som kan lese, skrive og kalle funksjonene. De trenger en lokal Postgres der brukeren `postgres` har passordet `postgres`, eller `PGHOST`, `PGUSER` og `PGPASSWORD` satt til noe annet:
+Databasetestene kjører `supabase/schema.sql` i en tom Postgres og sjekker hvem som kan lese, skrive og kalle funksjonene, at søsken ikke ser hverandres data, og hvordan felles oppgaver tas. De oppgraderer også en database fra 1.0.12 og sjekker at alt blir Fugls. De trenger en lokal Postgres der brukeren `postgres` har passordet `postgres`, eller `PGHOST`, `PGUSER` og `PGPASSWORD` satt til noe annet:
 
 ```bash
 npm run test:db
@@ -160,10 +176,11 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 1. Gå til https://supabase.com og opprett et gratis prosjekt.
 2. Åpne SQL Editor, lim inn hele `supabase/schema.sql`, og kjør.
 3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Mamma og Nils skal ha rollen `parent`. Fugl skal ha rollen `child`.
-4. Du kan også legge til adressene senere i appen, under Mer → Familien, når du selv er logget inn som forelder. Fjerner du en e-post der, mister den kontoen tilgangen med en gang.
-5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Etter at denne versjonen er merget, må du gjøre det i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Uten det nye skriptet kan en fjernet e-post beholde tilgangen, og vedlikeholdet av ukene kan kalles uten innlogging.
-6. Gå til Project Settings → API Keys. Kopier Project URL og den offentlige nøkkelen. Det kan være den nye **publishable**-nøkkelen (`sb_publishable_...`) eller den eldre **anon**-nøkkelen (`eyJ...`). Begge virker i appen.
-7. Lim dem inn i `js/config.js` i feltet `supabaseAnonKey`:
+4. Du kan også legge til adressene senere i appen, under Mer → Kontoer, når du selv er logget inn som forelder. En barnekonto må kobles til et barn. Velg barnet i det samme skjemaet. Har familien bare ett barn, kobles en barnekonto uten barn til det barnet når `schema.sql` kjøres. Fjerner du en e-post, mister den kontoen tilgangen med en gang.
+5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Etter at denne versjonen er merget, må du gjøre det i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Til det er gjort, sier appen at databasen ikke er oppdatert.
+6. Fra versjon 1.1.0 kan familien ha flere barn. Første gang den nye filen kjøres, lages barnet Fugl av de gamle innstillingene: ukeplan, bonus, betaler, Fugls påminnelse og Fugls emne. Alle oppgaver, plikter, uker, godkjenninger og utbetalinger blir Fugls. Ukene får ny id med barnet foran, for eksempel `fugl_2026-11-27`. Utbetalingene beholder sin id og følger med.
+7. Gå til Project Settings → API Keys. Kopier Project URL og den offentlige nøkkelen. Det kan være den nye **publishable**-nøkkelen (`sb_publishable_...`) eller den eldre **anon**-nøkkelen (`eyJ...`). Begge virker i appen.
+8. Lim dem inn i `js/config.js` i feltet `supabaseAnonKey`:
 
 ```js
 window.FUGL_CONFIG = {
@@ -172,7 +189,7 @@ window.FUGL_CONFIG = {
 };
 ```
 
-8. Commit og push. Ikke lim inn `sb_secret_...` eller `service_role`.
+9. Commit og push. Ikke lim inn `sb_secret_...` eller `service_role`.
 
 Etter dette må alle logge inn. Prøvedata fra telefonen blir ikke kopiert over.
 
@@ -210,10 +227,10 @@ E-postadressen må stå i familielisten, og den må være bekreftet. En ubekreft
 ## Varsling og påminnelse
 
 1. Installer appen ntfy på telefonene som skal få beskjed.
-2. I Fugleappen, under Mer, trykk Lag ved hvert emne. Det lager et langt, tilfeldig navn.
-3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, Fugl på sitt.
-4. Trykk «Send testvarsel».
-5. Standard påminnelse er tirsdag klokken 18, norsk tid. Fugl kan velge en annen dag og et annet klokkeslett på sin side. Beskjeden går til Fugl, Nils og Mamma, hvis emnene er fylt inn, og bare når det fortsatt er åpne oppgaver i en uke hun er hos Mamma og Nils.
+2. I Fugleappen, under Mer, trykk Lag ved emnet til Nils og Mamma. Det lager et langt, tilfeldig navn. Barnas emner står på hvert barn under Mer → Barna.
+3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, hvert barn på sitt.
+4. Trykk «Send testvarsel». Det går til alle emnene.
+5. Standard påminnelse er tirsdag klokken 18, norsk tid. En forelder kan gi et barn en annen tid under Mer → Barna, og barnet kan velge selv under Meg. Beskjeden går til barnet, Nils og Mamma, hvis emnene er fylt inn, og bare når barnet fortsatt har åpne oppgaver i en uke det er hos Mamma og Nils. Hvert barn får sin egen påminnelse.
 
 For at påminnelsen skal gå uten at noen har appen åpen:
 
@@ -230,12 +247,12 @@ Alt gjøres i appen, på en telefon som er logget inn som forelder. Øverst stå
 
 Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase → SQL Editor. Der må `auth_user_id` være lik `member_user_id`, og `member_email` må være helt lik `allowed_email`, med rollen `parent` i begge. Appen kan vise forelder fra `members` selv om databasen ikke gir den rollen ved skriving. Da oppdateres ingen rad, og den nye versjonen sier ifra.
 
-- Oppgaver: pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, «ferdig når», forklaring, bilde, eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst.
-- Hverdagsplikter ligger under oppgavene.
-- Bonus, startdato, hvem som betaler, og standard påminnelse ligger under Mer.
+- Oppgaver: med flere barn velger du barnet øverst. Listen viser barnets oppgaver og de felles. Pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, hvem som gjør den, «ferdig når», forklaring, bilde, eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
+- Hverdagsplikter ligger under oppgavene. Trykk på en plikt for å gjøre den felles for alle barna.
+- Bonus, startdato, hvem som betaler, påminnelse og emne for hvert barn ligger under Mer → Barna. Standard påminnelse og emnene til Nils og Mamma ligger under Mer → Familien.
 - Hvem som betaler én bestemt uke, ligger under Uker.
 
-Valggruppe: skriv samme gruppenavn på oppgavene hun kan velge mellom, og hvor mange hun skal velge. La feltet stå tomt hvis oppgaven alltid skal med.
+Valggruppe: skriv samme gruppenavn på oppgavene barnet kan velge mellom, og hvor mange det skal velge. La feltet stå tomt hvis oppgaven alltid skal med.
 
 ## Flytte til Vercel eller Netlify
 

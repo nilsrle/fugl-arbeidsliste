@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blankState, deleteChore, materialize, upsertChore } from "./logic.js";
-import { explainSaveError, missingChoreAmount, planCloudSave, saveCloud } from "./storage.js";
+import { blankState, deleteChore, materialize, toggleDuty, toggleInstance, upsertChild, upsertChore } from "./logic.js";
+import { stateFromTables, tablesFromState } from "./map.js";
+import { explainSaveError, hydrate, missingChoreAmount, outdatedDatabase, planCloudSave, saveCloud } from "./storage.js";
 
 function fakeClient(onUpsert) {
   return {
@@ -142,4 +143,71 @@ test("sletting som databasen bare filtrerer bort, blir en feil", async () => {
     () => saveCloud(clientWithDeletes({ left: ["middag"] }), before, after),
     /avviste slettingen i chores/,
   );
+});
+
+test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () => {
+  const state = blankState();
+  upsertChild(state, { id: "ola", name: "Ola", bonusAmount: 20 });
+  const shared = upsertChore(state, { title: "Tøm søppel", amountKr: 30, childId: null }).chore;
+  materialize(state, "2026-12-02");
+  toggleInstance(state, state.instances.find((item) => item.childId === "ola" && item.choreId === shared.id).id, "2026-12-02");
+  toggleDuty(state, "seng", "2026-12-02", "ola");
+  state.reminderLog.push("ola|2026-12-01");
+  const tables = tablesFromState(state);
+  assert.equal(tables.children.length, 2);
+  assert.equal(tables.chores.find((row) => row.id === shared.id).child_id, null);
+  assert.equal(tables.chores.find((row) => row.id === "bad").child_id, "fugl");
+  assert.equal(tables.periods.find((row) => row.id === "ola_2026-11-27").child_id, "ola");
+  const taken = tables.instances.find((row) => row.child_id === "fugl" && row.chore_id === shared.id);
+  assert.equal(taken.status, "taken");
+  assert.equal(taken.taken_by, "ola");
+  assert.equal(taken.shared, true);
+  assert.deepEqual(tables.dutyChecks, [{ id: "seng|ola|2026-12-02", duty_id: "seng", child_id: "ola", day: "2026-12-02", done: true }]);
+  assert.deepEqual(tables.reminders, [{ child_id: "ola", day: "2026-12-01" }]);
+  assert.deepEqual(Object.keys(tables.settings).sort(), ["id", "ntfy_mor", "ntfy_nils", "reminder_hour", "reminder_weekday"]);
+  const back = stateFromTables({ ...tables, emails: tables.emails });
+  assert.deepEqual(back.children, state.children);
+  assert.deepEqual(back.dutyChecks, state.dutyChecks);
+  assert.deepEqual(back.reminderLog, state.reminderLog);
+  assert.deepEqual(back.instances, state.instances);
+  assert.deepEqual(planCloudSave(state, back).instances.upserts, []);
+});
+
+test("nye barn lagres før oppgavene som hører til dem", async () => {
+  const before = materialize(blankState(), "2026-12-02");
+  const after = structuredClone(before);
+  upsertChild(after, { id: "ola", name: "Ola" });
+  upsertChore(after, { title: "Rydd rommet", amountKr: 30, childId: "ola" });
+  const writes = [];
+  await saveCloud(clientWithDeletes({ writes }), before, after);
+  const order = writes.filter((item) => item.op === "upsert").map((item) => item.table);
+  assert.ok(order.indexOf("children") < order.indexOf("chores"));
+});
+
+test("gammel lagring på telefonen lastes som Fugls", () => {
+  const state = hydrate({
+    settings: { anchorDate: "2026-11-27", cycleDays: 14, stayDays: 7, bonusAmount: 60, ntfyFugl: "f" },
+    chores: [{ id: "bad", title: "Bad", amountKr: 80, position: 0 }],
+    periods: { "2026-11-27": { id: "2026-11-27", start: "2026-11-27", end: "2026-12-04", index: 0 } },
+    instances: [{ id: "i-2026-11-27-bad", periodId: "2026-11-27", originPeriodId: "2026-11-27", choreId: "bad", title: "Bad", amountKr: 80, status: "open" }],
+    payouts: [],
+    dutyChecks: { "2026-12-01": { seng: true } },
+  });
+  assert.equal(state.children[0].id, "fugl");
+  assert.equal(state.children[0].bonusAmount, 60);
+  assert.equal(state.children[0].ntfyTopic, "f");
+  assert.equal(state.chores[0].childId, "fugl");
+  assert.ok(state.periods["fugl_2026-11-27"]);
+  assert.equal(state.instances[0].periodId, "fugl_2026-11-27");
+  assert.equal(state.instances[0].childId, "fugl");
+  assert.deepEqual(state.dutyChecks, { fugl: { "2026-12-01": { seng: true } } });
+  materialize(state, "2026-12-02");
+  assert.equal(state.instances.filter((item) => item.periodId === "fugl_2026-11-27").length, 1);
+});
+
+test("manglende tabell eller kolonne betyr at schema.sql ikke er kjørt", () => {
+  assert.equal(outdatedDatabase({ code: "42P01", message: 'relation "public.children" does not exist' }), true);
+  assert.equal(outdatedDatabase({ code: "PGRST205", message: "Could not find the table 'public.children' in the schema cache" }), true);
+  assert.equal(outdatedDatabase({ code: "42703", message: "column chores.child_id does not exist" }), true);
+  assert.equal(outdatedDatabase({ code: "42501", message: "permission denied for table chores" }), false);
 });
