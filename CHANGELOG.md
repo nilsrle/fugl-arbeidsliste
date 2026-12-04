@@ -1,5 +1,26 @@
 # Endringslogg
 
+## 1.1.0 – 2026-12-04
+
+- En familie kan ha flere barn. Hvert barn har navn, egen ukeplan, egen bonus, hvem som betaler, egen påminnelse og eget ntfy-emne. Legg til et barn under Mer → Barna.
+- En oppgave er for ett barn eller felles. Velg det under «Hvem gjør den?». En felles oppgave står hos alle barna som har uke. Barnet som huker den av først, tar den og får pengene, og den forsvinner fra søsknenes liste. Fjernes haken igjen, kommer den tilbake hos søsknene, så lenge uken deres ikke er sendt inn eller over.
+- En felles oppgave kan ikke være eget område eller ligge i en valggruppe.
+- En hverdagsplikt er for ett barn eller for alle barna. Hvert barn huker av sine egne.
+- Barna ser bare sine egne oppgaver, uker, plikter og penger. Databasen sørger for det, ikke bare appen. Et barn ser heller ikke lenger familiens e-postadresser, bare sin egen konto.
+- Foreldrene velger barnet øverst i Oppgaver, Penger og Uker. Godkjenn viser det som venter fra alle barna, med navn. Under Uker står det «Tatt av {navn}» på en felles oppgave et søsken tok.
+- Barnet ser «Hei» og sitt eget navn. Foreldrene ser «Se {navn}s side».
+- Under Mer heter familielisten nå Kontoer. En barnekonto kobles til et barn. En barnekonto uten barn får beskjed om at en forelder må koble den.
+- Påminnelsen sendes for hvert barn, til barnets emne og foreldrenes, én gang per barn per dag.
+- Varslene om innsending, godkjenning og tilbakesending bruker barnets navn og barnets emne.
+- Alt som fantes, blir barnet Fugl: ukeplan, bonus, betaler, Fugls påminnelse og Fugls emne, og alle oppgaver, plikter, uker, godkjenninger og utbetalinger. Ukene får ny id med barnet foran, for eksempel `fugl_2026-11-27`. Utbetalingene beholder sin id og følger med.
+- En gammel utgave av appen i hurtigbufferen blir avvist av databasen i stedet for å lage uker uten barn. Appen sier fra hvis databasen ikke er oppdatert.
+- Rettet: barnet så aldri beskjeden «Fra en forelder» når en oppgave ble sendt tilbake, og aldri «Du fikk bonusen». Med valggrupper kunne barnets side slutte å vise listen.
+- Rettet: barnet fikk meldingen «Bare en forelder kan lagre beløp og oppgaver» etter hver avhuking i skyen, selv om avhukingen var lagret.
+- Rettet: to oppgaver eller plikter som ble laget i samme millisekund, fikk samme id.
+- Databasetestene sjekker to barn, felles oppgaver og at søsken ikke ser hverandres data. En ny test oppgraderer en database fra 1.0.12 og sjekker at alt blir Fugls. Testene avhenger ikke lenger av datoen. Før ville én av dem feilet 5.–10. desember.
+- Hurtigbufferen er `fugl-v12`, og skriptene hentes som `?v=12`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor rett etter at denne versjonen er merget. Til det er gjort, sier appen at databasen ikke er oppdatert.
+
 ## 1.0.12 – 2026-12-04
 
 - Ingen kan lenger kalle vedlikeholdet av ukene (`maintain_periods`) uten å være logget inn. Før kunne hvem som helst med den offentlige nøkkelen gjøre det. Det kunne bare utløse det samme vedlikeholdet som appen gjør selv, ikke lese familiens data, men det skal ikke være mulig.

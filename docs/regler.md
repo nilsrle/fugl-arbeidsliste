@@ -1,6 +1,6 @@
 # Regler for Fugleappen
 
-Dette er reglene appen følger. Brukerforklaringen står også i README.
+Dette er reglene appen følger. Brukerforklaringen står også i README. Reglene gjelder hvert barn for seg. Fugl er det første barnet.
 
 ## Ukeplan
 
@@ -12,6 +12,22 @@ Ankerdatoen er fredag 27. november 2026. Fugl er hos Mamma og Nils fra den freda
 - 25. desember–1. januar 2027
 
 Hver neste aktive uke starter 14 dager etter den forrige. Listen, «Fullfør uke» og påminnelsen følger den aktive uken hun er i.
+
+Hvert barn har sin egen ukeplan. Søsken kan være hos Mamma og Nils i ulike uker, eller i de samme.
+
+## Flere barn
+
+Med brukerens ord: «Det må være mulig for en familie å ha flere barn.» Søsken kan ha forskjellig samvær. «Noen oppgaver kan være for ett barn, mens andre kan være felles.» For felles oppgaver gjelder «én jobb, ett barn».
+
+- Alle barna bruker den samme appen. Foreldrene velger barnet øverst.
+- Hvert barn har eget navn, egen ukeplan, egen bonus, egen betaler, egen påminnelse og eget varslingsemne.
+- En oppgave er for ett barn eller felles. En hverdagsplikt er for ett barn eller for alle barna.
+- En felles oppgave står hos alle barna som har uke. Barnet som huker den av først, tar den og får pengene. Den forsvinner da fra søsknenes liste.
+- Fjerner barnet haken igjen, kommer oppgaven tilbake hos søsknene, så lenge uken deres ikke er sendt inn eller over.
+- En felles oppgave kan ikke være eget område eller ligge i en valggruppe.
+- En oppgave et søsken har tatt, teller ikke mot uken. Den bryter ikke rekken, og den gjør ikke uken hel alene.
+- Barna ser bare sitt eget. Foreldrene ser alt.
+- Det som fantes før flere barn, ble Fugls.
 
 ## Uken stenges
 
@@ -27,7 +43,7 @@ Tar perioden slutt uten at hun har trykket knappen, stenges uken av seg selv. Å
 
 ## Godkjenning
 
-En forelder godkjenner det som venter. Da skrives beløpet, og eventuell uke-bonus, som en utbetaling. Den som skal betale, varsles. Fugl varsles om at det ble godkjent.
+En forelder godkjenner det som venter. Da skrives beløpet, og eventuell uke-bonus, som en utbetaling. Den som skal betale, varsles. Barnet varsles om at det ble godkjent.
 
 Sender forelderen tilbake mens uken fortsatt pågår, åpnes bare de valgte oppgavene. Hun kan rette dem og sende inn på nytt. Beskjeden er én konkret tekst.
 
@@ -47,15 +63,15 @@ Tallet er hvor mange perioder på rad hele den ukens liste ble sendt inn innen p
 
 Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgavene må være godkjent, for at uken skal være hel.
 
-## Hva Fugl ser
+## Hva barnet ser
 
-Startsiden har toppen med ikon, «Hei, Fugl» og fuglen, deretter ukesbanneret og gjøremålene. Fanene Oppgaver og Meg ligger fast nederst. Streak, opptjent beløp, antrekk, forklaringer og påminnelse ligger under Meg. Trykk på fugleikonet sier «Du er en fugl!».
+Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, deretter ukesbanneret og gjøremålene. Fanene Oppgaver og Meg ligger fast nederst. Streak, opptjent beløp, antrekk, forklaringer og påminnelse ligger under Meg. Trykk på fugleikonet sier «Du er en fugl!».
 
 ## Redigering
 
 Foreldre kan legge til, gi nytt navn, slette og flytte oppgaver med noen få trykk. Endringen lagres når de trykker Lagre, og bare hvis Supabase bekrefter raden.
 
-Appen viser hvem som er innlogget, og om rollen er Forelder eller Fugl. Uten innlogging står det at dette er prøvemodus, og at ingenting skrives til Supabase. Et beløp må være et helt tall. «80 kr» leses som 80. «80,5» lagres ikke. Blir lagringen avvist, vises feilen, og beløpet på skjermen går tilbake til det som faktisk er lagret. Den vanlige årsaken er at Google-e-posten ikke ligger i familielisten, at e-posten ikke er bekreftet, eller at rollen ikke er forelder.
+Appen viser hvem som er innlogget, og om rollen er Forelder eller hvilket barn. Uten innlogging står det at dette er prøvemodus, og at ingenting skrives til Supabase. Et beløp må være et helt tall. «80 kr» leses som 80. «80,5» lagres ikke. Blir lagringen avvist, vises feilen, og beløpet på skjermen går tilbake til det som faktisk er lagret. Den vanlige årsaken er at Google-e-posten ikke ligger i familielisten, at e-posten ikke er bekreftet, eller at rollen ikke er forelder.
 
 - Åpen, ikke innsendt oppgave oppdateres med en gang.
 - Innsendt, godkjent eller stengt oppgave beholdes som den var.
@@ -66,4 +82,4 @@ Appen viser hvem som er innlogget, og om rollen er Forelder eller Fugl. Uten inn
 
 ## Hverdagsplikter
 
-Egen liste. Ingen lønn. Teller ikke på Fullfør uke og ikke i uker på rad. Avhuking gjelder den dagen.
+Egen liste. Ingen lønn. Teller ikke på Fullfør uke og ikke i uker på rad. Avhuking gjelder den dagen, og hvert barn huker av sine egne.

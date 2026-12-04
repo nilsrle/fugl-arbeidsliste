@@ -21,6 +21,8 @@ import {
   periodForDate,
   periodQualifies,
   pickChore,
+  reorderChore,
+  reorderDuty,
   REMINDER_WINDOW_HOURS,
   reminderPlan,
   sendBack,
@@ -606,4 +608,21 @@ test("gamle data på telefonen blir Fugls, og ukene får ny id", () => {
   assert.equal(up.allowedEmails[0].childId, "fugl");
   assert.equal(up.allowedEmails[1].childId, undefined);
   assert.equal(upgradeLegacyState(up), up);
+});
+
+test("forelderen flytter en oppgave forbi neste oppgave barnet ser", () => {
+  const state = family();
+  const first = upsertChore(state, { title: "Mate hunden", amountKr: 20, childId: "ola" }).chore;
+  const second = upsertChore(state, { title: "Gå med søppel", amountKr: 20, childId: "ola" }).chore;
+  const before = state.chores.find((chore) => chore.id === second.id).position;
+  reorderChore(state, second.id, -1, "ola");
+  const olaList = choresFor(state, "ola").sort((a, b) => a.position - b.position).map((chore) => chore.id);
+  assert.ok(olaList.indexOf(second.id) < olaList.indexOf(first.id));
+  assert.ok(state.chores.find((chore) => chore.id === second.id).position < before);
+  const duty = upsertDuty(state, { title: "Puss tennene", childId: "ola" }).duty;
+  upsertDuty(state, { title: "Re opp sengen", childId: "fugl" });
+  const other = upsertDuty(state, { title: "Mate katten", childId: "ola" }).duty;
+  reorderDuty(state, other.id, -1, "ola");
+  const duties = state.duties.filter((item) => item.childId === "ola").sort((a, b) => a.position - b.position);
+  assert.deepEqual(duties.map((item) => item.id), [other.id, duty.id]);
 });

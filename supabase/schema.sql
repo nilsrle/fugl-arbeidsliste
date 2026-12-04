@@ -363,11 +363,13 @@ revoke all on all tables in schema public from anon;
 drop policy if exists members_read on public.members;
 create policy members_read on public.members
   for select to authenticated
-  using (user_id = auth.uid() or public.member_role() is not null);
+  using (user_id = auth.uid() or public.member_role() = 'parent');
 
+-- Foreldre ser hele listen. Et barn ser bare kontoen som hører til seg selv, ikke søsknenes.
 drop policy if exists emails_read on public.allowed_emails;
 create policy emails_read on public.allowed_emails
-  for select to authenticated using (public.member_role() is not null);
+  for select to authenticated
+  using (public.member_role() = 'parent' or (child_id is not null and public.sees_child(child_id)));
 drop policy if exists emails_write on public.allowed_emails;
 create policy emails_write on public.allowed_emails
   for all to authenticated
@@ -878,7 +880,7 @@ begin
   select * into period from public.periods where id = item.period_id;
   if p_checked and not item.checked and item.shared
     and public.shared_claimer(item.chore_id, item.child_id, period.start_date, period.end_date) is not null then
-    raise exception 'noen andre har allerede tatt denne oppgaven';
+    raise exception 'et søsken har allerede tatt denne oppgaven';
   end if;
   update public.chore_instances
     set checked = p_checked,
@@ -943,6 +945,9 @@ begin
       -- Lås alle kopiene i samme rekkefølge, så to søsken ikke tar samme oppgave samtidig.
       perform 1 from public.chore_instances where chore_id = instance.chore_id and shared order by id for update;
       select * into instance from public.chore_instances where id = instance.id;
+    end if;
+    if instance.status = 'taken' then
+      raise exception 'et søsken har allerede tatt denne oppgaven';
     end if;
     if instance.id is null or instance.status <> 'open' then
       raise exception 'oppgaven kan ikke endres';

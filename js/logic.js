@@ -734,7 +734,7 @@ function findInstance(state, id) {
   return state.instances.find((item) => item.id === id) || null;
 }
 
-const TAKEN_MESSAGE = "Noen andre har allerede tatt denne oppgaven.";
+const TAKEN_MESSAGE = "Et søsken har allerede tatt denne oppgaven.";
 
 function blockedByClaim(state, instance) {
   if (!instance.shared) return false;
@@ -1006,7 +1006,7 @@ export function upsertChore(state, input) {
     return { ok: false, message: "En felles oppgave kan ikke være eget område eller ligge i en valggruppe." };
   }
   const chore = {
-    id: input.id || `c-${Date.now().toString(36)}`,
+    id: input.id || `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     childId,
     title,
     amountKr,
@@ -1082,8 +1082,9 @@ export function deleteChore(state, id) {
   return state;
 }
 
-export function reorderChore(state, id, direction) {
-  const list = state.chores.slice().sort((a, b) => a.position - b.position);
+// Med barnet flyttes oppgaven forbi neste oppgave barnet ser, ikke forbi et søskens oppgave.
+export function reorderChore(state, id, direction, childId = null) {
+  const list = (childId ? choresFor(state, childId) : state.chores).slice().sort((a, b) => a.position - b.position);
   const index = list.findIndex((item) => item.id === id);
   const swap = index + direction;
   if (index < 0 || swap < 0 || swap >= list.length) return state;
@@ -1106,7 +1107,7 @@ export function upsertDuty(state, input) {
   const title = String(input.title || "").trim();
   if (!title) return { ok: false, message: "Plikten trenger et navn." };
   const duty = {
-    id: input.id || `d-${Date.now().toString(36)}`,
+    id: input.id || `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     childId: input.childId && childById(state, input.childId) ? input.childId : null,
     title,
     position: Number.isFinite(Number(input.position)) ? Number(input.position) : state.duties.length,
@@ -1125,8 +1126,8 @@ export function deleteDuty(state, id) {
   return state;
 }
 
-export function reorderDuty(state, id, direction) {
-  const list = state.duties.slice().sort((a, b) => a.position - b.position);
+export function reorderDuty(state, id, direction, childId = null) {
+  const list = (childId ? dutiesFor(state, childId) : state.duties).slice().sort((a, b) => a.position - b.position);
   const index = list.findIndex((item) => item.id === id);
   const swap = index + direction;
   if (index < 0 || swap < 0 || swap >= list.length) return state;

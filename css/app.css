@@ -390,6 +390,15 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
 .danger { background: #ffe4dc; color: #9a3020; }
 .roles { display: flex; gap: 6px; margin-top: 8px; }
 .roles button.on { background: var(--ink); color: white; }
+.kids { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.kids button {
+  border: 0;
+  background: #fff1e2;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-weight: 800;
+}
+.kids button.on { background: var(--ink); color: white; }
 .local-banner {
   background: #fff4c8;
   border: 3px solid #e2a400;

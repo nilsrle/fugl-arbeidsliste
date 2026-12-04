@@ -56,6 +56,8 @@ select test.ok(not exists (select 1 from public.chore_instances where child_id <
 select test.ok(not exists (select 1 from public.periods where child_id <> 'ola'), 'Ola ser ikke Fugls uker');
 select test.ok((select count(*) from public.payouts) = 0, 'Ola ser ikke Fugls ukeslønn');
 select test.ok(exists (select 1 from public.duties where id = 'tenner'), 'Ola ser den felles plikten');
+select test.ok((select array_agg(email) from public.allowed_emails) = array['ola@test.no'], 'Ola ser bare sin egen konto');
+select test.ok((select array_agg(email) from public.members) = array['ola@test.no'], 'Ola ser bare seg selv blant medlemmene');
 
 select public.child_action('set_checked', jsonb_build_object(
   'instance_id', (select id from public.chore_instances where chore_id = 'soppel'), 'checked', true));
@@ -73,7 +75,7 @@ select test.ok(not exists (select 1 from public.chore_instances where child_id <
 select test.ok(not exists (select 1 from public.chores where id = 'hund'), 'Fugl ser ikke Olas oppgaver');
 select test.throws_with($$select public.child_action('set_checked', jsonb_build_object(
   'instance_id', (select id from public.chore_instances where chore_id = 'soppel'), 'checked', true))$$,
-  'kan ikke endres', 'Fugl tar søppelet som Ola har tatt');
+  'allerede tatt', 'Fugl tar søppelet som Ola har tatt');
 select test.throws_with($$select public.child_action('set_checked', jsonb_build_object(
   'instance_id', (select 'i-ola_' || d || '-hund' from dag), 'checked', true))$$,
   'kan ikke endres', 'Fugl huker av Olas oppgave');
@@ -110,7 +112,7 @@ set role authenticated;
 select test.login('55555555-5555-5555-5555-555555555555');
 select test.throws_with($$select public.child_action('set_checked', jsonb_build_object(
   'instance_id', (select id from public.chore_instances where chore_id = 'soppel'), 'checked', true))$$,
-  'kan ikke endres', 'Ola tar søppelet som Fugl har tatt');
+  'allerede tatt', 'Ola tar søppelet som Fugl har tatt');
 select public.child_action('pick', jsonb_build_object('period_id', (select 'ola_' || d from dag), 'chore_id', 'rydd-a'));
 select test.ok(exists (select 1 from public.chore_instances where chore_id = 'rydd-a'), 'Ola velger å rydde stuen');
 select test.throws_with($$select public.child_action('pick', jsonb_build_object(
