@@ -83,6 +83,25 @@ begin
   raise exception 'TEST FEILET: % skulle ha blitt avvist', label;
 end $$;
 
+-- Som throws, men feilmeldingen må også inneholde teksten.
+create or replace function test.throws_with(statement text, message text, label text) returns void
+language plpgsql as $$
+declare
+  got text;
+begin
+  begin
+    execute statement;
+  exception when others then
+    got := sqlerrm;
+  end;
+  if got is null then
+    raise exception 'TEST FEILET: % skulle ha blitt avvist', label;
+  end if;
+  if position(message in got) = 0 then
+    raise exception 'TEST FEILET: % ga «%», ventet «%»', label, got, message;
+  end if;
+end $$;
+
 -- Logger inn som en bruker, slik PostgREST gjør. Kall «set role» før dette.
 create or replace function test.login(uid uuid, jwt_role text default 'authenticated') returns void
 language sql as $$

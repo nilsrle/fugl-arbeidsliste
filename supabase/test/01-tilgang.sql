@@ -2,11 +2,14 @@
 -- Nils er forelder, Fugl er barn, Fremmed står ikke i familielisten,
 -- og Ubekreftet står der, men har ikke bekreftet e-posten.
 
-insert into public.allowed_emails (email, role, display_name) values
-  ('nils@test.no', 'parent', 'Nils'),
-  ('fugl@test.no', 'child', 'Fugl'),
-  ('ubekreftet@test.no', 'parent', 'Ubekreftet')
+insert into public.allowed_emails (email, role, display_name, child_id) values
+  ('nils@test.no', 'parent', 'Nils', null),
+  ('fugl@test.no', 'child', 'Fugl', 'fugl'),
+  ('ubekreftet@test.no', 'parent', 'Ubekreftet', null)
 on conflict (email) do nothing;
+
+-- Testene skal ikke avhenge av datoen de kjøres. Fugls uke starter i dag.
+update public.children set anchor_date = (now() at time zone 'Europe/Oslo')::date where id = 'fugl';
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('11111111-1111-1111-1111-111111111111', 'nils@test.no', now()),
@@ -63,8 +66,8 @@ select test.ok((select count(*) from public.chores) = 7, 'Nils ser oppgavene');
 select test.ok((select count(*) from public.allowed_emails) >= 3, 'Nils ser familielisten');
 update public.chores set amount_kr = 95 where id = 'bad';
 select test.ok((select amount_kr from public.chores where id = 'bad') = 95, 'Nils endrer beløpet');
-update public.settings set bonus_amount = 60 where id = 1;
-select test.ok((select bonus_amount from public.settings where id = 1) = 60, 'Nils endrer bonusen');
+update public.children set bonus_amount = 60 where id = 'fugl';
+select test.ok((select bonus_amount from public.children where id = 'fugl') = 60, 'Nils endrer bonusen');
 select public.maintain_periods();
 select test.ok((select count(*) from public.chore_instances where status = 'open') > 0, 'Vedlikeholdet laget oppgaver for uken');
 select test.throws($$select public.child_action('maintain', '{}'::jsonb)$$, 'Nils kaller barnets handlinger');
@@ -80,8 +83,10 @@ select test.ok((select count(*) from public.chores) = 7, 'Fugl ser oppgavene');
 select test.ok((select count(*) from public.chore_instances) > 0, 'Fugl ser ukens oppgaver');
 update public.chores set amount_kr = 1000 where id = 'bad';
 select test.ok((select amount_kr from public.chores where id = 'bad') = 95, 'Fugl kan ikke endre beløpet');
-update public.settings set bonus_amount = 1000 where id = 1;
-select test.ok((select bonus_amount from public.settings where id = 1) = 60, 'Fugl kan ikke endre bonusen');
+update public.children set bonus_amount = 1000 where id = 'fugl';
+select test.ok((select bonus_amount from public.children where id = 'fugl') = 60, 'Fugl kan ikke endre bonusen');
+update public.settings set reminder_hour = 3 where id = 1;
+select test.ok((select reminder_hour from public.settings where id = 1) <> 3, 'Fugl kan ikke endre familiens innstillinger');
 update public.chore_instances set status = 'approved' where status <> 'approved';
 select test.ok((select count(*) from public.chore_instances where status = 'approved') = 0, 'Fugl kan ikke godkjenne selv');
 select test.throws($$insert into public.chores (id, title, amount_kr) values ('juks', 'Juks', 999)$$, 'Fugl lager en oppgave');
@@ -90,7 +95,7 @@ select test.throws($$insert into public.allowed_emails (email, role) values ('ve
 select test.throws($$insert into public.periods (id, start_date, end_date, period_index) values ('juks', '2030-01-04', '2030-01-11', 99)$$, 'Fugl lager en uke direkte');
 select public.child_action('maintain', '{}'::jsonb);
 select public.set_my_reminder(3, 19);
-select test.ok((select fugl_reminder_weekday from public.settings where id = 1) = 3, 'Fugl velger sin egen påminnelse');
+select test.ok((select reminder_weekday from public.children where id = 'fugl') = 3, 'Fugl velger sin egen påminnelse');
 reset role;
 select test.logout();
 

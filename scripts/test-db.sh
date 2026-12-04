@@ -38,4 +38,19 @@ for file in supabase/test/*etter-ny-kjoring*.sql; do
 done
 
 psql -d postgres -q -c "drop database if exists $db"
+
+# Oppgradering fra 1.0.12, da det bare fantes ett barn. Gamle data skal flyttes, ikke mistes.
+db="fugl_migrering"
+echo "Migrering fra 1.0.12"
+psql -d postgres -v ON_ERROR_STOP=1 -q -c "drop database if exists $db" -c "create database $db"
+run supabase/test/supabase.sql
+run supabase/test/fixtures/schema-1.0.12.sql
+run supabase/test/migrering/01-gammel.sql
+run supabase/schema.sql
+run supabase/test/migrering/02-sjekk.sql
+echo "  (schema.sql på nytt etter migreringen)"
+run supabase/schema.sql
+run supabase/test/migrering/02-sjekk.sql
+psql -d postgres -q -c "drop database if exists $db"
+
 echo "Alle databasetestene gikk gjennom."

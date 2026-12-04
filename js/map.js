@@ -1,14 +1,39 @@
-import { DEFAULT_SETTINGS, normalizeSettings } from "./logic.js";
+import { DEFAULT_SETTINGS, normalizeChild, normalizeSettings, reminderKey } from "./logic.js";
 
 function criteria(value) {
   if (Array.isArray(value)) return value.map((item) => String(item)).filter(Boolean);
   return [];
 }
 
+// Bare det som gjelder hele familien. De gamle kolonnene for ukeplan, bonus og Fugls emne
+// står igjen i tabellen, men brukes ikke lenger. De ligger nå i public.children.
 export function settingsToRow(settings) {
   const value = normalizeSettings(settings);
   return {
     id: 1,
+    reminder_weekday: value.reminderWeekday,
+    reminder_hour: value.reminderHour,
+    ntfy_nils: value.ntfyNils,
+    ntfy_mor: value.ntfyMor,
+  };
+}
+
+export function settingsFromRow(row) {
+  if (!row) return normalizeSettings(DEFAULT_SETTINGS);
+  return normalizeSettings({
+    reminderWeekday: row.reminder_weekday,
+    reminderHour: row.reminder_hour,
+    ntfyNils: row.ntfy_nils,
+    ntfyMor: row.ntfy_mor,
+  });
+}
+
+export function childToRow(child) {
+  const value = normalizeChild(child);
+  return {
+    id: value.id,
+    name: value.name,
+    position: value.position,
     anchor_date: value.anchorDate,
     cycle_days: value.cycleDays,
     stay_days: value.stayDays,
@@ -17,17 +42,15 @@ export function settingsToRow(settings) {
     payer_mode: value.payerMode,
     reminder_weekday: value.reminderWeekday,
     reminder_hour: value.reminderHour,
-    fugl_reminder_weekday: value.fuglReminderWeekday,
-    fugl_reminder_hour: value.fuglReminderHour,
-    ntfy_nils: value.ntfyNils,
-    ntfy_mor: value.ntfyMor,
-    ntfy_fugl: value.ntfyFugl,
+    ntfy_topic: value.ntfyTopic,
   };
 }
 
-export function settingsFromRow(row) {
-  if (!row) return normalizeSettings(DEFAULT_SETTINGS);
-  return normalizeSettings({
+export function childFromRow(row, index = 0) {
+  return normalizeChild({
+    id: row.id,
+    name: row.name,
+    position: row.position ?? index,
     anchorDate: row.anchor_date,
     cycleDays: row.cycle_days,
     stayDays: row.stay_days,
@@ -36,17 +59,14 @@ export function settingsFromRow(row) {
     payerMode: row.payer_mode,
     reminderWeekday: row.reminder_weekday,
     reminderHour: row.reminder_hour,
-    fuglReminderWeekday: row.fugl_reminder_weekday,
-    fuglReminderHour: row.fugl_reminder_hour,
-    ntfyNils: row.ntfy_nils,
-    ntfyMor: row.ntfy_mor,
-    ntfyFugl: row.ntfy_fugl,
-  });
+    ntfyTopic: row.ntfy_topic,
+  }, index);
 }
 
 export function choreToRow(chore) {
   return {
     id: chore.id,
+    child_id: chore.childId || null,
     title: chore.title,
     amount_kr: chore.amountKr,
     position: chore.position,
@@ -63,6 +83,7 @@ export function choreToRow(chore) {
 export function choreFromRow(row) {
   return {
     id: row.id,
+    childId: row.child_id || null,
     title: row.title,
     amountKr: row.amount_kr,
     position: row.position,
@@ -79,6 +100,7 @@ export function choreFromRow(row) {
 export function dutyToRow(duty) {
   return {
     id: duty.id,
+    child_id: duty.childId || null,
     title: duty.title,
     position: duty.position,
     active: duty.active !== false,
@@ -88,6 +110,7 @@ export function dutyToRow(duty) {
 export function dutyFromRow(row) {
   return {
     id: row.id,
+    childId: row.child_id || null,
     title: row.title,
     position: row.position,
     active: row.active !== false,
@@ -97,6 +120,7 @@ export function dutyFromRow(row) {
 export function periodToRow(period) {
   return {
     id: period.id,
+    child_id: period.childId || null,
     start_date: period.start,
     end_date: period.end,
     period_index: period.index,
@@ -114,6 +138,7 @@ export function periodToRow(period) {
 export function periodFromRow(row) {
   return {
     id: row.id,
+    childId: row.child_id || null,
     start: row.start_date,
     end: row.end_date,
     index: row.period_index,
@@ -132,8 +157,11 @@ export function instanceToRow(instance) {
   return {
     id: instance.id,
     period_id: instance.periodId,
+    child_id: instance.childId || null,
     chore_id: instance.choreId || null,
     origin_period_id: instance.originPeriodId,
+    shared: !!instance.shared,
+    taken_by: instance.takenBy || null,
     title: instance.title,
     amount_kr: instance.amountKr,
     done_criteria: criteria(instance.doneCriteria),
@@ -154,8 +182,11 @@ export function instanceFromRow(row) {
   return {
     id: row.id,
     periodId: row.period_id,
+    childId: row.child_id || null,
     choreId: row.chore_id || null,
     originPeriodId: row.origin_period_id,
+    shared: !!row.shared,
+    takenBy: row.taken_by || null,
     title: row.title,
     amountKr: row.amount_kr,
     doneCriteria: criteria(row.done_criteria),
@@ -176,6 +207,7 @@ export function payoutToRow(payout) {
   return {
     id: payout.id,
     period_id: payout.periodId,
+    child_id: payout.childId || null,
     amount_kr: payout.amountKr,
     bonus_kr: payout.bonusKr || 0,
     chore_kr: payout.choreKr || 0,
@@ -191,6 +223,7 @@ export function payoutFromRow(row) {
   return {
     id: row.id,
     periodId: row.period_id,
+    childId: row.child_id || null,
     amountKr: row.amount_kr,
     bonusKr: row.bonus_kr || 0,
     choreKr: row.chore_kr || 0,
@@ -203,10 +236,12 @@ export function payoutFromRow(row) {
 }
 
 export function emailToRow(email) {
+  const role = email.role === "child" ? "child" : "parent";
   return {
     email: String(email.email || "").trim().toLowerCase(),
-    role: email.role === "child" ? "child" : "parent",
+    role,
     display_name: email.displayName || email.display_name || "",
+    child_id: role === "child" ? email.childId || email.child_id || null : null,
   };
 }
 
@@ -215,6 +250,7 @@ export function emailFromRow(row) {
     email: row.email,
     role: row.role,
     displayName: row.display_name || "",
+    childId: row.child_id || null,
   };
 }
 
@@ -226,41 +262,53 @@ export function stateFromTables(tables) {
   }
   const dutyChecks = {};
   for (const row of tables.dutyChecks || []) {
-    const day = row.day;
-    if (!dutyChecks[day]) dutyChecks[day] = {};
-    dutyChecks[day][row.duty_id] = !!row.done;
+    const child = row.child_id;
+    if (!child) continue;
+    dutyChecks[child] ??= {};
+    dutyChecks[child][row.day] ??= {};
+    dutyChecks[child][row.day][row.duty_id] = !!row.done;
   }
+  const children = (tables.children || [])
+    .map((row, index) => childFromRow(row, index))
+    .sort((a, b) => a.position - b.position);
   return {
     seeded: true,
     settings: settingsFromRow(tables.settings),
+    children,
     chores: (tables.chores || []).map(choreFromRow),
     duties: (tables.duties || []).map(dutyFromRow),
     periods,
     instances: (tables.instances || []).map(instanceFromRow),
     payouts: (tables.payouts || []).map(payoutFromRow),
     dutyChecks,
-    reminderLog: (tables.reminders || []).map((row) => row.day),
+    reminderLog: (tables.reminders || []).map((row) => reminderKey(row.child_id, row.day)),
     allowedEmails: (tables.emails || []).map(emailFromRow),
   };
 }
 
 export function tablesFromState(state) {
   const dutyChecks = [];
-  for (const [day, checks] of Object.entries(state.dutyChecks || {})) {
-    for (const [dutyId, done] of Object.entries(checks || {})) {
-      if (!done) continue;
-      dutyChecks.push({ id: `${dutyId}|${day}`, duty_id: dutyId, day, done: true });
+  for (const [childId, days] of Object.entries(state.dutyChecks || {})) {
+    for (const [day, checks] of Object.entries(days || {})) {
+      for (const [dutyId, done] of Object.entries(checks || {})) {
+        if (!done) continue;
+        dutyChecks.push({ id: `${dutyId}|${childId}|${day}`, duty_id: dutyId, child_id: childId, day, done: true });
+      }
     }
   }
   return {
     settings: settingsToRow(state.settings),
+    children: (state.children || []).map(childToRow),
     chores: state.chores.map(choreToRow),
     duties: state.duties.map(dutyToRow),
     periods: Object.values(state.periods).map(periodToRow),
     instances: state.instances.map(instanceToRow),
     payouts: state.payouts.map(payoutToRow),
     dutyChecks,
-    reminders: (state.reminderLog || []).map((day) => ({ day })),
+    reminders: (state.reminderLog || []).map((key) => {
+      const [childId, day] = String(key).split("|");
+      return { child_id: childId, day };
+    }),
     emails: (state.allowedEmails || []).map(emailToRow).filter((row) => row.email.includes("@")),
   };
 }
