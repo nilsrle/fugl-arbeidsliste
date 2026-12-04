@@ -93,6 +93,9 @@ let baseline = null;
 let bootstrapping = false;
 let refreshLock = Promise.resolve();
 let installPrompt = null;
+// Dagen listen sist ble lastet fra databasen. En ny dag lastes på nytt, så en ny uke ikke bare finnes på denne skjermen.
+let loadedDay = null;
+let dayReloadAfter = 0;
 
 function today() {
   const host = location.hostname;
@@ -150,6 +153,10 @@ function standalone() {
 }
 
 function render() {
+  if (state && mode === "cloud" && loadedDay && loadedDay !== today() && Date.now() > dayReloadAfter) {
+    dayReloadAfter = Date.now() + 30000;
+    scheduleReload();
+  }
   if (state) materialize(state, today());
   root.classList.toggle("child-tabs", ui.authView === "app" && !!state && (role() === "child" || ui.preview));
   root.innerHTML = renderApp(viewModel());
@@ -204,6 +211,11 @@ function cloudChild() {
   return mode === "cloud" && role() === "child";
 }
 
+// Databasen stopper også en forelder som prøver å fjerne seg selv (guard_own_account).
+function ownEmail(email) {
+  return mode === "cloud" && !!ui.email && String(email || "").toLowerCase() === ui.email.toLowerCase();
+}
+
 // Feilmeldingene fra databasen starter med liten bokstav.
 function sentence(text) {
   const value = String(text || "").trim();
@@ -216,10 +228,12 @@ async function childDo(action, payload = {}) {
   const { error } = await client.rpc("child_action", { action, payload });
   if (error) {
     state = await loadCloud(client);
+    loadedDay = today();
     remember();
     throw new Error(outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message));
   }
   state = await loadCloud(client);
+  loadedDay = today();
   remember();
 }
 
@@ -401,12 +415,19 @@ async function refreshMemberBody() {
   }
   ui.authView = "app";
   state = await loadCloud(client);
+  loadedDay = today();
   if (data.role === "parent") {
     const loaded = structuredClone(state);
     materialize(state, today());
     baseline = loaded;
-    if (JSON.stringify(state) !== JSON.stringify(loaded)) await persist();
-    else remember();
+    if (JSON.stringify(state) !== JSON.stringify(loaded)) {
+      // En lagringsfeil her betyr ikke at kontoen mangler tilgang. Listen vises med feilen.
+      try {
+        await persist();
+      } catch (error) {
+        ui.error = error.message || "Kunne ikke lagre.";
+      }
+    } else remember();
   } else {
     remember();
   }
@@ -415,10 +436,10 @@ async function refreshMemberBody() {
 }
 
 function scheduleReload() {
-  if (ui.busy || Date.now() < quietUntil || ui.screen || typing()) return;
+  if (ui.busy || Date.now() < quietUntil || ui.screen || typing() || unsavedInput()) return;
   clearTimeout(scheduleReload.timer);
   scheduleReload.timer = setTimeout(() => {
-    if (ui.busy || Date.now() < quietUntil || ui.screen || typing()) return;
+    if (ui.busy || Date.now() < quietUntil || ui.screen || typing() || unsavedInput()) return;
     queueRefresh();
   }, 500);
 }
@@ -426,6 +447,18 @@ function scheduleReload() {
 function typing() {
   const element = document.activeElement;
   return element && ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName);
+}
+
+// Noe er skrevet i et skjema, men ikke sendt, for eksempel et anbud. Da lastes ikke siden på nytt.
+function unsavedInput() {
+  if (document.querySelector("[data-form='save-chore'], [data-form='save-duty'], [data-form='save-child']")) return true;
+  return [...document.querySelectorAll("form input, form textarea, form select")].some((field) => {
+    // Uten selected i HTML er det første valget standard.
+    if (field.tagName === "SELECT") return field.selectedIndex !== Math.max(0, [...field.options].findIndex((option) => option.defaultSelected));
+    if (field.type === "checkbox" || field.type === "radio") return field.checked !== field.defaultChecked;
+    if (field.type === "file") return field.files?.length > 0;
+    return field.value !== field.defaultValue;
+  });
 }
 
 function shrinkImage(file) {
@@ -742,8 +775,16 @@ async function onAction(button) {
     return;
   }
   if (action === "delete-email") {
+    const email = button.dataset.email;
+    if (ownEmail(email)) {
+      ui.error = "Du kan ikke fjerne din egen konto. Be en annen forelder gjøre det.";
+      render();
+      return;
+    }
+    const person = state.allowedEmails.find((item) => item.email === email);
+    if (!window.confirm(`Fjerne ${person?.displayName || email}? Kontoen mister tilgangen med en gang.`)) return;
     await commit(() => {
-      state.allowedEmails = state.allowedEmails.filter((item) => item.email !== button.dataset.email);
+      state.allowedEmails = state.allowedEmails.filter((item) => item.email !== email);
     });
     return;
   }
@@ -897,6 +938,7 @@ async function onAction(button) {
         const { error } = await client.rpc("set_my_reminder", { weekday, hour });
         if (error) throw new Error(outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message));
         state = await loadCloud(client);
+        loadedDay = today();
         remember();
       } else {
         setChildReminder(state, child.id, weekday, hour);
@@ -1100,6 +1142,10 @@ async function onSubmit(form) {
         return false;
       }
       const role = form.role.value === "child" ? "child" : "parent";
+      if (role !== "parent" && ownEmail(email)) {
+        ui.error = "Du kan ikke gjøre din egen konto til en barnekonto. Be en annen forelder gjøre det.";
+        return false;
+      }
       const childId = role === "child" ? form.childId?.value || childrenOf(state)[0]?.id || null : null;
       if (role === "child" && !childById(state, childId)) {
         ui.error = "Legg til barnet under Barna først, og velg det her.";
@@ -1190,12 +1236,17 @@ window.addEventListener("appinstalled", () => {
 
 window.matchMedia("(display-mode: standalone)").addEventListener?.("change", refreshInstall);
 
+// Telefonen kan ha sovet med appen åpen. Da kan sanntid ha falt ut, og listen lastes på nytt.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && mode === "cloud" && session && state) scheduleReload();
+});
+
 if ("serviceWorker" in navigator) {
   let reloading = false;
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadController || reloading) return;
-    if (document.querySelector("[data-form='save-chore'], [data-form='save-duty'], [data-form='save-child']")) return;
+    if (unsavedInput() || ui.missionDraft) return;
     reloading = true;
     location.reload();
   });

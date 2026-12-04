@@ -1,5 +1,22 @@
 # Endringslogg
 
+## 1.2.1 – 2026-12-04
+
+Rettet etter code review.
+
+- Appen leser nå alle radene i databasen, side for side. Før fikk den bare de første 1000 radene i hver tabell uten å si fra. Med flere barn kunne det skje etter et halvt år. Manglende rader kunne da bli laget på nytt og overskrive det barnet hadde huket av. Påminnelsen leser også side for side.
+- En felles oppgave kunne bli huket av hos to søsken og betalt to ganger, hvis en forelder fjernet et punkt i «ferdig når» som begge hadde igjen. Nå får bare det ene barnet den.
+- Antallet i en valggruppe er det samme i appen og i databasen. Før kunne appen kreve 2 valg mens databasen stoppet barnet etter 1, og da ble uken aldri hel. Tallet en forelder lagrer, gjelder nå hele gruppen.
+- Et nytt barn med første uke i fortiden får ikke lenger en historikk full av uker med «ikke gjort». Uker som er over, lages ikke i ettertid. Det samme gjelder når startdatoen flyttes.
+- Kommer det en ny versjon av appen mens noe er skrevet, for eksempel et anbud, lastes siden ikke på nytt, og teksten blir stående. Det samme gjelder når nye data kommer fra databasen.
+- Feiler lagringen når appen åpnes, vises listen med feilen, ikke skjermen som sier at kontoen ikke har tilgang.
+- Appen spør før en konto fjernes. En forelder kan ikke fjerne sin egen konto eller gjøre den til en barnekonto. Databasen stopper det også (`guard_own_account`), så familien alltid har minst én forelder.
+- Listen lastes på nytt når appen kommer tilbake i forgrunnen, og når datoen skifter. En ny uke kommer da fra databasen og lagres, ikke bare på skjermen.
+- Uten nett får et skript eller stilark som mangler, ikke lenger forsiden i stedet.
+- Nye tester: lesing i sider, valggrupper, felles oppgaver, nye barn med gamle datoer, og databasetesten `05-kontoer.sql`.
+- Hurtigbufferen er `fugl-v14`, og skriptene hentes som `?v=14`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor etter merge, for vakten på kontoene. Appen virker også før det.
+
 ## 1.2.0 – 2026-12-04
 
 - Barna kan lage egne oppdrag. Under den nye fanen Oppdrag skriver barnet hva det vil fikse, hva problemet er, hvordan det vil løse det og hva det vil ha for det. Det er et anbud.

@@ -749,6 +749,34 @@ create trigger sync_allowed_member
   after update or delete on public.allowed_emails
   for each row execute function public.sync_allowed_member();
 
+-- En forelder kan ikke fjerne sin egen konto eller gjøre seg selv til barn fra appen. Den som gjør det,
+-- er alltid forelder selv, så familien har alltid minst én forelder igjen. SQL Editor (uten innlogget
+-- bruker) kan fortsatt alt, for eksempel bytte ut eksempeladressene.
+create or replace function public.guard_own_account()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    return coalesce(new, old);
+  end if;
+  if tg_op = 'UPDATE' and new.role = old.role and lower(new.email) = lower(old.email) then
+    return new;
+  end if;
+  if exists (select 1 from public.members where user_id = auth.uid() and lower(email) = lower(old.email)) then
+    raise exception 'du kan ikke fjerne din egen konto eller endre rollen din. Be en annen forelder gjøre det';
+  end if;
+  return coalesce(new, old);
+end;
+$$;
+
+drop trigger if exists guard_own_account on public.allowed_emails;
+create trigger guard_own_account
+  before update or delete on public.allowed_emails
+  for each row execute function public.guard_own_account();
+
 -- Barnet skriver ikke direkte i uker og oppgaver. Handlingene under sjekker reglene.
 drop policy if exists periods_insert on public.periods;
 create policy periods_insert on public.periods

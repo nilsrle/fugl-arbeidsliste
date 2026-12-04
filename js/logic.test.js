@@ -22,6 +22,7 @@ import {
   deleteChore,
   duplicateChore,
   formatRange,
+  groupsOf,
   installOffer,
   isAppleTouch,
   isHere,
@@ -421,7 +422,8 @@ function find(state, childId, choreId, start) {
 test("hvert barn har sin egen ukeplan og sine egne uker", () => {
   const state = materialize(family("2026-12-04"), "2026-12-08");
   assert.deepEqual(childrenOf(state).map((child) => child.name), ["Fugl", "Ola"]);
-  assert.ok(state.periods["fugl_2026-11-27"]);
+  // Fugls uke 27. november var over før listen ble laget, så den lages ikke i ettertid.
+  assert.equal(state.periods["fugl_2026-11-27"], undefined);
   assert.ok(state.periods["ola_2026-12-04"]);
   assert.equal(state.periods["ola_2026-12-04"].childId, "ola");
   assert.equal(state.periods["ola_2026-12-04"].end, "2026-12-11");
@@ -790,9 +792,9 @@ test("avslag må ha en beskjed", () => {
   const state = materialize(blankState(), "2026-12-15");
   const mission = proposeMission(state, "fugl", idea).mission;
   assert.equal(rejectMission(state, mission.id, " ").message, "Skriv en kort beskjed om hvorfor.");
-  assert.equal(rejectMission(state, mission.id, "Pappa fikser den i helgen.").ok, true);
+  assert.equal(rejectMission(state, mission.id, "Nils fikser den i helgen.").ok, true);
   assert.equal(mission.status, "rejected");
-  assert.equal(mission.parentNote, "Pappa fikser den i helgen.");
+  assert.equal(mission.parentNote, "Nils fikser den i helgen.");
   assert.equal(openMissions(state, "fugl").length, 0);
   assert.equal(rejectMission(state, mission.id, "Igjen.").ok, false);
 });
@@ -814,4 +816,91 @@ test("forelder kan avlyse et godkjent oppdrag til det er sendt inn", () => {
   submitWeek(state, "fugl_2026-12-11", "2026-12-16");
   assert.equal(cancelMission(state, done.id).message, "Oppdraget er allerede sendt inn eller stengt.");
   assert.equal(cancelMission(state, mission.id).ok, false);
+});
+
+test("et nytt barn med første uke i fortiden får ikke uker som aldri fantes", () => {
+  const state = materialize(family("2026-09-04"), "2026-12-08");
+  upsertChore(state, { title: "Rydd rommet", amountKr: 30, childId: "ola" });
+  materialize(state, "2026-12-08");
+  const olas = Object.values(state.periods).filter((period) => period.childId === "ola");
+  assert.deepEqual(olas, []);
+  assert.equal(state.instances.some((item) => item.childId === "ola" && item.status === "missed"), false);
+  // Neste uke lages som vanlig når den starter.
+  materialize(state, "2026-12-11");
+  const ids = Object.keys(state.periods).filter((id) => id.startsWith("ola_")).sort();
+  assert.equal(ids[0], "ola_2026-12-11");
+  assert.equal(streakInfo(state, "2026-12-11", "ola").streak, 0);
+});
+
+test("en uke fra før startdatoen ble flyttet, stenges når den er over", () => {
+  const state = materialize(family(), "2026-12-02");
+  assert.equal(state.periods["ola_2026-11-27"].closed, false);
+  upsertChild(state, { ...state.children.find((child) => child.id === "ola"), anchorDate: "2026-11-20" });
+  materialize(state, "2026-12-02");
+  // Ingen gamle uker fra den nye datoen.
+  assert.equal(state.periods["ola_2026-11-20"], undefined);
+  materialize(state, "2026-12-05");
+  assert.equal(state.periods["ola_2026-11-27"].closed, true);
+  assert.ok(state.instances.filter((item) => item.periodId === "ola_2026-11-27").every((item) => item.status === "missed"));
+});
+
+test("antallet i en valggruppe er det samme som i databasen", () => {
+  const chores = [
+    { id: "a", active: true, choiceGroup: "Kjøkken", choicePick: 2, position: 0 },
+    { id: "b", active: true, choiceGroup: "Kjøkken", choicePick: 1, position: 1 },
+    { id: "c", active: true, choiceGroup: "Kjøkken", choicePick: 3, position: 2 },
+    { id: "d", active: true, choiceGroup: "Ute", choicePick: null, position: 3 },
+    { id: "e", active: true, choiceGroup: "Ute", choicePick: null, position: 4 },
+  ];
+  const groups = groupsOf(chores);
+  // Databasen bruker min(choice_pick), og 1 når ingen har et tall.
+  assert.equal(groups.find((group) => group.name === "Kjøkken").pick, 1);
+  assert.equal(groups.find((group) => group.name === "Ute").pick, 1);
+  assert.equal(groupsOf([chores[0], chores[2]])[0].pick, 2);
+});
+
+test("antallet som lagres, gjelder hele gruppen til barnet", () => {
+  const state = family();
+  upsertChore(state, { id: "a", title: "Tørk støv", amountKr: 20, childId: "fugl", choiceGroup: "Kjøkken", choicePick: 1 });
+  upsertChore(state, { id: "b", title: "Vask gulvet", amountKr: 20, childId: "fugl", choiceGroup: "Kjøkken", choicePick: 1 });
+  upsertChore(state, { id: "c", title: "Tøm oppvasken", amountKr: 20, childId: "fugl", choiceGroup: "Kjøkken", choicePick: 1 });
+  upsertChore(state, { id: "o", title: "Olas kjøkken", amountKr: 20, childId: "ola", choiceGroup: "Kjøkken", choicePick: 1 });
+  upsertChore(state, { ...state.chores.find((chore) => chore.id === "b"), choicePick: 2 });
+  assert.deepEqual(["a", "b", "c"].map((id) => state.chores.find((chore) => chore.id === id).choicePick), [2, 2, 2]);
+  assert.equal(state.chores.find((chore) => chore.id === "o").choicePick, 1);
+  assert.equal(groupsOf(choresFor(state, "fugl")).find((group) => group.name === "Kjøkken").pick, 2);
+});
+
+test("en felles oppgave som blir ferdig fordi et kriterium fjernes, går til bare ett barn", () => {
+  const state = family();
+  const shared = upsertChore(state, { title: "Rydd stua", amountKr: 30, childId: null, doneCriteria: ["Puter", "Gulv"] }).chore;
+  materialize(state, "2026-12-02");
+  const fugl = find(state, "fugl", shared.id, "2026-11-27");
+  const ola = find(state, "ola", shared.id, "2026-11-27");
+  toggleCriterion(state, fugl.id, "Puter", "2026-12-02");
+  toggleCriterion(state, ola.id, "Puter", "2026-12-02");
+  upsertChore(state, { ...shared, doneCriteria: ["Puter"] });
+  const both = [fugl, ola];
+  assert.equal(both.filter((item) => item.checked && item.status === "open").length, 1);
+  const taken = both.find((item) => item.status === "taken");
+  assert.ok(taken);
+  assert.equal(taken.checked, false);
+  assert.equal(taken.takenBy, both.find((item) => item.checked).childId);
+});
+
+test("et søsken som alt har tatt en felles oppgave, beholder den når et kriterium fjernes", () => {
+  const state = family();
+  const shared = upsertChore(state, { title: "Rydd stua", amountKr: 30, childId: null, doneCriteria: ["Puter", "Gulv"] }).chore;
+  materialize(state, "2026-12-02");
+  const fugl = find(state, "fugl", shared.id, "2026-11-27");
+  const ola = find(state, "ola", shared.id, "2026-11-27");
+  // Ola gjør begge punktene og tar oppgaven. Fugl rakk bare ett punkt.
+  toggleCriterion(state, ola.id, "Puter", "2026-12-02");
+  toggleCriterion(state, ola.id, "Gulv", "2026-12-02");
+  assert.equal(fugl.status, "taken");
+  upsertChore(state, { ...shared, doneCriteria: ["Puter"] });
+  assert.equal(ola.checked, true);
+  assert.equal(ola.status, "open");
+  assert.equal(fugl.status, "taken");
+  assert.equal(fugl.takenBy, "ola");
 });

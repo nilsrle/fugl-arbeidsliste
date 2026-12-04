@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { approveMission, blankState, counterMission, deleteChore, materialize, proposeMission, toggleDuty, toggleInstance, upsertChild, upsertChore } from "./logic.js";
 import { stateFromTables, tablesFromState } from "./map.js";
-import { explainSaveError, hydrate, missingChoreAmount, outdatedDatabase, planCloudSave, saveCloud } from "./storage.js";
+import { explainSaveError, hydrate, missingChoreAmount, outdatedDatabase, planCloudSave, readAllPages, saveCloud, selectAll } from "./storage.js";
 
 function fakeClient(onUpsert) {
   return {
@@ -247,4 +247,68 @@ test("et oppdrag lagres før oppgaven som peker på det", async () => {
   const order = writes.filter((item) => item.op === "upsert").map((item) => item.table);
   assert.ok(order.includes("missions"));
   assert.ok(order.indexOf("missions") < order.indexOf("chore_instances"));
+});
+
+// Supabase gir høyst max_rows rader per svar. Her er grensen 3, lavere enn sidestørrelsen.
+function pagedClient(rows, maxRows, calls = []) {
+  return {
+    from(table) {
+      const query = {
+        orders: [],
+        select(_columns, options) {
+          query.count = options?.count;
+          return query;
+        },
+        order(column) {
+          query.orders.push(column);
+          return query;
+        },
+        async range(from, to) {
+          calls.push({ table, from, to, orders: [...query.orders] });
+          const sorted = rows.slice().sort((a, b) => a.id.localeCompare(b.id));
+          const data = sorted.slice(from, Math.min(to + 1, from + maxRows));
+          return { data, error: null, count: query.count === "exact" ? rows.length : null };
+        },
+      };
+      return query;
+    },
+  };
+}
+
+test("lesingen henter alle radene selv om databasen gir færre per svar", async () => {
+  const rows = Array.from({ length: 8 }, (_, index) => ({ id: `r${index}` }));
+  const calls = [];
+  const result = await selectAll(pagedClient(rows, 3, calls), "chore_instances", ["id"]);
+  assert.equal(result.error, null);
+  assert.deepEqual(result.data.map((row) => row.id), rows.map((row) => row.id));
+  assert.deepEqual(calls.map((call) => call.from), [0, 3, 6]);
+  assert.ok(calls.every((call) => call.orders.join() === "id"));
+});
+
+test("lesingen stopper når siden er tom eller totalen mangler", async () => {
+  let asked = 0;
+  const rows = await readAllPages(async () => {
+    asked += 1;
+    return { rows: [{ id: "a" }], total: null };
+  });
+  assert.equal(asked, 1);
+  assert.equal(rows.length, 1);
+  asked = 0;
+  await readAllPages(async () => {
+    asked += 1;
+    return { rows: [], total: 10 };
+  });
+  assert.equal(asked, 1);
+});
+
+test("en feil under lesingen kommer frem", async () => {
+  const client = {
+    from() {
+      const query = { select: () => query, order: () => query, range: async () => ({ data: null, error: { message: "nei" }, count: null }) };
+      return query;
+    },
+  };
+  const result = await selectAll(client, "chores", ["id"]);
+  assert.equal(result.data, null);
+  assert.equal(result.error.message, "nei");
 });
