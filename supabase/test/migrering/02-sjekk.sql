@@ -52,3 +52,21 @@ select test.throws($$insert into public.reminder_log (day) values ('2026-12-02')
 -- Vedlikeholdet fungerer etter migreringen.
 select public.maintain_periods();
 select test.ok(not exists (select 1 from public.periods where id ~ '^\d{4}-\d{2}-\d{2}$' or id like 'fugl_fugl_%'), 'Vedlikeholdet lager uker med ny id');
+
+-- Flere familier: alt det gamle er familien Mamma og Nils (f-1).
+select test.ok((select count(*) from public.families) = 1, 'Det ble én familie');
+select test.ok((select name from public.families where id = 'f-1') = 'Mamma og Nils', 'Familien heter Mamma og Nils');
+select test.ok((select ntfy_nils from public.families where id = 'f-1') = 'nils-emne', 'Nils sitt emne er flyttet til familien');
+select test.ok((select reminder_weekday from public.families where id = 'f-1') = 2, 'Familiens påminnelsesdag er flyttet');
+select test.ok(not exists (select 1 from public.children where family_id <> 'f-1'), 'Barnet er i familien');
+select test.ok(not exists (select 1 from public.chores where family_id <> 'f-1'), 'Oppgavene er i familien');
+select test.ok(not exists (select 1 from public.duties where family_id <> 'f-1'), 'Pliktene er i familien');
+select test.ok(not exists (select 1 from public.periods where family_id <> 'f-1'), 'Ukene er i familien');
+select test.ok(not exists (select 1 from public.chore_instances where family_id <> 'f-1'), 'Oppgavene i ukene er i familien');
+select test.ok(not exists (select 1 from public.payouts where family_id <> 'f-1'), 'Utbetalingene er i familien');
+select test.ok(not exists (select 1 from public.duty_checks where family_id <> 'f-1'), 'Avhukede plikter er i familien');
+select test.ok(not exists (select 1 from public.reminder_log where family_id <> 'f-1'), 'Påminnelsene er i familien');
+select test.ok(not exists (select 1 from public.allowed_emails where family_id <> 'f-1'), 'Familielisten er i familien');
+select test.ok((select family_id from public.members where email = 'nils@gammel.no') = 'f-1', 'Nils er medlem i familien');
+select test.ok((select child_id from public.members where email = 'fugl@gammel.no') = 'fugl', 'Fugls medlemskap er koblet til Fugl');
+select test.ok(not exists (select 1 from public.members where email = 'borte@gammel.no'), 'En konto som ikke står i familielisten, ble ikke med');

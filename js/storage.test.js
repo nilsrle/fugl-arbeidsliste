@@ -2,18 +2,36 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { approveMission, blankState, counterMission, deleteChore, materialize, proposeMission, toggleDuty, toggleInstance, upsertChild, upsertChore } from "./logic.js";
 import { stateFromTables, tablesFromState } from "./map.js";
-import { explainSaveError, hydrate, missingChoreAmount, outdatedDatabase, planCloudSave, readAllPages, saveCloud, selectAll } from "./storage.js";
+import { explainSaveError, hydrate, loadCloud, missingChoreAmount, outdatedDatabase, planCloudSave, readAllPages, saveCloud, selectAll } from "./storage.js";
+
+// En familie i skyen. Alt appen lagrer, hører til den.
+function familyState(day = "2026-12-02") {
+  return materialize({ ...blankState(), familyId: "f-1", familyName: "Mamma og Nils" }, day);
+}
+
+// Sletting går gjennom .in(...), og med familie også .eq("family_id", ...), før .select().
+function deleteChain(onDone) {
+  const filters = {};
+  const chain = {
+    in(column, ids) {
+      filters[column] = ids;
+      return chain;
+    },
+    eq(column, value) {
+      filters[column] = value;
+      return chain;
+    },
+    select: async () => onDone(filters),
+  };
+  return chain;
+}
 
 function fakeClient(onUpsert) {
   return {
     from(table) {
       return {
         delete() {
-          return {
-            in(_column, ids) {
-              return { select: async () => ({ data: ids.map((id) => ({ id })), error: null }) };
-            },
-          };
+          return deleteChain((filters) => ({ data: (filters.id || filters.email || []).map((id) => ({ id })), error: null }));
         },
         upsert(rows) {
           return { select: async () => onUpsert(table, rows) };
@@ -38,7 +56,7 @@ test("endret beløp blir med i det som skal skrives til Supabase", () => {
 });
 
 test("avvist skriving og tomt svar blir en synlig feil", async () => {
-  const state = materialize(blankState(), "2026-12-02");
+  const state = familyState();
   const changed = structuredClone(state);
   upsertChore(changed, { ...changed.chores.find((item) => item.id === "bad"), amountKr: 100 });
   await assert.rejects(
@@ -54,7 +72,7 @@ test("avvist skriving og tomt svar blir en synlig feil", async () => {
 });
 
 test("svar med gammelt beløp, tomt svar, null og delvis svar blir avvist", async () => {
-  const before = materialize(blankState(), "2026-12-02");
+  const before = familyState();
   const after = structuredClone(before);
   const gang = after.chores.find((item) => item.id === "gang");
   upsertChore(after, { ...gang, amountKr: 15 });
@@ -96,26 +114,40 @@ test("endring på et frosset øyeblikksbilde sendes, samme objekt gjør ikke det
 
 function clientWithDeletes({ left = [], role = "parent", writes = [] } = {}) {
   return {
-    rpc(name) {
-      assert.equal(name, "member_role");
+    rpc(name, args) {
+      assert.equal(name, "family_role");
+      assert.deepEqual(args, { f: "f-1" });
       return Promise.resolve({ data: role, error: null });
     },
     from(table) {
       const api = {
         select() {
-          return { in: async () => ({ data: left.map((id) => ({ id })), error: null }) };
-        },
-        delete() {
           return {
-            in(_column, ids) {
-              writes.push({ table, op: "delete", ids });
-              return { select: async () => ({ data: [], error: null }) };
+            in() {
+              return { eq: async (column, value) => {
+                assert.deepEqual([column, value], ["family_id", "f-1"]);
+                return { data: left.map((id) => ({ id })), error: null };
+              } };
             },
           };
         },
-        upsert(rows) {
-          writes.push({ table, op: "upsert", ids: rows.map((row) => row.id) });
+        delete() {
+          return deleteChain((filters) => {
+            writes.push({ table, op: "delete", ids: filters.id || filters.email, family: filters.family_id });
+            return { data: [], error: null };
+          });
+        },
+        upsert(rows, options) {
+          writes.push({ table, op: "upsert", ids: rows.map((row) => row.id), families: rows.map((row) => row.family_id), onConflict: options?.onConflict });
           return { select: async () => ({ data: rows, error: null }) };
+        },
+        update(row) {
+          return {
+            eq(column, value) {
+              writes.push({ table, op: "update", row, where: [column, value] });
+              return { select: async () => ({ data: [row], error: null }) };
+            },
+          };
         },
       };
       return api;
@@ -124,7 +156,7 @@ function clientWithDeletes({ left = [], role = "parent", writes = [] } = {}) {
 }
 
 test("saveCloud skriver det nye beløpet, og en sletting som alt er borte er grei", async () => {
-  const before = materialize(blankState(), "2026-12-02");
+  const before = familyState();
   const after = structuredClone(before);
   upsertChore(after, { ...after.chores.find((item) => item.id === "gang"), amountKr: 15 });
   deleteChore(after, "middag");
@@ -132,11 +164,77 @@ test("saveCloud skriver det nye beløpet, og en sletting som alt er borte er gre
   await saveCloud(clientWithDeletes({ writes }), before, after);
   const gang = writes.find((item) => item.table === "chores" && item.op === "upsert");
   assert.ok(gang.ids.includes("gang"));
-  assert.ok(writes.some((item) => item.table === "chores" && item.op === "delete" && item.ids.includes("middag")));
+  assert.ok(gang.families.every((family) => family === "f-1"));
+  assert.ok(writes.some((item) => item.table === "chores" && item.op === "delete" && item.ids.includes("middag") && item.family === "f-1"));
+});
+
+test("familien følger med i alt som lagres, og innstillingene lagres i familiens rad", async () => {
+  const before = familyState();
+  const after = structuredClone(before);
+  after.settings.reminderHour = 20;
+  after.allowedEmails.push({ email: "mor@test.no", role: "parent", displayName: "Mor", childId: null });
+  const writes = [];
+  await saveCloud(clientWithDeletes({ writes }), before, after);
+  const emails = writes.find((item) => item.table === "allowed_emails");
+  assert.equal(emails.onConflict, "family_id,email");
+  assert.deepEqual(emails.families, ["f-1"]);
+  const family = writes.find((item) => item.table === "families");
+  assert.equal(family.op, "update");
+  assert.deepEqual(family.where, ["id", "f-1"]);
+  assert.equal(family.row.reminder_hour, 20);
+  assert.equal(family.row.id, undefined);
+  assert.ok(!writes.some((item) => item.table === "settings"));
+
+  const tables = tablesFromState(after);
+  for (const name of ["children", "chores", "periods", "instances", "emails"]) {
+    assert.ok(tables[name].length && tables[name].every((row) => row.family_id === "f-1"), name);
+  }
+  assert.equal(tables.settings.id, "f-1");
+  // Prøvemodus har ingen familie, og da sendes ikke feltet.
+  assert.equal(tablesFromState(materialize(blankState(), "2026-12-02")).chores[0].family_id, undefined);
+});
+
+test("uten familie, eller med en annen familie enn før, lagres ingenting", async () => {
+  const writes = [];
+  const local = materialize(blankState(), "2026-12-02");
+  await assert.rejects(() => saveCloud(clientWithDeletes({ writes }), local, structuredClone(local)), /schema\.sql/);
+  const before = familyState();
+  const other = { ...structuredClone(before), familyId: "f-2" };
+  await assert.rejects(() => saveCloud(clientWithDeletes({ writes }), before, other), /Familien ble byttet/);
+  assert.deepEqual(writes, []);
+});
+
+test("loadCloud leser bare familien som er åpen", async () => {
+  const filters = [];
+  const client = {
+    from(table) {
+      const query = {
+        select: () => query,
+        order: () => query,
+        eq(column, value) {
+          filters.push({ table, column, value });
+          return query;
+        },
+        maybeSingle: async () => ({ data: { id: "f-1", name: "Mamma og Nils", reminder_weekday: 3, reminder_hour: 19, ntfy_nils: "n", ntfy_mor: "m" }, error: null }),
+        range: async () => ({ data: [], error: null, count: 0 }),
+      };
+      return query;
+    },
+  };
+  const state = await loadCloud(client, "f-1");
+  assert.equal(state.familyId, "f-1");
+  assert.equal(state.familyName, "Mamma og Nils");
+  assert.equal(state.settings.reminderHour, 19);
+  assert.equal(state.settings.ntfyNils, "n");
+  assert.deepEqual(filters.find((item) => item.table === "families"), { table: "families", column: "id", value: "f-1" });
+  for (const table of ["children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "reminder_log", "allowed_emails", "missions"]) {
+    assert.deepEqual(filters.find((item) => item.table === table), { table, column: "family_id", value: "f-1" }, table);
+  }
+  await assert.rejects(() => loadCloud(client, null), /schema\.sql/);
 });
 
 test("sletting som databasen bare filtrerer bort, blir en feil", async () => {
-  const before = materialize(blankState(), "2026-12-02");
+  const before = familyState();
   const after = structuredClone(before);
   deleteChore(after, "middag");
   await assert.rejects(
@@ -177,7 +275,7 @@ test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () =>
 });
 
 test("nye barn lagres før oppgavene som hører til dem", async () => {
-  const before = materialize(blankState(), "2026-12-02");
+  const before = familyState();
   const after = structuredClone(before);
   upsertChild(after, { id: "ola", name: "Ola" });
   upsertChore(after, { title: "Rydd rommet", amountKr: 30, childId: "ola" });
@@ -213,6 +311,8 @@ test("manglende tabell eller kolonne betyr at schema.sql ikke er kjørt", () => 
   assert.equal(outdatedDatabase({ code: "PGRST205", message: "Could not find the table 'public.children' in the schema cache" }), true);
   assert.equal(outdatedDatabase({ code: "42703", message: "column chores.child_id does not exist" }), true);
   assert.equal(outdatedDatabase({ code: "42703", message: "column chore_instances.mission_id does not exist" }), true);
+  assert.equal(outdatedDatabase({ code: "42703", message: "column chores.family_id does not exist" }), true);
+  assert.equal(outdatedDatabase({ code: "PGRST202", message: "Could not find the function public.family_role(f) in the schema cache" }), true);
   assert.equal(outdatedDatabase({ code: "42501", message: "permission denied for table chores" }), false);
 });
 
@@ -241,7 +341,7 @@ test("egne oppdrag kommer likt tilbake fra databasen og fra telefonen", () => {
 });
 
 test("et oppdrag lagres før oppgaven som peker på det", async () => {
-  const before = materialize(blankState(), "2026-12-02");
+  const before = familyState();
   const after = structuredClone(before);
   const mission = proposeMission(after, "fugl", idea).mission;
   approveMission(after, mission.id, "2026-12-02");

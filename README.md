@@ -126,7 +126,8 @@ Alt brukeren ser, er statiske filer: `index.html`, `css/app.css` og `js/`. Det e
 
 Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google via Supabase Auth. Bare e-postadresser i `allowed_emails` får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
 
-- foreldre kan lese alt, og et barn kan bare lese sine egne oppgaver, uker, plikter og penger, pluss de felles oppgavene og pliktene
+- hver familie bare ser og endrer sitt eget. Databasen kan ha flere familier, og en konto kan være med i flere
+- foreldre kan lese alt i familien, og et barn kan bare lese sine egne oppgaver, uker, plikter og penger, pluss de felles oppgavene og pliktene
 - barnet kan huke av, velge rekkefølge, sende inn uken, sette sin egen påminnelse og sende, trekke og svare på sine egne anbud
 - barnet ikke kan godkjenne, endre beløp, betale eller endre oppgavelisten
 - foreldre kan alt det
@@ -145,7 +146,7 @@ python3 -m http.server 4173
 
 Åpne http://127.0.0.1:4173/
 
-Databasetestene kjører `supabase/schema.sql` i en tom Postgres og sjekker hvem som kan lese, skrive og kalle funksjonene, at søsken ikke ser hverandres data, og hvordan felles oppgaver tas. De oppgraderer også en database fra 1.0.12 og sjekker at alt blir Fugls. De trenger en lokal Postgres der brukeren `postgres` har passordet `postgres`, eller `PGHOST`, `PGUSER` og `PGPASSWORD` satt til noe annet:
+Databasetestene kjører `supabase/schema.sql` i en tom Postgres og sjekker hvem som kan lese, skrive og kalle funksjonene, at søsken ikke ser hverandres data, at to familier ikke ser eller rører hverandres data, og hvordan felles oppgaver tas. De oppgraderer også en database fra 1.0.12 og sjekker at alt blir Fugls og familien Mamma og Nils. De trenger en lokal Postgres der brukeren `postgres` har passordet `postgres`, eller `PGHOST`, `PGUSER` og `PGPASSWORD` satt til noe annet:
 
 ```bash
 npm run test:db
@@ -193,6 +194,17 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 4. Du kan også legge til adressene senere i appen, under Mer → Kontoer, når du selv er logget inn som forelder. En barnekonto må kobles til et barn. Velg barnet i det samme skjemaet. Har familien bare ett barn, kobles en barnekonto uten barn til det barnet når `schema.sql` kjøres. Fjerner du en e-post, mister den kontoen tilgangen med en gang. Appen spør først. Du kan ikke fjerne din egen konto eller gjøre den til en barnekonto. Det må den andre forelderen gjøre, så familien alltid har minst én forelder. I SQL Editor kan du fortsatt endre alt.
 5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Etter at denne versjonen er merget, må du gjøre det i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Til det er gjort, sier appen at databasen ikke er oppdatert.
 6. Fra versjon 1.1.0 kan familien ha flere barn. Første gang den nye filen kjøres, lages barnet Fugl av de gamle innstillingene: ukeplan, bonus, betaler, Fugls påminnelse og Fugls emne. Alle oppgaver, plikter, uker, godkjenninger og utbetalinger blir Fugls. Ukene får ny id med barnet foran, for eksempel `fugl_2026-11-27`. Utbetalingene beholder sin id og følger med.
+   Fra versjon 1.4.0 kan databasen ha flere familier. Første gang den nye filen kjøres, blir alt dere har, familien «Mamma og Nils» med id `f-1`. Påminnelsen og emnene til Mamma og Nils flyttes dit fra innstillingene. Appen ser lik ut for dere. En ny familie lages foreløpig i SQL Editor, som vist under.
+   ```sql
+   -- En ny familie med ett barn og en forelder. Id-ene må være nye: små bokstaver, tall og bindestrek.
+   insert into public.families (id, name) values ('f-2', 'Familien Berg');
+   insert into public.children (id, family_id, name, position) values ('per', 'f-2', 'Per', 0);
+   insert into public.allowed_emails (family_id, email, role, display_name, child_id) values
+     ('f-2', 'forelder@eksempel.no', 'parent', 'Mor', null),
+     ('f-2', 'per@eksempel.no', 'child', 'Per', 'per');
+   ```
+
+   Forelderen logger inn og legger til oppgavene i appen. Samme e-post kan stå i flere familier. Da åpner appen den familien som var åpen sist på telefonen. Å bytte familie i appen kommer senere.
 7. Gå til Project Settings → API Keys. Kopier Project URL og den offentlige nøkkelen. Det kan være den nye **publishable**-nøkkelen (`sb_publishable_...`) eller den eldre **anon**-nøkkelen (`eyJ...`). Begge virker i appen.
 8. Lim dem inn i `js/config.js` i feltet `supabaseAnonKey`:
 

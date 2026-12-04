@@ -209,6 +209,8 @@ const WEEKDAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag",
 export function blankState() {
   return {
     seeded: true,
+    familyId: null,
+    familyName: "",
     settings: { ...DEFAULT_SETTINGS },
     children: [{ ...DEFAULT_CHILD }],
     chores: SEED_CHORES.map((chore) => ({ ...chore, childId: DEFAULT_CHILD.id, icon: null, doneCriteria: [...chore.doneCriteria] })),

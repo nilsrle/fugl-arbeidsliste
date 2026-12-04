@@ -28,7 +28,9 @@ reset role;
 select test.logout();
 
 -- Uten innlogget bruker, som i SQL Editor.
-insert into public.allowed_emails (email, role, display_name) values ('reserve@test.no', 'parent', 'Reserve');
+select test.throws($$insert into public.allowed_emails (email, role, display_name) values ('uten-familie@test.no', 'parent', 'Uten familie')$$,
+  'SQL Editor legger til en konto uten familie');
+insert into public.allowed_emails (family_id, email, role, display_name) values ('f-1', 'reserve@test.no', 'parent', 'Reserve');
 update public.allowed_emails set display_name = 'Reserve 2' where email = 'reserve@test.no';
 delete from public.allowed_emails where email = 'reserve@test.no';
 select test.ok(not exists (select 1 from public.allowed_emails where email = 'reserve@test.no'), 'SQL Editor endrer og fjerner en forelder');
