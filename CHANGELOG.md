@@ -1,5 +1,11 @@
 # Endringslogg
 
+## 1.0.9 – 2026-12-04
+
+- «Logg inn med Google» er en stor hvit knapp med Googles G, like bred og høy som «Send kode». En linje med «eller» skiller den fra innlogging med kode.
+- E-postfeltet på innloggingssiden ligger ikke lenger helt inntil «Send kode».
+- Hurtigbufferen er `fugl-v9`, og skriptene hentes som `?v=9`.
+
 ## 1.0.8 – 2026-12-04
 
 - Åpnes siden i Safari på iPhone eller iPad, står «Legg appen på Hjem-skjerm» på innloggingssiden, under Meg og under Mer. Den åpner en kort veiledning, og minner om at innloggingen må skje fra ikonet.

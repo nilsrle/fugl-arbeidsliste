@@ -400,6 +400,40 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
   text-align: center;
 }
 .login .bird { width: 180px; }
+.login .field { display: block; margin-bottom: 14px; }
+.login .code-field { margin-top: 18px; }
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 28px 0 20px;
+  color: var(--muted);
+  font-weight: 800;
+}
+.or::before, .or::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.google-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 2px solid #dadce0;
+  border-radius: 18px;
+  background: #fff;
+  color: #1f1f1f;
+  font-weight: 800;
+  font-size: 1.15rem;
+  padding: 14px 16px;
+  box-shadow: 0 6px 0 #eadbc9;
+}
+.google-g { width: 24px; height: 24px; flex: none; }
+.login .google-hint { margin-top: 14px; }
 .overlay {
   position: fixed;
   inset: 0;
