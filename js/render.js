@@ -8,6 +8,7 @@ import {
   formatKr,
   formatRange,
   groupsOf,
+  installOffer,
   occurrenceLabel,
   instanceSort,
   isHere,
@@ -83,6 +84,7 @@ function loginView(vm) {
       ${birdButton("logo", birdMarkup("base", "calm", true), vm.birdHello === "logo")}
       <h1>Fugls oppgaver</h1>
       <p>På iPhone-hjemskjermen bruker du e-postkoden. Den logges inn her i appen.</p>
+      ${installBlock(vm)}
       <label class="field"><span>E-post</span><input id="login-email" type="email" autocomplete="username" value="${e(vm.pendingEmail || "")}" placeholder="navn@gmail.com"></label>
       <button class="primary" data-action="send-code" type="button">Send kode</button>
       ${vm.codeSent ? `
@@ -92,6 +94,29 @@ function loginView(vm) {
       <button class="text-btn" data-action="login" type="button">Logg inn med Google</button>
       <p class="tiny">Google kan havne i Safari. Koden virker fra hjemskjerm-ikonet.</p>
     </main>`;
+}
+
+function installBlock(vm, card = false) {
+  const offer = installOffer(vm.install);
+  if (offer === "none") return "";
+  const box = card ? "card install" : "install";
+  if (offer === "prompt") {
+    return `
+      <section class="${box}">
+        <p class="tiny">Legg appen på hjemskjermen, så åpner den uten nettleseren rundt.</p>
+        <button class="ghost" type="button" data-action="install">Installer app</button>
+      </section>`;
+  }
+  return `
+    <details class="${box}">
+      <summary>Legg appen på Hjem-skjerm</summary>
+      <ol>
+        <li>Trykk på Del-knappen, firkanten med pil opp. Ser du den ikke, trykk på «…» først.</li>
+        <li>Velg «Legg til på Hjem-skjerm», og trykk «Legg til».</li>
+        <li>Åpne Fugl fra ikonet på hjemskjermen.</li>
+      </ol>
+      <p class="tiny">Logg inn fra ikonet. Innlogging i Safari blir ikke med til appen.</p>
+    </details>`;
 }
 
 function accountLine(vm) {
@@ -209,6 +234,7 @@ function childMine(vm) {
     </section>
     ${weekRules(current, today, state.settings, unchecked, failed, streak)}
     ${vm.role === "parent" ? "" : reminderCard(state)}
+    ${installBlock(vm, true)}
   `;
 }
 
@@ -579,6 +605,7 @@ function settingsTab(vm) {
           <button class="ghost" type="submit">Legg til</button>
         </form>
       </section>` : `<p class="tiny">Familielisten settes opp når Supabase er koblet på.</p>`}
+    ${installBlock(vm, true)}
     ${vm.mode === "cloud" ? `<button class="ghost" type="button" data-action="logout">Logg ut</button>` : ""}
   `;
 }

@@ -264,6 +264,18 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   padding: 10px;
 }
 .howto img { border-radius: 12px; margin-top: 8px; }
+.install {
+  margin: 12px 0;
+  background: #fff8ee;
+  border-radius: 14px;
+  padding: 10px 12px;
+  text-align: left;
+}
+.install.card { background: var(--card); padding: 14px; }
+.install .tiny { margin: 0 0 8px; }
+.install summary { font-weight: 800; cursor: pointer; }
+.install ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.install ol + .tiny { margin-top: 8px; }
 .note {
   padding: 12px 14px;
   margin-bottom: 12px;

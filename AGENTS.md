@@ -47,8 +47,8 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `index.html` | Skall, PWA-meta, laster `js/config.js` og modulen `js/app.js`. |
 | `css/app.css` | Mobil layout, dock, prøvemodus-banner. |
 | `js/config.js` | Offentlig Supabase-URL og publishable/anon-nøkkel. Ingen hemmelighet. |
-| `js/app.js` | Oppstart, innlogging, hendelser, `persist`, `childDo`, service worker. |
-| `js/logic.js` | Rene regler: uker, beløp, bonus, streak, innsending, påminnelse. |
+| `js/app.js` | Oppstart, innlogging, hendelser, `persist`, `childDo`, service worker, `beforeinstallprompt`. |
+| `js/logic.js` | Rene regler: uker, beløp, bonus, streak, innsending, påminnelse, og om installasjonsvalget skal vises (`installOffer`). |
 | `js/logic.test.js` | Tester for `js/logic.js`. |
 | `js/render.js` | HTML for barn, forelder, innlogging og avvist konto. |
 | `js/storage.js` | `localStorage`, `loadCloud`, `saveCloud`, feiltekst når skriving avvises. |
@@ -56,11 +56,11 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `js/map.js` | Tilstand ↔ database-rader. |
 | `js/bird.js` | SVG for fuglen. |
 | `js/notify.js` | POST til ntfy.sh. |
-| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v7`. |
-| `manifest.webmanifest`, `icons/` | PWA-ikoner. |
+| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v8`. |
+| `manifest.webmanifest`, `icons/` | PWA-ikoner. `start_url` og `scope` er `./`, så de virker under `/fugl-arbeidsliste/`. Ikke bruk `/`. |
 | `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt. |
 | `scripts/remind.mjs` | Timevis påminnelse. Bruker service role bare her, aldri i nettleseren. |
-| `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`. Opplasting og publisering er to jobber i samme kjøring. Dette er den eneste publiseringen. |
+| `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`. Opplasting og publisering er to jobber i samme kjøring. Bare publiseringsjobben har `pages: write` og `id-token: write`. Dette er den eneste publiseringen. |
 | `.github/workflows/reminder.yml` | Kjører `scripts/remind.mjs` hver time. |
 | `docs/diagnose.sql` | Spørringer Nils kan kjøre i SQL Editor for å se e-post, user_id, roller og beløp. |
 
@@ -86,7 +86,7 @@ Detaljene står i `docs/arkitektur.md`.
 ## Barnets skjerm
 
 - Oppgaver: samme topp som Meg, med ikon, «Hei, Fugl» og fuglen. Trykk på fuglen sier «Du er en fugl!». Under det kommer det kompakte ukesbanneret, gjøremålene, eventuelle valg, hverdagsplikter uten forklaringstekst, og «Fullfør uke».
-- Meg: streak, opptjent, utbetalt, ikke utbetalt, fuglen og antrekk, reir, «Slik virker uken», påminnelse, og hvem som er innlogget.
+- Meg: streak, opptjent, utbetalt, ikke utbetalt, fuglen og antrekk, reir, «Slik virker uken», påminnelse, installasjonsvalget, og hvem som er innlogget.
 - Fanene ligger `position: fixed` nederst, to store knapper. Easter egg er snakkeboblen «Du er en fugl!» på fugleikonet under Meg.
 
 ## Kjøre og teste
@@ -102,7 +102,7 @@ Prøvemodus lokalt krever tom `supabaseUrl` og `supabaseAnonKey`. Den publiserte
 
 ## Deploy
 
-Push til `main` kjører `.github/workflows/pages.yml`, som laster opp rotmappen. Siden er https://nilsrle.github.io/fugl-arbeidsliste/ . Ikke legg tilbake et Jekyll-oppdrag. Det publiserte etter den statiske siden og lot telefonen bli stående på gammel JavaScript. Det oppdaterer bare frontend. Etter merge av databaseendringer må hele `supabase/schema.sql` kjøres på nytt i Supabase → SQL Editor. Ikke innfør et byggesystem uten å endre workflow og README. Øk `CACHE` i `sw.js` og `?v=` i `index.html` sitt importkart når klientene skal slippe gammel kode. Importkartet må ta med `storage.js` og de andre modulene, ikke bare `app.js`.
+Push til `main` kjører `.github/workflows/pages.yml`, som laster opp rotmappen. Siden er https://nilsrle.github.io/fugl-arbeidsliste/ . Sier publiseringen «No artifacts named "github-pages"», har GitHubs liste over artifacts ikke rukket å vise opplastingen ennå. Kjør da bare den feilede jobben på nytt med «Re-run failed jobs». Ikke legg tilbake et Jekyll-oppdrag. Det publiserte etter den statiske siden og lot telefonen bli stående på gammel JavaScript. Det oppdaterer bare frontend. Etter merge av databaseendringer må hele `supabase/schema.sql` kjøres på nytt i Supabase → SQL Editor. Ikke innfør et byggesystem uten å endre workflow og README. Øk `CACHE` i `sw.js` og `?v=` i `index.html` sitt importkart når klientene skal slippe gammel kode. Importkartet må ta med `storage.js` og de andre modulene, ikke bare `app.js`.
 
 ## Sikkerhet
 

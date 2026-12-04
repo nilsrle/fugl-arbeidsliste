@@ -1,8 +1,22 @@
 # Endringslogg
 
+## 1.0.8 – 2026-12-04
+
+- Åpnes siden i Safari på iPhone eller iPad, står «Legg appen på Hjem-skjerm» på innloggingssiden, under Meg og under Mer. Den åpner en kort veiledning, og minner om at innloggingen må skje fra ikonet.
+- I Chrome og Edge kommer knappen «Installer app» når nettleseren tilbyr installasjon.
+- Valget er skjult når appen er åpnet fra hjemskjermen.
+- Hurtigbufferen er `fugl-v8`, og skriptene hentes som `?v=8`.
+
+## 1.0.7 – 2026-12-04
+
+- Bare publiseringsjobben i `pages.yml` har `pages: write` og `id-token: write`. Opplastingsjobben kan bare lese koden.
+- Steget `configure-pages` er fjernet. Ingenting brukte det.
+- README nevner ikke lenger Jekyll-oppdraget, som ble fjernet i 1.0.4. README og AGENTS.md sier hva du gjør hvis publiseringen ikke finner artifacten.
+- Forklaringen under 1.0.6 er rettet.
+
 ## 1.0.6 – 2026-12-02
 
-- GitHub Pages lastes opp i en egen jobb før publisering. Artifacten `github-pages` finnes først når opplastingsjobben er ferdig, så publisering i samme jobb fant 0 filer.
+- GitHub Pages lastes opp i en egen jobb før publisering. GitHubs liste over artifacts kan henge litt etter opplastingen. Én kjøring publiserte i samme jobb ett sekund etter opplastingen og fant 0 artifacts. Med to jobber går det lenger tid, så det skjer mye sjeldnere. Skjer det likevel, holder det å kjøre den feilede jobben på nytt.
 
 ## 1.0.5 – 2026-12-02
 

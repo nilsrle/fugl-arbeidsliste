@@ -118,7 +118,7 @@ På localhost kan du legge `?dato=2026-12-15` etter adressen for å se en uke hu
 
 ## GitHub Pages
 
-Workflow-filen `.github/workflows/pages.yml` publiserer repoet når noe pushes til `main`.
+Workflow-filen `.github/workflows/pages.yml` publiserer repoet når noe pushes til `main`. Den har to jobber: `build` laster opp filene, og `deploy` publiserer dem.
 
 Det du må gjøre én gang i GitHub:
 
@@ -126,10 +126,12 @@ Det du må gjøre én gang i GitHub:
 2. Gå til Settings → Pages.
 3. Under Build and deployment, sett Source til **GitHub Actions**.
 4. Merge pull requesten til `main`.
-5. Vent til oppdraget «Publiser til GitHub Pages» er grønt. Oppdraget som heter Jekyll skal ikke publisere siden.
+5. Vent til oppdraget «Publiser til GitHub Pages» er grønt.
 6. Siden skal da ligge på https://nilsrle.github.io/fugl-arbeidsliste/
 
 Første gangen kan GitHub spørre om miljøet `github-pages` skal godkjennes. Godkjenn det.
+
+Hvis `deploy` feiler med «No artifacts named "github-pages"», har GitHub ikke rukket å vise opplastingen ennå. Åpne kjøringen under Actions og trykk **Re-run failed jobs**. Da publiseres de samme filene uten ny opplasting.
 
 ## Det du må gjøre selv
 
@@ -189,6 +191,8 @@ På iPhone:
 2. Del → Legg til på Hjem-skjerm.
 3. Åpne ikonet. Trykk **Send kode**, og skriv koden fra e-posten inn i appen. Ikke trykk på lenken i e-posten hvis den åpner Safari. Koden lagres i hjemskjerm-appen.
 4. Google-knappen kan fortsatt havne i Safari, fordi iPhone holder hjemskjerm-appen og Safari adskilt. Bruk koden fra ikonet.
+
+Åpnes siden i Safari, viser appen «Legg appen på Hjem-skjerm» på innloggingssiden, under Meg og under Mer. Trykk på den for en kort veiledning. På Android og PC viser Chrome og Edge i stedet knappen **Installer app** når nettleseren tilbyr det. Valget er skjult når appen er åpnet fra hjemskjermen.
 
 E-postadressen må stå i familielisten, og den må være bekreftet. En ubekreftet registrering får ikke se oppgavene.
 
