@@ -100,10 +100,11 @@ Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familie
 - barnet kan huke av, velge rekkefølge, sende inn uken og sette sin egen påminnelse
 - barnet ikke kan godkjenne, endre beløp, betale eller endre oppgavelisten
 - foreldre kan alt det
+- ingen ting kan leses eller kalles uten innlogging, heller ikke vedlikeholdet av ukene
 
 Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter mellom Fugl og Forelder, så begge visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
 
-Varsler sendes til [ntfy.sh](https://ntfy.sh) rett fra telefonen når en uke sendes inn, godkjennes eller sendes tilbake. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag hver time (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender bare i den timen familien har valgt, eller timen etter hvis GitHub er sent ute. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen.
+Varsler sendes til [ntfy.sh](https://ntfy.sh) rett fra telefonen når en uke sendes inn, godkjennes eller sendes tilbake. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Den sendes bare én gang per dag og aldri etter midnatt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen.
 
 ## Kjøre lokalt
 
@@ -113,6 +114,14 @@ python3 -m http.server 4173
 ```
 
 Åpne http://127.0.0.1:4173/
+
+Databasetestene kjører `supabase/schema.sql` i en tom Postgres og sjekker hvem som kan lese, skrive og kalle funksjonene. De trenger en lokal Postgres der brukeren `postgres` har passordet `postgres`, eller `PGHOST`, `PGUSER` og `PGPASSWORD` satt til noe annet:
+
+```bash
+npm run test:db
+```
+
+Begge testene kjører i GitHub Actions ved hver push til `main` og i pull requests (`.github/workflows/test.yml`). Publiseringen stopper hvis `npm test` feiler.
 
 På localhost kan du legge `?dato=2026-12-15` etter adressen for å se en uke hun er hos Mamma og Nils. Det virker ikke på GitHub Pages.
 
@@ -152,7 +161,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 2. Åpne SQL Editor, lim inn hele `supabase/schema.sql`, og kjør.
 3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Mamma og Nils skal ha rollen `parent`. Fugl skal ha rollen `child`.
 4. Du kan også legge til adressene senere i appen, under Mer → Familien, når du selv er logget inn som forelder. Fjerner du en e-post der, mister den kontoen tilgangen med en gang.
-5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Etter at denne versjonen er merget, må du gjøre det i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Uten det nye skriptet kan en fjernet e-post beholde tilgangen.
+5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Etter at denne versjonen er merget, må du gjøre det i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Uten det nye skriptet kan en fjernet e-post beholde tilgangen, og vedlikeholdet av ukene kan kalles uten innlogging.
 6. Gå til Project Settings → API Keys. Kopier Project URL og den offentlige nøkkelen. Det kan være den nye **publishable**-nøkkelen (`sb_publishable_...`) eller den eldre **anon**-nøkkelen (`eyJ...`). Begge virker i appen.
 7. Lim dem inn i `js/config.js` i feltet `supabaseAnonKey`:
 
@@ -211,15 +220,15 @@ For at påminnelsen skal gå uten at noen har appen åpen:
 1. GitHub-repoet → Settings → Secrets and variables → Actions.
 2. Legg inn `SUPABASE_URL` (samme Project URL).
 3. Legg inn `SUPABASE_SERVICE_ROLE_KEY` fra Supabase → Project Settings → API. Dette er den hemmelige nøkkelen.
-4. Oppdraget «Påminnelse» kjører hver time. Du kan også kjøre det manuelt med Run workflow. Da sendes et testvarsel hvis det finnes åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag.
+4. Oppdraget «Påminnelse» kjører to ganger i timen, 17 og 47 minutter over. GitHub kan starte det sent eller hoppe over en kjøring. Derfor sendes påminnelsen fra timen som er valgt og inntil to timer etter. Du kan også kjøre det manuelt med Run workflow. Da sendes et testvarsel hvis det finnes åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag.
 
-Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen.
+Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen. Kjøringen i GitHub Actions får da et gult varsel om at hemmelighetene mangler.
 
 ## Endre oppgaver, beløp og ukeplan
 
 Alt gjøres i appen, på en telefon som er logget inn som forelder. Øverst står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Ikke innlogget» og at endringene bare lagres på telefonen. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase. Etter en ny versjon: lukk hjemskjerm-appen helt og åpne den igjen, så telefonen ikke bruker et gammelt eksemplar.
 
-Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase → SQL Editor. Der må `auth_user_id` være lik `member_user_id`, og `member_email` må være helt lik `allowed_email`, med rollen `parent` i begge. Appen kan vise forelder fra `members` selv om databasen ikke gir den rollen ved skriving. Da oppdateres ingen rad, og den nye versjonen sier ifra. Denne versjonen krever ikke at `schema.sql` kjøres på nytt.
+Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase → SQL Editor. Der må `auth_user_id` være lik `member_user_id`, og `member_email` må være helt lik `allowed_email`, med rollen `parent` i begge. Appen kan vise forelder fra `members` selv om databasen ikke gir den rollen ved skriving. Da oppdateres ingen rad, og den nye versjonen sier ifra.
 
 - Oppgaver: pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, «ferdig når», forklaring, bilde, eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst.
 - Hverdagsplikter ligger under oppgavene.

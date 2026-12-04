@@ -1,5 +1,18 @@
 # Endringslogg
 
+## 1.0.12 – 2026-12-04
+
+- Ingen kan lenger kalle vedlikeholdet av ukene (`maintain_periods`) uten å være logget inn. Før kunne hvem som helst med den offentlige nøkkelen gjøre det. Det kunne bare utløse det samme vedlikeholdet som appen gjør selv, ikke lese familiens data, men det skal ikke være mulig.
+- Ingen databasefunksjon kan kalles uten innlogging. Postgres og Supabase gir det som standard, og `schema.sql` tar det bort.
+- Påminnelsen sendes fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Før måtte GitHub treffe akkurat den timen eller timen etter.
+- Påminnelsen kommer aldri etter midnatt. Med klokken 23 kunne den før komme igjen like over midnatt.
+- Oppdraget «Påminnelse» kjører 17 og 47 minutter over hver time i stedet for én gang på hel time. To kjøringer går aldri samtidig.
+- Mangler `SUPABASE_URL` eller `SUPABASE_SERVICE_ROLE_KEY` i GitHub, får kjøringen et gult varsel som sier det.
+- Databasetester: `npm run test:db` kjører `supabase/schema.sql` i en tom Postgres og sjekker hva anon, en fremmed, en ubekreftet konto, forelder, barn og service-nøkkelen kan gjøre. Den sjekker også at data overlever når filen kjøres på nytt.
+- Testene kjører i GitHub Actions ved push og i pull requests. Publiseringen stopper hvis `npm test` feiler.
+- Å kjøre `schema.sql` på nytt legger ikke lenger tilbake standardoppgaver eller eksempeladresser (`bytt-ut-…@gmail.com`) som er slettet. De legges bare inn første gang. Utbetalinger, uker og godkjenninger ble aldri endret av filen, og testene sjekker nå det.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor etter denne versjonen.
+
 ## 1.0.11 – 2026-12-04
 
 - Setningen «På iPhone-hjemskjermen bruker du e-postkoden. Den logges inn her i appen.» er fjernet fra innloggingssiden.

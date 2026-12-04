@@ -18,6 +18,11 @@ jobs:
     steps:
       - name: Hent koden
         uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Kjør testene før publisering
+        run: npm test
       - name: Last opp siden
         uses: actions/upload-pages-artifact@v3
         with:

@@ -293,7 +293,6 @@ create trigger guard_period
 
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
-grant execute on function public.set_my_reminder(int, int) to authenticated;
 revoke all on all tables in schema public from anon;
 
 drop policy if exists members_read on public.members;
@@ -393,31 +392,39 @@ drop policy if exists reminder_read on public.reminder_log;
 create policy reminder_read on public.reminder_log
   for select to authenticated using (public.member_role() is not null);
 
-insert into public.settings (id) values (1) on conflict (id) do nothing;
+-- Standardoppgavene og eksempeladressene legges bare inn første gang, når innstillingene ikke finnes.
+-- Ellers ville en oppgave eller adresse familien har slettet, kommet tilbake ved hver ny kjøring.
+do $$
+begin
+  if exists (select 1 from public.settings where id = 1) then
+    return;
+  end if;
+  insert into public.settings (id) values (1);
 
-insert into public.chores (id, title, amount_kr, position, done_criteria, instructions) values
-  ('bad', 'Vask badet oppe', 80, 0, '["Speil klart","Håndkle på krok","Søppel tømt"]'::jsonb,
-    'Spray speilet og vasken, tørk over, og heng håndkleet på kroken. Bytt pose hvis søppelet er fullt.'),
-  ('gang', 'Vask og rydd skogangen', 70, 1, '["Sko på plass","Gulvet er ryddet"]'::jsonb,
-    'Sett skoene på plass og kost eller tørk gulvet.'),
-  ('oppvask-1', 'Ta ut av oppvaskmaskin', 50, 2, '["Alt er tatt ut","Bestikk i skuffen"]'::jsonb,
-    'Tøm maskinen og sett ting der de pleier å stå.'),
-  ('oppvask-2', 'Ta ut av oppvaskmaskin', 50, 3, '["Alt er tatt ut","Bestikk i skuffen"]'::jsonb,
-    'Tøm maskinen og sett ting der de pleier å stå.'),
-  ('klaer-1', 'Brett klær', 40, 4, '["Klærne er brettet","Lagt der de skal være"]'::jsonb,
-    'Brett de rene klærne og legg dem i skapet eller skuffen.'),
-  ('klaer-2', 'Brett klær', 40, 5, '["Klærne er brettet","Lagt der de skal være"]'::jsonb,
-    'Brett de rene klærne og legg dem i skapet eller skuffen.'),
-  ('middag', 'Hjelp til med middag', 40, 6, '["Du har hjulpet med det du ble bedt om","Ryddet etter deg"]'::jsonb,
-    'Spør Mamma eller Nils hva du kan hjelpe med. Gjør det, og rydd det du har brukt.')
-on conflict (id) do nothing;
+  insert into public.chores (id, title, amount_kr, position, done_criteria, instructions) values
+    ('bad', 'Vask badet oppe', 80, 0, '["Speil klart","Håndkle på krok","Søppel tømt"]'::jsonb,
+      'Spray speilet og vasken, tørk over, og heng håndkleet på kroken. Bytt pose hvis søppelet er fullt.'),
+    ('gang', 'Vask og rydd skogangen', 70, 1, '["Sko på plass","Gulvet er ryddet"]'::jsonb,
+      'Sett skoene på plass og kost eller tørk gulvet.'),
+    ('oppvask-1', 'Ta ut av oppvaskmaskin', 50, 2, '["Alt er tatt ut","Bestikk i skuffen"]'::jsonb,
+      'Tøm maskinen og sett ting der de pleier å stå.'),
+    ('oppvask-2', 'Ta ut av oppvaskmaskin', 50, 3, '["Alt er tatt ut","Bestikk i skuffen"]'::jsonb,
+      'Tøm maskinen og sett ting der de pleier å stå.'),
+    ('klaer-1', 'Brett klær', 40, 4, '["Klærne er brettet","Lagt der de skal være"]'::jsonb,
+      'Brett de rene klærne og legg dem i skapet eller skuffen.'),
+    ('klaer-2', 'Brett klær', 40, 5, '["Klærne er brettet","Lagt der de skal være"]'::jsonb,
+      'Brett de rene klærne og legg dem i skapet eller skuffen.'),
+    ('middag', 'Hjelp til med middag', 40, 6, '["Du har hjulpet med det du ble bedt om","Ryddet etter deg"]'::jsonb,
+      'Spør Mamma eller Nils hva du kan hjelpe med. Gjør det, og rydd det du har brukt.')
+  on conflict (id) do nothing;
 
--- Bytt ut adressene med de ekte Google-kontoene.
-insert into public.allowed_emails (email, role, display_name) values
-  ('bytt-ut-nils@gmail.com', 'parent', 'Nils'),
-  ('bytt-ut-mamma@gmail.com', 'parent', 'Mamma'),
-  ('bytt-ut-fugl@gmail.com', 'child', 'Fugl')
-on conflict (email) do nothing;
+  -- Bytt ut adressene med de ekte Google-kontoene.
+  insert into public.allowed_emails (email, role, display_name) values
+    ('bytt-ut-nils@gmail.com', 'parent', 'Nils'),
+    ('bytt-ut-mamma@gmail.com', 'parent', 'Mamma'),
+    ('bytt-ut-fugl@gmail.com', 'child', 'Fugl')
+  on conflict (email) do nothing;
+end $$;
 
 do $$
 declare
@@ -476,8 +483,6 @@ begin
   return jsonb_build_object('ok', true);
 end;
 $$;
-revoke all on function public.claim_membership() from public;
-grant execute on function public.claim_membership() to authenticated;
 
 create or replace function public.handle_new_user()
 returns trigger
@@ -569,10 +574,15 @@ declare
   fixed_ids jsonb;
   group_json jsonb;
 begin
-  perform set_config('fugl.trusted', '1', true);
-  if auth.uid() is not null and public.member_role() is null then
+  -- Uten bruker er det bare service-nøkkelen (påminnelsen) og SQL Editor (ingen JWT) som slipper til.
+  if auth.uid() is null then
+    if coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', '') not in ('', 'service_role') then
+      raise exception 'ikke innlogget';
+    end if;
+  elsif public.member_role() is null then
     raise exception 'ikke medlem';
   end if;
+  perform set_config('fugl.trusted', '1', true);
   select * into s from public.settings where id = 1;
   if s.id is null then
     return;
@@ -662,10 +672,10 @@ declare
   criterion text;
   done_list jsonb;
 begin
-  perform set_config('fugl.trusted', '1', true);
   if public.member_role() is distinct from 'child' then
     raise exception 'bare Fugl kan gjøre dette';
   end if;
+  perform set_config('fugl.trusted', '1', true);
   perform public.maintain_periods();
 
   if action = 'maintain' then
@@ -917,6 +927,16 @@ begin
 end;
 $$;
 
+-- Postgres lar alle (public) kalle nye funksjoner, og Supabase gir i tillegg anon rett til dem.
+-- Ingen av disse skal kunne kalles uten innlogging. Triggerfunksjonene kan ikke kalles direkte.
+revoke execute on function public.member_role() from public, anon;
+revoke execute on function public.set_my_reminder(int, int) from public, anon;
+revoke execute on function public.claim_membership() from public, anon;
+revoke execute on function public.maintain_periods() from public, anon;
+revoke execute on function public.child_action(text, jsonb) from public, anon;
+grant execute on function public.member_role() to authenticated, service_role;
+grant execute on function public.set_my_reminder(int, int) to authenticated;
+grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.maintain_periods() to authenticated, service_role;
 grant execute on function public.child_action(text, jsonb) to authenticated;
 

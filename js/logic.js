@@ -1007,16 +1007,19 @@ export function effectiveReminder(settings) {
   };
 }
 
+// GitHub kan starte oppdraget sent eller hoppe over en kjøring.
+// Derfor sendes påminnelsen fra valgt time og inntil to timer etter, men aldri etter midnatt.
+export const REMINDER_WINDOW_HOURS = 3;
+
 export function reminderPlan(state, today, hour, weekday, force = false) {
   const settings = state.settings;
   const when = effectiveReminder(settings);
   const period = periodForDate(today, settings);
   if (!period) return { send: false, reason: "ikke-hos-nils" };
   if (!force && state.reminderLog.includes(today)) return { send: false, reason: "allerede-sendt" };
-  const graceWeekday = when.hour === 23 ? (when.weekday + 1) % 7 : when.weekday;
-  const graceHour = (when.hour + 1) % 24;
-  const hourMatches = (weekday === when.weekday && hour === when.hour) || (weekday === graceWeekday && hour === graceHour);
-  if (!force && !hourMatches) return { send: false, reason: "feil-tid" };
+  const late = hour - when.hour;
+  const inWindow = weekday === when.weekday && late >= 0 && late < REMINDER_WINDOW_HOURS;
+  if (!force && !inWindow) return { send: false, reason: "feil-tid" };
   const open = state.instances.filter((item) => item.periodId === period.id && item.status === "open");
   if (!open.length) return { send: false, reason: "ingen-apne" };
   const topics = [settings.ntfyFugl, settings.ntfyNils, settings.ntfyMor].filter(Boolean);

@@ -59,10 +59,16 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `js/notify.js` | POST til ntfy.sh. |
 | `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Cache `fugl-v11`. |
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. `start_url` og `scope` er `./`, så de virker under `/fugl-arbeidsliste/`. Ikke bruk `/`. |
-| `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt. |
-| `scripts/remind.mjs` | Timevis påminnelse. Bruker service role bare her, aldri i nettleseren. |
-| `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`. Opplasting og publisering er to jobber i samme kjøring. Bare publiseringsjobben har `pages: write` og `id-token: write`. Dette er den eneste publiseringen. |
-| `.github/workflows/reminder.yml` | Kjører `scripts/remind.mjs` hver time. |
+| `supabase/schema.sql` | Tabeller, RLS, triggere, `claim_membership`, `child_action`, `maintain_periods`. Kan kjøres på nytt uten å endre familiens data. Standardoppgaver og eksempeladresser legges bare inn første gang. |
+| `supabase/test/supabase.sql` | Det Supabase har fra før (rollene `anon`, `authenticated`, `service_role`, `auth.users`, `auth.uid()`), pluss testhjelperne `test.ok`, `test.throws`, `test.login` og `test.logout`. Kjøres bare i testene. |
+| `supabase/test/01-tilgang.sql` | Hvem kan lese, skrive og kalle funksjonene: anon, fremmed, ubekreftet, forelder, barn og service-nøkkelen. |
+| `supabase/test/02-familiedata.sql` | Legger inn en godkjenning og en utbetalt ukeslønn, og sletter en standardoppgave og eksempeladressene. |
+| `supabase/test/99-etter-ny-kjoring.sql` | Kjøres etter at `schema.sql` er kjørt på nytt oppå data. Sjekker at ingenting er tilbakestilt. |
+| `scripts/test-db.sh` | Lager databasen `fugl_test`, kjører `schema.sql` to ganger, testene, `schema.sql` igjen og `*etter-ny-kjoring*`, og sletter databasen. |
+| `scripts/remind.mjs` | Påminnelse fra GitHub Actions. Bruker service role bare her, aldri i nettleseren. Skriver `::warning::` når hemmelighetene mangler. |
+| `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`, etter at `npm test` har gått gjennom. Opplasting og publisering er to jobber i samme kjøring. Bare publiseringsjobben har `pages: write` og `id-token: write`. Dette er den eneste publiseringen. |
+| `.github/workflows/reminder.yml` | Kjører `scripts/remind.mjs` 17 og 47 minutter over hver time. To kjøringer går aldri samtidig (`concurrency: reminder`). |
+| `.github/workflows/test.yml` | `npm test` og `npm run test:db` mot en Postgres 16-tjeneste, ved push til `main` og i pull requests. |
 | `docs/diagnose.sql` | Spørringer Nils kan kjøre i SQL Editor for å se e-post, user_id, roller og beløp. |
 
 ## Dataflyt
@@ -82,6 +88,8 @@ RLS: innlogget medlem kan lese. Bare `member_role() = 'parent'` kan skrive katal
 
 RPC: `claim_membership`, `child_action` (`maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`), `maintain_periods`, `set_my_reminder`.
 
+Postgres lar alle kalle nye funksjoner, og Supabase gir i tillegg `anon` rett til dem. Nederst i `schema.sql` tas `execute` fra `public` og `anon` for hver RPC, og gis til `authenticated` (og `service_role` der det trengs). Legger du til en RPC, legg den inn der og i `supabase/test/01-tilgang.sql`. `maintain_periods` uten bruker slipper bare gjennom med service-nøkkelen eller uten JWT (SQL Editor).
+
 Detaljene står i `docs/arkitektur.md`.
 
 ## Barnets skjerm
@@ -94,10 +102,11 @@ Detaljene står i `docs/arkitektur.md`.
 
 ```bash
 npm test
+npm run test:db
 npm start
 ```
 
-`npm test` er `node --test` og tar med `js/logic.test.js` og `js/storage.test.js`. Åpne http://127.0.0.1:4173/ . På localhost virker `?dato=2026-12-02`. Det virker ikke på GitHub Pages.
+`npm test` er `node --test` og tar med `js/logic.test.js` og `js/storage.test.js`. `npm run test:db` trenger en lokal Postgres (standard `postgres`/`postgres` på localhost, ellers `PGHOST`, `PGUSER`, `PGPASSWORD`). Kjør den når du endrer `supabase/schema.sql`. Åpne http://127.0.0.1:4173/ . På localhost virker `?dato=2026-12-02`. Det virker ikke på GitHub Pages.
 
 Prøvemodus lokalt krever tom `supabaseUrl` og `supabaseAnonKey`. Den publiserte `js/config.js` er fylt ut, så den vanlige serveren viser innlogging. Ikke tøm nøkkelen i en commit for å teste.
 
@@ -112,7 +121,8 @@ Push til `main` kjører `.github/workflows/pages.yml`, som laster opp rotmappen.
 - `SUPABASE_SERVICE_ROLE_KEY` hører bare hjemme som GitHub Actions-hemmelighet for `scripts/remind.mjs`.
 - Ikke svekk RLS for å få en lagring til å virke. Fiks rollen eller feilmeldingen.
 - Barn skal ikke kunne godkjenne, endre beløp eller skrive hele tabellen.
+- Ingen RPC skal kunne kalles av `anon`. Databasetestene sjekker det.
 
 ## Når du endrer oppførsel
 
-Oppdater i samme endring: `README.md`, `CHANGELOG.md`, og `docs/regler.md` hvis en regel endres. Oppdater denne filen og `docs/arkitektur.md` hvis flyten, filkartet eller databasen endres. Kjør `npm test`.
+Oppdater i samme endring: `README.md`, `CHANGELOG.md`, og `docs/regler.md` hvis en regel endres. Oppdater denne filen og `docs/arkitektur.md` hvis flyten, filkartet eller databasen endres. Kjør `npm test`, og `npm run test:db` hvis databasen endres.

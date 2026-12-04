@@ -11,12 +11,14 @@ import {
   installOffer,
   isAppleTouch,
   isHere,
+  markReminded,
   materialize,
   nextPeriodStart,
   occurrenceLabel,
   periodForDate,
   periodQualifies,
   pickChore,
+  REMINDER_WINDOW_HOURS,
   reminderPlan,
   sendBack,
   setFuglReminder,
@@ -302,7 +304,7 @@ test("innsendt uke fryser kravene, og streak venter på godkjenning", () => {
   assert.equal(info.streak, 1);
 });
 
-test("påminnelse klokken 23 venter til samme kveld", () => {
+test("påminnelse klokken 23 venter til samme kveld og kommer ikke etter midnatt", () => {
   const state = materialize(blankState(), "2026-12-15");
   state.settings.ntfyFugl = "fugl-test";
   state.settings.fuglReminderWeekday = null;
@@ -310,7 +312,20 @@ test("påminnelse klokken 23 venter til samme kveld", () => {
   state.settings.reminderHour = 23;
   assert.equal(reminderPlan(state, "2026-12-15", 0, 2).send, false);
   assert.equal(reminderPlan(state, "2026-12-15", 23, 2).send, true);
-  assert.equal(reminderPlan(state, "2026-12-16", 0, 3).send, true);
+  assert.equal(reminderPlan(state, "2026-12-16", 0, 3).send, false);
+});
+
+test("påminnelsen tåler at GitHub er sent ute, men sendes bare én gang", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  state.settings.ntfyFugl = "fugl-test";
+  assert.equal(reminderPlan(state, "2026-12-15", 17, 2).reason, "feil-tid");
+  assert.equal(reminderPlan(state, "2026-12-15", 18, 2).send, true);
+  assert.equal(reminderPlan(state, "2026-12-15", 20, 2).send, true);
+  assert.equal(reminderPlan(state, "2026-12-15", 18 + REMINDER_WINDOW_HOURS, 2).reason, "feil-tid");
+  assert.equal(reminderPlan(state, "2026-12-16", 18, 3).reason, "feil-tid");
+  markReminded(state, "2026-12-15");
+  assert.equal(reminderPlan(state, "2026-12-15", 20, 2).reason, "allerede-sendt");
+  assert.equal(reminderPlan(state, "2026-12-15", 12, 2, true).send, true);
 });
 
 test("rekkefølge blir 0, 1, 2 etter sletting", () => {
