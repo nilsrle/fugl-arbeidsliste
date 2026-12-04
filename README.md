@@ -109,7 +109,7 @@ Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker. Reiret fylles med myn
 ### Valg, eget område og hverdagsplikter
 
 - Oppgaver uten valggruppe ligger alltid i ukens liste.
-- Oppgaver med samme valggruppenavn er en meny. Hun velger så mange som foreldrene har satt, for eksempel 1 av 2.
+- Oppgaver med samme valggruppenavn er en meny. Hun velger så mange som foreldrene har satt, for eksempel 1 av 2. Tallet gjelder hele gruppen.
 - «Eget område» er en fast oppgave som legges inn på nytt hver uke. Den flyttes ikke over hvis den ikke blir gjort.
 - Hverdagsplikter er en egen, kort liste. De gir ikke penger og teller ikke på Fullfør uke. Avhukingen der gjelder bare den dagen.
 
@@ -190,7 +190,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 1. Gå til https://supabase.com og opprett et gratis prosjekt.
 2. Åpne SQL Editor, lim inn hele `supabase/schema.sql`, og kjør.
 3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Mamma og Nils skal ha rollen `parent`. Fugl skal ha rollen `child`.
-4. Du kan også legge til adressene senere i appen, under Mer → Kontoer, når du selv er logget inn som forelder. En barnekonto må kobles til et barn. Velg barnet i det samme skjemaet. Har familien bare ett barn, kobles en barnekonto uten barn til det barnet når `schema.sql` kjøres. Fjerner du en e-post, mister den kontoen tilgangen med en gang.
+4. Du kan også legge til adressene senere i appen, under Mer → Kontoer, når du selv er logget inn som forelder. En barnekonto må kobles til et barn. Velg barnet i det samme skjemaet. Har familien bare ett barn, kobles en barnekonto uten barn til det barnet når `schema.sql` kjøres. Fjerner du en e-post, mister den kontoen tilgangen med en gang. Appen spør først. Du kan ikke fjerne din egen konto eller gjøre den til en barnekonto. Det må den andre forelderen gjøre, så familien alltid har minst én forelder. I SQL Editor kan du fortsatt endre alt.
 5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Etter at denne versjonen er merget, må du gjøre det i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Til det er gjort, sier appen at databasen ikke er oppdatert.
 6. Fra versjon 1.1.0 kan familien ha flere barn. Første gang den nye filen kjøres, lages barnet Fugl av de gamle innstillingene: ukeplan, bonus, betaler, Fugls påminnelse og Fugls emne. Alle oppgaver, plikter, uker, godkjenninger og utbetalinger blir Fugls. Ukene får ny id med barnet foran, for eksempel `fugl_2026-11-27`. Utbetalingene beholder sin id og følger med.
 7. Gå til Project Settings → API Keys. Kopier Project URL og den offentlige nøkkelen. Det kan være den nye **publishable**-nøkkelen (`sb_publishable_...`) eller den eldre **anon**-nøkkelen (`eyJ...`). Begge virker i appen.
@@ -266,7 +266,9 @@ Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase 
 - Bonus, startdato, hvem som betaler, påminnelse og emne for hvert barn ligger under Mer → Barna. Standard påminnelse og emnene til Nils og Mamma ligger under Mer → Familien.
 - Hvem som betaler én bestemt uke, ligger under Uker.
 
-Valggruppe: skriv samme gruppenavn på oppgavene barnet kan velge mellom, og hvor mange det skal velge. La feltet stå tomt hvis oppgaven alltid skal med.
+Valggruppe: skriv samme gruppenavn på oppgavene barnet kan velge mellom, og hvor mange det skal velge. Tallet du lagrer, gjelder alle oppgavene i gruppen. La feltet stå tomt hvis oppgaven alltid skal med.
+
+Et nytt barn starter med uken det er i nå. Setter du første dag i første uke tilbake i tid for å treffe samværet, lages ingen gamle uker.
 
 ## Flytte til Vercel eller Netlify
 

@@ -24,10 +24,12 @@ Med brukerens ord: «Det må være mulig for en familie å ha flere barn.» Søs
 - En oppgave er for ett barn eller felles. En hverdagsplikt er for ett barn eller for alle barna.
 - En felles oppgave står hos alle barna som har uke. Barnet som huker den av først, tar den og får pengene. Den forsvinner da fra søsknenes liste.
 - Fjerner barnet haken igjen, kommer oppgaven tilbake hos søsknene, så lenge uken deres ikke er sendt inn eller over.
+- Blir en felles oppgave ferdig hos flere søsken fordi en forelder fjerner et punkt i «ferdig når», får bare ett av barna den. Søsknene ser at den er tatt.
 - En felles oppgave kan ikke være eget område eller ligge i en valggruppe.
 - En oppgave et søsken har tatt, teller ikke mot uken. Den bryter ikke rekken, og den gjør ikke uken hel alene.
 - Barna ser bare sitt eget. Foreldrene ser alt.
 - Det som fantes før flere barn, ble Fugls.
+- Et nytt barn starter med uken det er i nå. Uker som var over før barnet ble lagt inn, lages ikke i ettertid, selv om første dag i første uke er satt tilbake i tid. Det samme gjelder når startdatoen flyttes.
 
 ## Egne oppdrag
 
@@ -74,7 +76,7 @@ Sender forelderen tilbake etter at uken er over, blir oppgavene «ikke gjort». 
 
 Tallet er hvor mange perioder på rad hele den ukens liste ble sendt inn innen periodens sluttdato og senere godkjent. En uke med minst én «ikke gjort» bryter rekken. Et eget oppdrag som ikke ble gjort, bryter den ikke. Rekken gir ikke penger.
 
-Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgavene må være godkjent, for at uken skal være hel.
+Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgavene må være godkjent, for at uken skal være hel. Tallet gjelder hele gruppen. Lagrer en forelder et nytt tall på én oppgave, får de andre oppgavene i gruppen samme tall. Står det likevel ulike tall, gjelder det minste.
 
 ## Hva barnet ser
 
@@ -90,6 +92,7 @@ Appen viser hvem som er innlogget, og om rollen er Forelder eller hvilket barn. 
 - Innsendt, godkjent eller stengt oppgave beholdes som den var.
 - En ny uke bygges når den starter, fra katalogen slik den er da.
 - Slettes en oppgave, forsvinner den fra åpne uker. Det som allerede er sendt inn, blir liggende til en forelder har tatt stilling til det.
+- En forelder kan ikke fjerne sin egen konto eller gjøre den til en barnekonto. En annen forelder må gjøre det, så familien alltid har minst én forelder. Appen spør før en konto fjernes.
 - «En gang til» lager en egen kopi. To oppgaver med samme navn vises som (1/2) og (2/2), og hver kan godkjennes for seg.
 - Når uken er sendt inn, fryses kravene. En ny oppgave etterpå gjelder neste åpne uke, ikke streaken for uken som venter på godkjenning.
 

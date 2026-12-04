@@ -1,4 +1,4 @@
-const CACHE = "fugl-v13";
+const CACHE = "fugl-v14";
 const ASSETS = [
   "./",
   "./index.html",
@@ -63,8 +63,9 @@ self.addEventListener("fetch", (event) => {
       if (response.ok) await put(event.request, response.clone());
       return response;
     } catch {
+      // Forsiden er reserve bare når en side åpnes. Et skript eller stilark får ikke HTML i stedet.
       return (await caches.match(event.request, { ignoreSearch: true }))
-        || (await caches.match("./"))
+        || (event.request.mode === "navigate" ? await caches.match("./") : null)
         || Response.error();
     }
   })());

@@ -433,14 +433,15 @@ export function groupsOf(chores) {
     if (!chore.active || chore.egetOmrade) continue;
     const name = String(chore.choiceGroup || "").trim();
     if (!name) continue;
-    if (!map.has(name)) map.set(name, { name, pick: 1, chores: [] });
+    if (!map.has(name)) map.set(name, { name, pick: null, chores: [] });
     const group = map.get(name);
     group.chores.push(chore);
-    if (chore.choicePick) group.pick = clampInt(chore.choicePick, 1, 20, 1);
+    // Som i databasen: står det ulike tall i gruppen, gjelder det minste.
+    if (chore.choicePick) group.pick = Math.min(group.pick ?? 20, clampInt(chore.choicePick, 1, 20, 1));
   }
   return [...map.values()].map((group) => ({
     ...group,
-    pick: Math.min(group.pick, group.chores.length),
+    pick: Math.min(group.pick ?? 1, group.chores.length),
     chores: group.chores.slice().sort((a, b) => a.position - b.position),
   }));
 }
@@ -613,7 +614,9 @@ export function materialize(state, today) {
 }
 
 function materializeChild(state, child, today) {
-  const metas = periodsThrough(today, child);
+  // En uke som er over, lages ikke i ettertid, akkurat som i databasen. Ellers ville et nytt barn
+  // med første uke i fortiden, eller en flyttet startdato, fått en historikk med uker som aldri fantes.
+  const metas = periodsThrough(today, child).filter((meta) => state.periods[meta.id] || meta.end >= today);
   for (const meta of metas) {
     if (!state.periods[meta.id]) state.periods[meta.id] = emptyPeriod(meta);
     else {
@@ -635,6 +638,10 @@ function materializeChild(state, child, today) {
     if (openNow && !period.closed) placeMissions(state, child.id, period);
     if (today > period.end) forfeitOpen(state, period);
     if (periodQualifies(state, period)) period.requirementsFrozen = true;
+  }
+  // En åpen uke fra før startdatoen ble flyttet, stenges også når den er over.
+  for (const period of Object.values(state.periods)) {
+    if (period.childId === child.id && !period.closed && today > period.end) forfeitOpen(state, period);
   }
   return state;
 }
@@ -993,6 +1000,9 @@ function applyChoreToOpen(state, chore) {
       instance.doneCriteria.length > 0
         ? instance.doneCriteria.every((item) => instance.criteriaDone.includes(item))
         : instance.checked;
+    // Blir en felles oppgave ferdig fordi et kriterium ble fjernet, gjelder det samme som ved avhuking:
+    // har et søsken alt tatt den, beholder søskenet den. Ellers tar dette barnet den.
+    if (instance.checked && !blockedByClaim(state, instance)) claimShared(state, instance);
   }
 }
 
@@ -1030,6 +1040,14 @@ export function upsertChore(state, input) {
   const index = state.chores.findIndex((item) => item.id === chore.id);
   if (index >= 0) state.chores[index] = chore;
   else state.chores.push(chore);
+  // Antallet gjelder hele gruppen. Det siste som ble lagret, gjelder for alle oppgavene i den.
+  if (chore.choiceGroup) {
+    for (const other of state.chores) {
+      if (other.childId === chore.childId && !other.egetOmrade && String(other.choiceGroup || "").trim() === chore.choiceGroup) {
+        other.choicePick = chore.choicePick;
+      }
+    }
+  }
   applyChoreToOpen(state, chore);
   rememberPick(state, chore);
   normalizePositions(state.chores);

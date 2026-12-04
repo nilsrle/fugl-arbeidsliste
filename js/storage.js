@@ -286,19 +286,49 @@ export function outdatedDatabase(error) {
 
 export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjonen av appen. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.";
 
+// Supabase gir høyst max_rows rader per svar (1000 som standard) og sier ikke fra når resten mangler.
+export const PAGE_SIZE = 1000;
+
+// Leser side for side til alle radene er med. fetchPage(from, to) gir { rows, total }.
+// Uten total stopper den etter første side.
+export async function readAllPages(fetchPage, pageSize = PAGE_SIZE) {
+  const rows = [];
+  for (;;) {
+    const { rows: page, total } = await fetchPage(rows.length, rows.length + pageSize - 1);
+    rows.push(...page);
+    if (!page.length || !Number.isFinite(total) || rows.length >= total) return rows;
+  }
+}
+
+// Sorterer på primærnøkkelen, så sidene ikke overlapper eller hopper over rader.
+export async function selectAll(client, table, order) {
+  try {
+    const data = await readAllPages(async (from, to) => {
+      let query = client.from(table).select("*", { count: "exact" });
+      for (const column of order) query = query.order(column);
+      const { data: rows, error, count } = await query.range(from, to);
+      if (error) throw error;
+      return { rows: rows || [], total: count };
+    });
+    return { data, error: null };
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
 export async function loadCloud(client) {
   const [settings, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions] = await Promise.all([
     client.from("settings").select("*").eq("id", 1).maybeSingle(),
-    client.from("children").select("*").order("position"),
-    client.from("chores").select("*"),
-    client.from("duties").select("*"),
-    client.from("periods").select("*"),
-    client.from("chore_instances").select("*"),
-    client.from("payouts").select("*"),
-    client.from("duty_checks").select("*"),
-    client.from("reminder_log").select("*"),
-    client.from("allowed_emails").select("*"),
-    client.from("missions").select("*"),
+    selectAll(client, "children", ["position", "id"]),
+    selectAll(client, "chores", ["id"]),
+    selectAll(client, "duties", ["id"]),
+    selectAll(client, "periods", ["id"]),
+    selectAll(client, "chore_instances", ["id"]),
+    selectAll(client, "payouts", ["id"]),
+    selectAll(client, "duty_checks", ["id"]),
+    selectAll(client, "reminder_log", ["child_id", "day"]),
+    selectAll(client, "allowed_emails", ["email"]),
+    selectAll(client, "missions", ["id"]),
   ]);
   for (const result of [settings, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions]) {
     if (result.error && outdatedDatabase(result.error)) throw new Error(OUTDATED_DATABASE);

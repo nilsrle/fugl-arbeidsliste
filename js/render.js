@@ -617,7 +617,7 @@ function choreEditor(chore, vm) {
       <label class="checkline"><input name="eget" type="checkbox" ${chore?.egetOmrade ? "checked" : ""}> Eget område, samme hver uke</label>
       <div class="group-fields">
         <label class="field"><span>Valggruppe</span><input name="group" value="${e(chore?.choiceGroup || "")}" placeholder="La stå tom hvis den alltid skal med"></label>
-        <label class="field"><span>Hvor mange skal barnet velge i gruppen?</span><input name="pick" inputmode="numeric" value="${chore?.choicePick || 1}"></label>
+        <label class="field"><span>Hvor mange skal barnet velge i gruppen? Tallet gjelder alle oppgavene i gruppen.</span><input name="pick" inputmode="numeric" value="${chore?.choicePick || 1}"></label>
       </div>
       ${(vm.children || []).length > 1 ? `<p class="tiny">En felles oppgave kan ikke være eget område eller ligge i en valggruppe.</p>` : ""}
       <button class="primary" type="submit">Lagre</button>

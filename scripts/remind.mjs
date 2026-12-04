@@ -1,6 +1,7 @@
 import { osloHour, osloToday, reminderPlan, weekdayOf } from "../js/logic.js";
 import { stateFromTables } from "../js/map.js";
 import { publish } from "../js/notify.js";
+import { PAGE_SIZE, readAllPages } from "../js/storage.js";
 
 const url = process.env.SUPABASE_URL || "";
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -29,6 +30,19 @@ async function rest(path, options = {}) {
   return text ? JSON.parse(text) : [];
 }
 
+// Leser hele tabellen side for side. Content-Range «0-999/1234» sier hvor mange rader det er i alt.
+function restAll(table, order) {
+  return readAllPages(async (from) => {
+    const path = `${table}?select=*&order=${order}&offset=${from}&limit=${PAGE_SIZE}`;
+    const response = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${path}`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: "count=exact" },
+    });
+    if (!response.ok) throw new Error(`${path} → ${response.status} ${await response.text()}`);
+    const total = Number((response.headers.get("content-range") || "").split("/")[1]);
+    return { rows: await response.json(), total };
+  });
+}
+
 await rest("rpc/maintain_periods", { method: "POST", body: "{}" });
 
 const read = { method: "GET", headers: { Prefer: "return=representation" } };
@@ -36,11 +50,11 @@ let rows;
 try {
   rows = await Promise.all([
     rest("settings?select=*&id=eq.1", read),
-    rest("children?select=*&order=position", read),
-    rest("chores?select=*", read),
-    rest("periods?select=*", read),
-    rest("chore_instances?select=*", read),
-    rest("reminder_log?select=*", read),
+    restAll("children", "position,id"),
+    restAll("chores", "id"),
+    restAll("periods", "id"),
+    restAll("chore_instances", "id"),
+    restAll("reminder_log", "child_id,day"),
   ]);
 } catch (error) {
   if (/children|child_id/.test(error.message)) {
