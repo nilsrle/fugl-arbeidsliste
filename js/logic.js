@@ -1,5 +1,5 @@
 /**
- * Ren domenelogikk for Fugls arbeidsliste.
+ * Ren domenelogikk for Fugleappen.
  * Ingen DOM, nettverk eller lagring — den kan kjøres i nettleser og i tester.
  *
  * Begreper:

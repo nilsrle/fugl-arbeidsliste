@@ -1,4 +1,4 @@
-# Fugls oppgaver
+# Fugleappen
 
 En enkel, mobil arbeidsliste for Fugl. Hun huker av oppgaver på telefonen sin. Mamma og Nils godkjenner, ser hva som er tjent, og kan endre listen fra sin egen telefon.
 
@@ -170,7 +170,7 @@ Etter dette må alle logge inn. Prøvedata fra telefonen blir ikke kopiert over.
 ## Google-innlogging
 
 1. Gå til https://console.cloud.google.com og lag et prosjekt, eller bruk et du har.
-2. APIs & Services → OAuth consent screen. Velg External. Fyll inn appnavn, for eksempel «Fugls oppgaver», og din e-post.
+2. APIs & Services → OAuth consent screen. Velg External. Fyll inn appnavnet «Fugleappen» og din e-post.
 3. Mens appen står i test, legg inn de tre Gmail-adressene som testbrukere. Da slipper du Google-verifisering.
 4. APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.
 5. Under Authorized redirect URIs, legg inn nøyaktig:
@@ -201,7 +201,7 @@ E-postadressen må stå i familielisten, og den må være bekreftet. En ubekreft
 ## Varsling og påminnelse
 
 1. Installer appen ntfy på telefonene som skal få beskjed.
-2. I Fugls oppgaver, under Mer, trykk Lag ved hvert emne. Det lager et langt, tilfeldig navn.
+2. I Fugleappen, under Mer, trykk Lag ved hvert emne. Det lager et langt, tilfeldig navn.
 3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, Fugl på sitt.
 4. Trykk «Send testvarsel».
 5. Standard påminnelse er tirsdag klokken 18, norsk tid. Fugl kan velge en annen dag og et annet klokkeslett på sin side. Beskjeden går til Fugl, Nils og Mamma, hvis emnene er fylt inn, og bare når det fortsatt er åpne oppgaver i en uke hun er hos Mamma og Nils.
