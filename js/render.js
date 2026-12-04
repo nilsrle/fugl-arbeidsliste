@@ -89,7 +89,7 @@ const GOOGLE_G = `<svg class="google-g" viewBox="0 0 48 48" aria-hidden="true" f
 function loginView(vm) {
   return `
     <main class="login">
-      ${birdButton("logo", birdMarkup("base", "calm", true), vm.birdHello === "logo")}
+      ${birdButton("logo", `<img class="logo login-logo" src="./icons/icon-512.png" alt="">`, vm.birdHello === "logo")}
       <h1>Fugls oppgaver</h1>
       <p>På iPhone-hjemskjermen bruker du e-postkoden. Den logges inn her i appen.</p>
       ${installBlock(vm)}

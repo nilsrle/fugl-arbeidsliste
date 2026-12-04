@@ -4,6 +4,8 @@
 
 - «Logg inn med Google» er en stor hvit knapp med Googles G, like bred og høy som «Send kode». En linje med «eller» skiller den fra innlogging med kode.
 - E-postfeltet på innloggingssiden ligger ikke lenger helt inntil «Send kode».
+- Innloggingssiden viser app-ikonet, fuglen med listen, med samme avrundede hjørner som på hjemskjermen. Trykk på ikonet sier fortsatt «Du er en fugl!». Ikonet ligger i hurtigbufferen.
+- Snakkeboblen «Du er en fugl!» har fått vanlig linjehøyde. Før lå pilen oppå teksten.
 - Hurtigbufferen er `fugl-v9`, og skriptene hentes som `?v=9`.
 
 ## 1.0.8 – 2026-12-04
