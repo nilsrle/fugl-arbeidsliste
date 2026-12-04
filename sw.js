@@ -1,4 +1,4 @@
-const CACHE = "fugl-v8";
+const CACHE = "fugl-v9";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,7 @@ const ASSETS = [
   "./js/bird.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
+  "./icons/icon-512.png",
   "./icons/apple-touch-icon.png",
 ];
 

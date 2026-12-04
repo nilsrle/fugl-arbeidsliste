@@ -52,7 +52,7 @@ Hvem som betaler, kan være alltid Nils, alltid Mamma, eller annenhver uke. En e
 
 ### Fullfør uke
 
-Knappen sender inn det hun har huket av, og stenger uken.
+Knappen sender inn det hun har huket av, og stenger uken. Før noe er huket av, står det «Huk av det du har gjort» på knappen. Når ingen oppgaver er åpne lenger, vises den ikke.
 
 - Oppgaver hun har huket av, blir «venter på godkjenning».
 - Oppgaver hun ikke har huket av, blir «ikke gjort». De gir ingen penger.
@@ -191,6 +191,8 @@ På iPhone:
 2. Del → Legg til på Hjem-skjerm.
 3. Åpne ikonet. Trykk **Send kode**, og skriv koden fra e-posten inn i appen. Ikke trykk på lenken i e-posten hvis den åpner Safari. Koden lagres i hjemskjerm-appen.
 4. Google-knappen kan fortsatt havne i Safari, fordi iPhone holder hjemskjerm-appen og Safari adskilt. Bruk koden fra ikonet.
+
+Innloggingssiden har e-postkoden øverst. Under en linje med «eller» ligger den store hvite knappen **Logg inn med Google** med Googles G.
 
 Åpnes siden i Safari, viser appen «Legg appen på Hjem-skjerm» på innloggingssiden, under Meg og under Mer. Trykk på den for en kort veiledning. På Android og PC viser Chrome og Edge i stedet knappen **Installer app** når nettleseren tilbyr det. Valget er skjult når appen er åpnet fra hjemskjermen.
 

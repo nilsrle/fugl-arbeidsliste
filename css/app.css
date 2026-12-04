@@ -83,6 +83,7 @@ img { max-width: 100%; }
   padding: 8px 12px;
   font-weight: 800;
   white-space: nowrap;
+  line-height: 1.25;
   box-shadow: var(--shadow);
   pointer-events: none;
 }
@@ -106,7 +107,7 @@ img { max-width: 100%; }
   border-left-color: #ff7a59;
 }
 .login .bird-hit { display: inline-block; margin: 0 auto 8px; }
-.login .speech { top: auto; bottom: calc(100% + 8px); left: 50%; right: auto; transform: translateX(-50%); }
+.login .speech { top: auto; bottom: calc(100% - 22px); left: 50%; right: auto; transform: translateX(-50%); }
 .login .speech::before {
   left: 50%;
   right: auto;
@@ -295,7 +296,7 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   padding: 16px;
   box-shadow: 0 8px 0 #e2553c;
 }
-.primary:disabled { background: #e7c2b6; box-shadow: none; }
+.primary:disabled { background: #f3e3d6; color: var(--muted); box-shadow: none; }
 .primary.sticky {
   position: fixed;
   left: 50%;
@@ -358,8 +359,9 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
 }
 
 .edit-row, .add-row, .field { margin-bottom: 10px; }
-.add-row, .edit-row { display: flex; gap: 8px; align-items: center; }
-.add-row input, .field input, .field textarea, .field select, .stack input, .stack textarea, .stack select {
+.add-row, .edit-row, .field .add-row { display: flex; gap: 8px; align-items: center; }
+.add-row button { flex: none; white-space: nowrap; }
+.add-row input, .add-row select, .field input, .field textarea, .field select, .stack input, .stack textarea, .stack select {
   width: 100%;
   border: 2px solid var(--line);
   background: white;
@@ -368,7 +370,8 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
 }
 .stack { display: grid; gap: 8px; }
 label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; }
-.checkline { display: flex; gap: 8px; align-items: center; font-weight: 800; }
+.checkline { display: flex; gap: 10px; align-items: center; font-weight: 800; text-align: left; }
+.checkline input[type="checkbox"] { width: 22px; height: 22px; flex: none; margin: 0; padding: 0; accent-color: var(--coral); }
 .card { padding: 14px; margin-bottom: 12px; }
 .card h3 { margin: 0 0 8px; }
 .edit-main {
@@ -380,6 +383,7 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
   padding: 10px;
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
   box-shadow: var(--shadow);
 }
@@ -400,6 +404,41 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
   text-align: center;
 }
 .login .bird { width: 180px; }
+.login .login-logo { width: 148px; height: 148px; border-radius: 34px; margin: 4px 0 12px; }
+.login .field { display: block; margin-bottom: 14px; }
+.login .code-field { margin-top: 18px; }
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 28px 0 20px;
+  color: var(--muted);
+  font-weight: 800;
+}
+.or::before, .or::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.google-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 2px solid #dadce0;
+  border-radius: 18px;
+  background: #fff;
+  color: #1f1f1f;
+  font-weight: 800;
+  font-size: 1.15rem;
+  padding: 14px 16px;
+  box-shadow: 0 6px 0 #eadbc9;
+}
+.google-g { width: 24px; height: 24px; flex: none; }
+.login .google-hint { margin-top: 14px; }
 .overlay {
   position: fixed;
   inset: 0;

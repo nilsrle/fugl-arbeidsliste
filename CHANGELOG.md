@@ -1,5 +1,18 @@
 # Endringslogg
 
+## 1.0.9 – 2026-12-04
+
+- «Logg inn med Google» er en stor hvit knapp med Googles G, like bred og høy som «Send kode». En linje med «eller» skiller den fra innlogging med kode.
+- E-postfeltet på innloggingssiden ligger ikke lenger helt inntil «Send kode».
+- Innloggingssiden viser app-ikonet, fuglen med listen, med samme avrundede hjørner som på hjemskjermen. Trykk på ikonet sier fortsatt «Du er en fugl!». Ikonet ligger i hurtigbufferen.
+- Snakkeboblen «Du er en fugl!» har fått vanlig linjehøyde. Før lå pilen oppå teksten.
+- Avkrysningsboksene under Godkjenn og «Eget område» i oppgaveredigeringen er vanlige små bokser. Før fikk de feltbredde og presset teksten inn i en smal stripe.
+- «Lag» står ved siden av ntfy-feltene under Mer, og «Legg til» brytes ikke over to linjer.
+- Beløpsmerket i foreldrenes oppgaveliste blir ikke lenger strukket når navnet går over to linjer.
+- Menyene i «Påminn meg» har samme stil som de andre feltene.
+- Den grå «Fullfør uke» har lesbar tekst og sier «Huk av det du har gjort». Når ingen oppgaver er åpne lenger, vises knappen ikke.
+- Hurtigbufferen er `fugl-v9`, og skriptene hentes som `?v=9`.
+
 ## 1.0.8 – 2026-12-04
 
 - Åpnes siden i Safari på iPhone eller iPad, står «Legg appen på Hjem-skjerm» på innloggingssiden, under Meg og under Mer. Den åpner en kort veiledning, og minner om at innloggingen må skje fra ikonet.
