@@ -11,6 +11,7 @@ Påminnelsen startes fra Cloudflare, og foreldrene ser når den kjørte sist (OP
 - `schema.sql` må kjøres i Supabase → SQL Editor. Rekkefølgen er fri: 1.13.0 av appen virker med den nye databasen, og med den gamle databasen går påminnelsen som før, med en gul advarsel i loggen om at tidspunktet ikke er lagret. Sett opp workeren når 1.14.0 er på `main`.
 - Nye tester: tilgangen til `reminder_ran` og at tidspunktet beholdes når `schema.sql` kjøres på nytt (`01-tilgang.sql`, `99-etter-ny-kjoring.sql`), at påminnelsen lagrer tidspunktet og tåler en eldre database (`scripts/remind.test.mjs`), workeren med en falsk `fetch` (`worker/remind.test.mjs`), den gule stripen (`reminderWarning`), tidspunktet i norsk tid (`formatMoment`) og linjen under Varsler.
 - Service workeren bruker `fugl-v26`.
+- README: stegene for workeren bruker navnene i Cloudflare-dashbordet («Create application → Start with Hello World!»). Å skru av adressen er valgfritt.
 
 ## 1.13.0 – 2026-12-05
 

@@ -371,11 +371,11 @@ Sett den opp når 1.14.0 er på `main`. Før det tar ikke oppdraget imot starten
    - Repository access: «Only select repositories», og velg bare dette repoet.
    - Repository permissions: «Actions: Read and write». Ingenting annet. «Metadata: Read-only» kommer med av seg selv.
    - Kopier tokenet. Det vises bare én gang.
-2. Cloudflare → Workers & Pages → Create → Worker. Kall den `fugleappen-paminnelse`, og trykk Deploy.
-3. Trykk Edit code. Erstatt alt med innholdet i [`worker/remind.js`](worker/remind.js), og trykk Deploy.
+2. Cloudflare → Workers & Pages → Create application → Start with Hello World!. Kall den `fugleappen-paminnelse`, og trykk Deploy.
+3. Trykk Edit code. Erstatt alt med innholdet i [`worker/remind.js`](worker/remind.js), og trykk Deploy. Trykk Raw på GitHub for å kopiere filen uten linjenumre.
 4. I workeren: Settings → Variables and Secrets → Add. Velg typen Secret, skriv navnet `GITHUB_TOKEN`, og lim inn tokenet. Lagre. Heter repoet noe annet enn `nilsrle/fugl-arbeidsliste`, legg også inn `GITHUB_REPO` som tekst, for eksempel `eier/repo`.
 5. Under Settings, legg til en Cron Trigger med `8,38 * * * *`. Det er 8 og 38 minutter over hver time.
-6. Under Settings → Domains & Routes, skru av workers.dev og Preview URLs. Workeren trenger ingen adresse.
+6. Valgfritt: under Settings → Domains & Routes, trykk på workers.dev og Preview URLs og velg Disable. Workeren trenger ingen adresse. Står adressen på, svarer den bare 404 og starter ingenting.
 7. Vent til neste halvtime. Under Actions i GitHub skal det komme en kjøring av «Påminnelse» med «workflow_dispatch». I appen står det under Mer → Varsler når påminnelsen kjørte sist.
 
 Menyene i Cloudflare kan hete litt annerledes enn her. Bruker du Wrangler, ligger oppsettet i [`worker/wrangler.jsonc`](worker/wrangler.jsonc): kjør `npx wrangler deploy` og `npx wrangler secret put GITHUB_TOKEN` i mappen `worker`.
