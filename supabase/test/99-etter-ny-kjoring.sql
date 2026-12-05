@@ -11,6 +11,8 @@ select test.ok((select role from public.members where family_id = 'f-1' and emai
 select test.ok((select child_id from public.members where family_id = 'f-1' and email = 'fugl@test.no') = 'fugl', 'Fugls medlemskap er fortsatt koblet til Fugl');
 select test.ok((select count(*) from public.allowed_emails where family_id = 'f-1' and email like '%@test.no') = 5, 'Familielisten er beholdt');
 
+select test.ok((select count(*) from public.schema_version) = 1, 'Versjonen står i én rad');
+
 -- Tilgangene skal også være riktige etter en ny kjøring.
 set role anon;
 select test.login(null, 'anon');
@@ -68,3 +70,6 @@ select test.ok((select auto_submit from public.families where id = 'f-1'), 'Valg
 select test.ok(not (select auto_submit from public.families where id = 'f-4'), 'Valget er fortsatt av der det var av');
 select test.ok((select status from public.chore_instances where child_id = 'lise' and chore_id = 'ferdig') = 'pending',
   'Innsendingen ved ukeslutt venter fortsatt');
+select test.ok((select count(*) from public.goals) = 3 and (select count(*) from public.goals where ended_at is null) = 2,
+  'Sparemålene er beholdt');
+select test.ok((select count(*) from public.pay_reminders) = 1, 'Loggen for betaling er beholdt');

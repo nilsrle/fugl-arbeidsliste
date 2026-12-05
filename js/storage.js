@@ -3,9 +3,11 @@ import {
   choreFromRow,
   dutyFromRow,
   emailFromRow,
+  goalFromRow,
   instanceFromRow,
   missionFromRow,
   payoutFromRow,
+  payoutToRow,
   periodFromRow,
   settingsFromRow,
   tablesFromState,
@@ -145,6 +147,16 @@ export function hydrate(raw) {
       created_at: item.createdAt || item.created_at || null,
       decided_at: item.decidedAt || item.decided_at || null,
     }));
+  state.goals = asArray(parsed.goals, [])
+    .filter((item) => item && item.id && (item.childId || item.child_id))
+    .map((item) => goalFromRow({
+      id: item.id,
+      child_id: item.childId || item.child_id,
+      title: item.title || "",
+      target_kr: item.targetKr ?? item.target_kr ?? 0,
+      started_at: item.startedAt || item.started_at || null,
+      ended_at: item.endedAt || item.ended_at || null,
+    }));
   return state;
 }
 
@@ -227,18 +239,37 @@ async function expectWrite(result, table, sent) {
   return confirmUpsert(sent, result.data, table);
 }
 
-function rowDiff(beforeRows, afterRows, key = "id") {
-  const before = new Map((beforeRows || []).map((row) => [row[key], JSON.stringify(row)]));
+// Kolonnene som er endret på en rad. Verdiene sammenlignes som JSON, også lister og objekter.
+function changedColumns(old, row) {
+  const changed = {};
+  for (const [column, value] of Object.entries(row)) {
+    if (JSON.stringify(old[column]) !== JSON.stringify(value)) changed[column] = value;
+  }
+  return changed;
+}
+
+// Nye rader og rader uten patch sendes hele (upserts). Med patch sendes bare kolonnene som er endret
+// på en rad som finnes (patches), så det andre har skrevet i de andre kolonnene, blir stående.
+function rowDiff(beforeRows, afterRows, key = "id", patch = false) {
+  const before = new Map((beforeRows || []).map((row) => [row[key], row]));
   const after = new Map((afterRows || []).map((row) => [row[key], row]));
   const upserts = [];
+  const patches = [];
   const remove = [];
   for (const [id, row] of after) {
-    if (before.get(id) !== JSON.stringify(row)) upserts.push(row);
+    const old = before.get(id);
+    if (old && JSON.stringify(old) === JSON.stringify(row)) continue;
+    if (old && patch) {
+      const changed = changedColumns(old, row);
+      if (Object.keys(changed).length) patches.push({ id, patch: changed });
+      continue;
+    }
+    upserts.push(row);
   }
   for (const id of before.keys()) {
     if (!after.has(id)) remove.push(id);
   }
-  return { upserts, remove };
+  return { upserts, patches, remove };
 }
 
 export function planCloudSave(beforeState, afterState) {
@@ -251,9 +282,11 @@ export function planCloudSave(beforeState, afterState) {
     children: rowDiff(before.children, after.children),
     chores: rowDiff(before.chores, after.chores),
     duties: rowDiff(before.duties, after.duties),
-    periods: rowDiff(before.periods, after.periods),
+    // Barnet skriver også ukene og oppgavene i uken (child_action). Forelderen sender bare det som er
+    // endret, så en gammel kopi ikke overskriver barnets avhuking (DATA-01).
+    periods: rowDiff(before.periods, after.periods, "id", true),
     missions: rowDiff(before.missions, after.missions),
-    instances: rowDiff(before.instances, after.instances),
+    instances: rowDiff(before.instances, after.instances, "id", true),
     payouts: rowDiff(before.payouts, after.payouts),
     dutyChecks: rowDiff(before.dutyChecks, after.dutyChecks),
     emails: rowDiff(before.emails, after.emails, "email"),
@@ -302,6 +335,17 @@ async function applyPlan(client, table, diff, key = "id", familyId = null) {
     const conflict = familyKey ? `family_id,${key}` : key;
     await expectWrite(await client.from(table).upsert(upserts, { onConflict: conflict }).select(), table, upserts);
   }
+  // Like endringer på flere rader sendes samlet, for eksempel nytt beløp på alle åpne kopier av en oppgave.
+  const groups = new Map();
+  for (const { id, patch } of diff.patches || []) {
+    const text = JSON.stringify(patch);
+    if (!groups.has(text)) groups.set(text, { patch, ids: [] });
+    groups.get(text).ids.push(id);
+  }
+  for (const { patch, ids } of groups.values()) {
+    const query = scoped(client.from(table).update(patch).in(key, ids), familyId);
+    await expectWrite(await query.select(), table, ids);
+  }
 }
 
 // Svarer databasen at children-tabellen eller en ny kolonne mangler, er ikke schema.sql kjørt etter oppdateringen.
@@ -311,6 +355,40 @@ export function outdatedDatabase(error) {
 }
 
 export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjonen av appen. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.";
+
+// Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
+// schema.sql. js/storage.test.js sjekker at de er like.
+export const DB_VERSION = "1.8.0";
+
+// Versjonen i databasen. "" betyr at tabellen mangler (eldre enn 1.7.0). null betyr at den ikke kunne leses.
+export async function schemaVersion(client) {
+  const { data, error } = await client.from("schema_version").select("version").limit(1);
+  if (error) return outdatedDatabase(error) || /schema_version/i.test(error.message || "") ? "" : null;
+  return String(data?.[0]?.version || "");
+}
+
+function versionParts(version) {
+  return String(version).split(".").map((part) => Number.parseInt(part, 10) || 0);
+}
+
+export function olderVersion(version, wanted) {
+  const have = versionParts(version);
+  const need = versionParts(wanted);
+  for (let index = 0; index < Math.max(have.length, need.length); index += 1) {
+    const a = have[index] || 0;
+    const b = need[index] || 0;
+    if (a !== b) return a < b;
+  }
+  return false;
+}
+
+// Beskjeden til foreldrene når databasen er eldre enn appen. Tom når alt er i orden eller ukjent.
+export function databaseWarning(version, wanted = DB_VERSION) {
+  if (version === null || version === undefined) return "";
+  if (version && !olderVersion(version, wanted)) return "";
+  const have = version ? `på versjon ${version}` : "eldre enn 1.7.0";
+  return `Databasen er ${have}, og appen trenger ${wanted}. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor. Til det er gjort, kan noe mangle.`;
+}
 
 // Supabase gir høyst max_rows rader per svar (1000 som standard) og sier ikke fra når resten mangler.
 export const PAGE_SIZE = 1000;
@@ -346,7 +424,7 @@ export async function selectAll(client, table, order, familyId = null) {
 // Leser familien som er åpen. Familiens rad i public.families har påminnelsen og emnene.
 export async function loadCloud(client, familyId) {
   if (!familyId) throw new Error(OUTDATED_DATABASE);
-  const [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions] = await Promise.all([
+  const [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions, goals] = await Promise.all([
     client.from("families").select("*").eq("id", familyId).maybeSingle(),
     selectAll(client, "adults", ["position", "id"], familyId),
     selectAll(client, "children", ["position", "id"], familyId),
@@ -359,8 +437,12 @@ export async function loadCloud(client, familyId) {
     selectAll(client, "reminder_log", ["child_id", "day"], familyId),
     selectAll(client, "allowed_emails", ["email"], familyId),
     selectAll(client, "missions", ["id"], familyId),
+    selectAll(client, "goals", ["id"], familyId),
   ]);
-  for (const result of [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions]) {
+  // Sparemålene kom i 1.8.0. Mangler tabellen, virker resten av appen, og foreldrene får beskjed om
+  // å kjøre schema.sql (databaseWarning).
+  if (goals.error && outdatedDatabase(goals.error)) Object.assign(goals, { data: [], error: null });
+  for (const result of [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions, goals]) {
     if (result.error && outdatedDatabase(result.error)) throw new Error(OUTDATED_DATABASE);
     if (result.error) throw result.error;
   }
@@ -381,6 +463,7 @@ export async function loadCloud(client, familyId) {
     reminders: reminders.data,
     emails: emails.data,
     missions: missions.data,
+    goals: goals.data,
   });
 }
 
@@ -410,6 +493,19 @@ export async function saveCloud(client, beforeState, afterState) {
     const result = await client.from("families").update(row).eq("id", id).select();
     await expectWrite(result, "familiens innstillinger", [plan.settings]);
   }
+}
+
+// Godkjenningen lagres samlet av approve_week i databasen: oppgavene, bonusen, uken og utbetalingen.
+// ids er oppgavene forelderen så. Svarer databasen med feil, er ingenting lagret.
+export async function approveCloud(client, payout, ids) {
+  const { error } = await client.rpc("approve_week", { p_payout: payoutToRow(payout), p_ids: [...ids] });
+  return { error: error || null };
+}
+
+// Funksjonen finnes ikke før schema.sql er kjørt på nytt.
+export function missingFunction(error) {
+  const text = [error?.code, error?.message, error?.details, error?.hint].filter(Boolean).join(" ");
+  return /PGRST202|42883|Could not find the function/i.test(text);
 }
 
 export function redirectUrl() {

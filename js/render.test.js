@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { approvePending, blankState, childrenOf, materialize, proposeMission, setGoal, submitWeek, toggleInstance } from "./logic.js";
+import { escapeHtml, renderApp } from "./render.js";
+
+// Fritekst fra databasen kan inneholde hva som helst en forelder eller et barn har skrevet.
+// Alt skal vises som tekst, aldri som HTML (TEST-01). EVIL prøver å bryte ut av både tekst og attributter.
+const EVIL = `"><img src=x onerror=alert(1)>'<script>alert(2)</script>`;
+const DAY = "2026-12-15";
+
+function evilState() {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const period = Object.values(state.periods).find((item) => item.start <= DAY && item.end >= DAY);
+  const week = state.instances.filter((item) => item.periodId === period.id);
+  toggleInstance(state, week[0].id);
+  toggleInstance(state, week[1].id);
+  assert.equal(submitWeek(state, period.id, DAY).ok, true);
+  assert.equal(approvePending(state, period.id, DAY, `${DAY}T18:00:00Z`, "Takk").ok, true);
+  // Én oppgave venter på godkjenning, med punkter og en beskjed fra forrige gang.
+  Object.assign(week[2], { status: "pending", checked: true, submittedOn: DAY });
+  const proposed = proposeMission(state, "fugl", { title: "Rydd boden", problem: "Rotete", solution: "Sortere", priceKr: 50 });
+  assert.equal(proposed.ok, true);
+
+  state.familyName = EVIL;
+  for (const child of childrenOf(state)) Object.assign(child, { name: EVIL, ntfyTopic: EVIL });
+  for (const adult of state.adults) Object.assign(adult, { name: EVIL, ntfyTopic: EVIL });
+  for (const chore of state.chores) {
+    Object.assign(chore, { title: EVIL, instructions: EVIL, doneCriteria: [EVIL], instructionImage: "javascript:alert(3)" });
+  }
+  state.chores[0].choiceGroup = EVIL;
+  for (const duty of state.duties) duty.title = EVIL;
+  for (const instance of state.instances) {
+    Object.assign(instance, {
+      title: EVIL,
+      instructions: EVIL,
+      doneCriteria: [EVIL],
+      criteriaDone: [EVIL],
+      reviewNote: EVIL,
+      instructionImage: "javascript:alert(3)",
+    });
+  }
+  for (const payout of state.payouts) {
+    payout.thanks = EVIL;
+    payout.detail = payout.detail.map((item) => ({ ...item, title: EVIL }));
+  }
+  for (const mission of state.missions) Object.assign(mission, { title: EVIL, problem: EVIL, solution: EVIL, parentNote: EVIL });
+  state.allowedEmails = [{ email: EVIL, role: "parent", displayName: EVIL, childId: null }];
+  assert.equal(setGoal(state, "fugl", { title: "Sykkel", targetKr: 500 }, `${DAY}T08:00:00Z`).ok, true);
+  state.goals[0].title = EVIL;
+  period.feedback = EVIL;
+  return { state, period, week };
+}
+
+function viewModel(state, overrides = {}) {
+  return {
+    mode: "cloud",
+    role: "parent",
+    today: DAY,
+    state,
+    child: childrenOf(state)[0],
+    children: childrenOf(state),
+    tab: "oppgaver",
+    screen: null,
+    notice: EVIL,
+    error: EVIL,
+    dbWarning: EVIL,
+    celebrate: null,
+    preview: false,
+    expandedId: null,
+    reorder: false,
+    helpOpen: new Set(),
+    authView: "app",
+    email: EVIL,
+    memberName: EVIL,
+    codeSent: true,
+    pendingEmail: EVIL,
+    birdHello: null,
+    missionDraft: { title: EVIL, problem: EVIL, solution: EVIL, priceKr: EVIL },
+    install: { standalone: false, canPrompt: false, apple: true },
+    ...overrides,
+  };
+}
+
+// Bryter teksten ut av et attributt eller blir HTML, står <img src=x eller <script rått i svaret.
+function assertSafe(html, label) {
+  assert.ok(!html.includes("<img src=x"), `${label}: <img> fra teksten ble HTML`);
+  assert.ok(!html.includes("<script"), `${label}: <script> fra teksten ble HTML`);
+  assert.ok(!/(src|href)="\s*javascript:/i.test(html), `${label}: javascript:-adresse i src eller href`);
+}
+
+test("escapeHtml gjør alle de fem tegnene om til tekst", () => {
+  assert.equal(escapeHtml(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  assert.equal(escapeHtml(null), "");
+  assert.equal(escapeHtml(0), "0");
+});
+
+test("fritekst blir tekst på alle skjermene til barnet", () => {
+  const { state, week } = evilState();
+  for (const tab of ["oppgaver", "oppdrag", "meg"]) {
+    const html = renderApp(viewModel(state, { role: "child", tab, expandedId: week[3].id }));
+    assertSafe(html, `barn, ${tab}`);
+    assert.ok(html.includes(escapeHtml(EVIL)), `barn, ${tab}: teksten vises`);
+    if (tab === "meg") assert.ok(html.includes("Det jeg har fått til") && html.includes(`«${escapeHtml(EVIL)}»`), "takken står i historikken");
+  }
+  const celebrate = renderApp(viewModel(state, { role: "child", celebrate: { title: EVIL, text: EVIL, quote: EVIL } }));
+  assertSafe(celebrate, "feiringen");
+});
+
+test("fritekst blir tekst på alle skjermene til forelderen", () => {
+  const { state } = evilState();
+  for (const tab of ["oppgaver", "godkjenning", "penger", "uker", "mer"]) {
+    const html = renderApp(viewModel(state, { tab, helpOpen: new Set(["week-rules", "bonus", "streak"]) }));
+    assertSafe(html, `forelder, ${tab}`);
+    assert.ok(html.includes(escapeHtml(EVIL)), `forelder, ${tab}: teksten vises`);
+  }
+  const [chore] = state.chores;
+  for (const screen of [
+    { type: "chore", chore },
+    { type: "duty", duty: state.duties[0] },
+    { type: "child", child: childrenOf(state)[0] },
+  ]) {
+    assertSafe(renderApp(viewModel(state, { screen })), `skjema ${screen.type}`);
+  }
+  assertSafe(renderApp(viewModel(state, { preview: true })), "forhåndsvisning");
+});
+
+test("«Å betale» har «Kopier beløp» og «Åpne Vipps» og viser hvor lenge en utbetaling har ventet", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const period = Object.values(state.periods).find((item) => item.start <= DAY && item.end >= DAY);
+  const week = state.instances.filter((item) => item.periodId === period.id);
+  toggleInstance(state, week[0].id);
+  submitWeek(state, period.id, DAY);
+  approvePending(state, period.id, DAY, "2026-12-10T12:00:00Z");
+  const html = renderApp(viewModel(state, { tab: "godkjenning", notice: "", error: "", dbWarning: "" }));
+  const kr = state.payouts[0].amountKr;
+  assert.ok(html.includes(`data-action="copy-amount" data-amount="${kr}"`));
+  assert.ok(html.includes(`data-action="open-vipps" data-amount="${kr}"`));
+  assert.ok(html.includes("Ubetalt i 5 dager"));
+  const next = renderApp(viewModel(state, { tab: "godkjenning", today: "2026-12-11", notice: "", error: "", dbWarning: "" }));
+  assert.ok(next.includes("Ubetalt i 1 dag<"));
+  const fresh = renderApp(viewModel(state, { tab: "godkjenning", today: "2026-12-10", notice: "", error: "", dbWarning: "" }));
+  assert.ok(!fresh.includes("Ubetalt i"));
+});
+
+test("foreldrene kan laste ned og se hva appen lagrer, og barnet ser hva appen vet", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const parent = renderApp(viewModel(state, { tab: "mer", notice: "", error: "", dbWarning: "" }));
+  assert.ok(parent.includes('data-action="export-data"'));
+  assert.ok(parent.includes('data-action="export-payouts"'));
+  assert.ok(parent.includes("Hva appen lagrer"));
+  const child = renderApp(viewModel(state, { role: "child", tab: "meg", notice: "", error: "", dbWarning: "" }));
+  assert.ok(child.includes("Dette vet appen om meg"));
+  assert.ok(!child.includes('data-action="export-data"'));
+});
+
+test("innlogging og avvist konto viser e-post og feil som tekst", () => {
+  const { state } = evilState();
+  assertSafe(renderApp(viewModel(state, { authView: "login" })), "innlogging");
+  assertSafe(renderApp(viewModel(state, { authView: "denied" })), "avvist");
+  assertSafe(renderApp(viewModel(state, { mode: "local", role: "child" })), "prøvemodus");
+});
+
+test("barnet lager et sparemål på Meg og ser fremdriften, og forelderen ser det under Penger", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const quiet = { notice: "", error: "", dbWarning: "" };
+  const empty = renderApp(viewModel(state, { role: "child", tab: "meg", ...quiet }));
+  assert.ok(empty.includes('data-form="set-goal"') && empty.includes("Lag sparemål"));
+  assert.ok(!renderApp(viewModel(state, { tab: "penger", ...quiet })).includes("Sparemål:"));
+
+  setGoal(state, "fugl", { title: "Sykkel", targetKr: 500 }, "2026-12-01T08:00:00Z");
+  state.payouts.push({ id: "p-1", childId: "fugl", periodId: "x", amountKr: 120, bonusKr: 0, choreKr: 120, payer: "nils", detail: [], paid: false, createdAt: "2026-12-10T08:00:00Z" });
+  const child = renderApp(viewModel(state, { role: "child", tab: "meg", ...quiet }));
+  assert.ok(child.includes("<h3>Sykkel</h3>"));
+  assert.ok(child.includes('<progress max="500" value="120"'));
+  assert.ok(child.includes("380 kr igjen"));
+  assert.ok(child.includes("Endre målet") && child.includes('data-action="end-goal"'));
+  assert.ok(!child.includes("Lag et nytt mål"));
+  const parent = renderApp(viewModel(state, { tab: "penger", ...quiet }));
+  assert.ok(parent.includes("Sparemål: Sykkel"));
+  assert.ok(!parent.includes('data-form="set-goal"'));
+
+  state.payouts[0].amountKr = 600;
+  const reached = renderApp(viewModel(state, { role: "child", tab: "meg", ...quiet }));
+  assert.ok(reached.includes("Nådd!"));
+  assert.ok(reached.includes('<progress max="500" value="500"'));
+  assert.ok(reached.includes('data-action="end-goal" data-reached="1"'));
+  // I forhåndsvisningen kan forelderen se, men ikke endre.
+  const preview = renderApp(viewModel(state, { role: "parent", preview: true, tab: "meg", ...quiet }));
+  assert.ok(/data-action="end-goal" data-reached="1" disabled/.test(preview));
+});

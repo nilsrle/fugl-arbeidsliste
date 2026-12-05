@@ -19,6 +19,13 @@ import {
   installOffer,
   instanceIcon,
   occurrenceLabel,
+  PAY_LATE_DAYS,
+  unpaidDays,
+  unpaidLabel,
+  WEEKS_SHOWN,
+  weeksAchieved,
+  goalProgress,
+  GOAL_TITLE_MAX,
   adultsOf,
   approvalPreview,
   homeName,
@@ -192,9 +199,10 @@ function notice(vm) {
         </div>
       </div>`
     : "";
+  const database = vm.dbWarning ? `<div class="local-banner" role="status"><span>${e(vm.dbWarning)}</span></div>` : "";
   const error = vm.error && vm.authView !== "denied" ? `<div class="note" role="alert">${e(vm.error)}</div>` : "";
   const ok = vm.notice ? `<div class="note ok" role="status">${e(vm.notice)}</div>` : "";
-  return local + error + ok;
+  return local + database + error + ok;
 }
 
 function weekBanner(child, today, role, home, state = null) {
@@ -373,9 +381,11 @@ function childMine(vm) {
       ${nestMarkup(coinCount(wallet.earned))}
       <p class="tiny">${wallet.earned ? `Reiret fylles med en mynt for hver 100 kr du har tjent. Du har tjent ${e(formatKr(wallet.earned))} til sammen.` : "Reiret fylles med mynter når du tjener penger. Den første kommer når en uke er godkjent."}</p>
     </section>
-    ${payoutList(vm.state, wallet.payouts)}
+    ${goalCard(vm)}
+    ${achievedList(vm.state, child?.id)}
     ${weekRules(vm, current, unchecked, failed, streak)}
     ${vm.role === "parent" ? "" : reminderCard(state, child)}
+    ${aboutMe(vm)}
     ${installBlock(vm, true)}
     ${accountLine(vm)}
     ${vm.mode === "cloud" && !vm.preview ? `<button class="text-btn" type="button" data-action="logout">Logg ut</button>` : ""}
@@ -399,20 +409,91 @@ function walletCard(wallet, title) {
     </section>`;
 }
 
-// Barnets liste over utbetalinger, nyeste først.
-const PAYOUTS_SHOWN = 10;
-function payoutList(state, payouts) {
-  if (!payouts.length) return "";
+// Sparemålet på barnets Meg. Uten mål: et skjema. Med mål: fremdriften, og skjemaet bak «Endre målet».
+function goalForm(vm, goal, label) {
+  const locked = vm.preview ? "disabled" : "";
+  return `
+    <form class="stack" data-form="set-goal">
+      <label class="field"><span>Hva sparer du til?</span><input name="title" maxlength="${GOAL_TITLE_MAX}" value="${e(goal?.title || "")}" placeholder="En ny sykkel" ${locked}></label>
+      <label class="field"><span>Hvor mye koster det, i kroner?</span><input name="target" inputmode="numeric" value="${e(goal?.targetKr || "")}" placeholder="500" ${locked}></label>
+      <button class="primary" type="submit" ${locked}>${e(label)}</button>
+    </form>`;
+}
+
+function goalCard(vm) {
+  const child = vm.child;
+  if (!child) return "";
+  const progress = goalProgress(vm.state, child.id);
+  const locked = vm.preview ? "disabled" : "";
+  if (!progress) {
+    return `
+    <section class="card goal">
+      <h3>Sparemål</h3>
+      <p class="tiny">Har du noe du sparer til? Det du tjener fra nå av, teller mot målet.</p>
+      ${goalForm(vm, null, "Lag sparemål")}
+    </section>`;
+  }
+  const { goal, earnedKr, leftKr, reached } = progress;
+  return `
+    <section class="card goal">
+      <div class="row"><h3>${e(goal.title)}</h3>${reached ? `<span class="pill green">Nådd!</span>` : ""}</div>
+      ${goalBar(progress)}
+      <p class="tiny">${reached
+        ? `Du har tjent ${e(formatKr(earnedKr))} siden du satte målet. Det holder til ${e(goal.title)}.`
+        : `${e(formatKr(leftKr))} igjen. Det du tjener, teller fra da du satte målet.`}</p>
+      ${reached ? `<button class="primary" type="button" data-action="end-goal" data-reached="1" ${locked}>Lag et nytt mål</button>` : ""}
+      <details class="goal-edit">
+        <summary>Endre målet</summary>
+        ${goalForm(vm, goal, "Lagre")}
+        ${reached ? "" : `<button class="text-btn" type="button" data-action="end-goal" ${locked}>Avslutt målet</button>`}
+      </details>
+    </section>`;
+}
+
+function goalBar({ goal, earnedKr }) {
+  const shown = Math.min(earnedKr, goal.targetKr);
+  return `
+    <div class="progress">
+      <div class="progress-top"><strong>${e(formatKr(shown).replace(" kr", ""))} av ${e(formatKr(goal.targetKr))}</strong></div>
+      <progress max="${e(goal.targetKr)}" value="${e(shown)}" aria-label="${e(formatKr(earnedKr))} av ${e(formatKr(goal.targetKr))} til ${e(goal.title)}"></progress>
+    </div>`;
+}
+
+// Foreldrene ser barnets sparemål under Penger, men endrer det ikke. Målet er barnets.
+function goalSummary(state, child) {
+  const progress = goalProgress(state, child.id);
+  if (!progress) return "";
+  return `
+    <section class="card goal">
+      <div class="row"><h3>Sparemål: ${e(progress.goal.title)}</h3>${progress.reached ? `<span class="pill green">Nådd</span>` : ""}</div>
+      ${goalBar(progress)}
+      <p class="tiny">Teller det ${e(child.name)} har tjent siden målet ble satt. Bare ${e(child.name)} kan endre det.</p>
+    </section>`;
+}
+
+// «Det jeg har fått til»: én linje per uke der noe er godkjent, med oppgavene, beløpet og takken.
+function achievedList(state, childId) {
+  const weeks = weeksAchieved(state, childId);
+  if (!weeks.length) return "";
   return `
     <section class="card">
-      <h3>Utbetalinger</h3>
-      <ul class="pay-list">
-        ${payouts.slice(0, PAYOUTS_SHOWN).map((payout) => {
-          const period = state.periods[payout.periodId];
-          return `<li><span><strong>${e(formatKr(payout.amountKr))}</strong><span class="tiny">${period ? e(formatRange(period.start, period.end)) : ""}${payout.bonusKr ? ` · med bonus ${e(formatKr(payout.bonusKr))}` : ""}</span></span><span class="pill ${payout.paid ? "green" : "wait"}">${payout.paid ? "Betalt" : "Ikke betalt"}</span></li>`;
-        }).join("")}
+      <h3>Det jeg har fått til</h3>
+      <ul class="pay-list done-list">
+        ${weeks.slice(0, WEEKS_SHOWN).map((week) => `
+          <li>
+            <span>
+              <strong>${week.period ? e(formatRange(week.period.start, week.period.end)) : "Uke"}</strong>
+              <span class="tiny">${week.count === 1 ? "1 oppgave" : `${e(week.count)} oppgaver`} · ${e(formatKr(week.amountKr))}${week.bonusKr ? `, med bonus ${e(formatKr(week.bonusKr))}` : ""}</span>
+              ${week.titles.length ? `<span class="tiny">${e(week.titles.join(", "))}</span>` : ""}
+              ${week.thanks.map((text) => `<span class="tiny thanks-line">«${e(text)}»</span>`).join("")}
+            </span>
+            <span class="pills">
+              ${week.whole ? `<span class="pill green">Hel uke</span>` : ""}
+              <span class="pill ${week.paid ? "green" : "wait"}">${week.paid ? "Betalt" : "Ikke betalt"}</span>
+            </span>
+          </li>`).join("")}
       </ul>
-      ${payouts.length > PAYOUTS_SHOWN ? `<p class="tiny">Viser de ${PAYOUTS_SHOWN} siste.</p>` : ""}
+      ${weeks.length > WEEKS_SHOWN ? `<p class="tiny">Viser de ${WEEKS_SHOWN} siste ukene.</p>` : ""}
     </section>`;
 }
 
@@ -992,11 +1073,17 @@ function toPay(vm) {
     ${unpaid.map((payout) => {
       const period = vm.state.periods[payout.periodId];
       const who = many ? `${childName(vm.state, payout.childId)} · ` : "";
+      const days = unpaidDays(payout, vm.today);
+      const late = days !== null && days >= PAY_LATE_DAYS ? `<span class="pill coral">${e(unpaidLabel(days))}</span>` : "";
       return `
       <article class="card pay-row">
-        <div class="row"><strong>${e(payerName(payout.payer, adults))} betaler ${e(formatKr(payout.amountKr))}</strong></div>
+        <div class="row"><strong>${e(payerName(payout.payer, adults))} betaler ${e(formatKr(payout.amountKr))}</strong>${late}</div>
         <p class="tiny">${e(who)}${period ? e(formatRange(period.start, period.end)) : ""}${payout.bonusKr ? ` · med bonus ${e(formatKr(payout.bonusKr))}` : ""}</p>
-        <button class="ghost" type="button" data-action="mark-paid" data-id="${e(payout.id)}">Marker som betalt</button>
+        <div class="pay-actions">
+          <button class="ghost" type="button" data-action="copy-amount" data-amount="${e(payout.amountKr)}" aria-label="Kopier beløpet ${e(formatKr(payout.amountKr))}">Kopier beløp</button>
+          <button class="ghost" type="button" data-action="open-vipps" data-amount="${e(payout.amountKr)}" aria-label="Kopier beløpet ${e(formatKr(payout.amountKr))} og åpne Vipps">Åpne Vipps</button>
+          <button class="ghost" type="button" data-action="mark-paid" data-id="${e(payout.id)}">Marker som betalt</button>
+        </div>
       </article>`;
     }).join("")}`;
 }
@@ -1008,6 +1095,7 @@ function moneyTab(vm) {
   const wallet = walletFor(vm.state, child.id, vm.today);
   return `
     ${walletCard(wallet, many ? `Til gode for ${child.name}` : "Til gode")}
+    ${goalSummary(vm.state, child)}
     ${wallet.payouts.length ? `<h2 class="section-title">Utbetalinger</h2>` : ""}
     ${wallet.payouts.map((payout) => {
       const period = vm.state.periods[payout.periodId];
@@ -1121,10 +1209,55 @@ function settingsTab(vm) {
           <button class="ghost" type="submit">Legg til</button>
         </form>` : `<p class="tiny">Kontoene settes opp når Supabase er koblet på.</p>`}
       <p class="tiny">Appen har ingen reklame og ingen analyseverktøy. Dataene lagres i Supabase. Varsler går gjennom ntfy.sh. Skriftene lastes fra Google Fonts, og Supabase-biblioteket fra esm.sh.</p>
+      ${privacyDetails(vm)}
+      <h4>Last ned</h4>
+      <p class="tiny">Alt familien har i appen, som du kan ta vare på eller ta med deg. Filen har navn, e-poster og beløp, så legg den et trygt sted.</p>
+      <div class="pay-actions">
+        <button class="ghost" type="button" data-action="export-data">Alt (JSON)</button>
+        <button class="ghost" type="button" data-action="export-payouts">Utbetalinger (CSV)</button>
+      </div>
       ${vm.mode === "cloud" ? `<button class="ghost" type="button" data-action="logout">Logg ut</button>` : ""}
     </section>
     ${installBlock(vm, true)}
   `;
+}
+
+// Hva appen lagrer, for foreldrene. Listen må endres når appen lagrer noe nytt.
+function privacyDetails(vm) {
+  const home = homeName(vm.state);
+  return `
+    <details class="privacy">
+      <summary>Hva appen lagrer</summary>
+      <ul>
+        <li>Familiens navn og de voksnes navn.</li>
+        <li>E-postadressene i familielisten, og hvem som er forelder og barn. Supabase lagrer også e-posten til den som logger inn.</li>
+        <li>For hvert barn: navnet, hvilke uker barnet er hos ${e(home)}, bonusen, hvem som betaler, påminnelsen og emnet for varsler.</li>
+        <li>Oppgavene og pliktene, med beløp, forklaringer og bilder.</li>
+        <li>For hver uke: hva barnet har huket av, når uken ble sendt inn, beskjeder og hva som ble godkjent.</li>
+        <li>Anbudene barna har sendt, og svarene.</li>
+        <li>Sparemålene barna har laget: navnet, beløpet og når målet ble satt og avsluttet.</li>
+        <li>Utbetalingene, med takken og om de er betalt, og når den som betaler, fikk påminnelse.</li>
+      </ul>
+      <p class="tiny">Alt ligger i Supabase. Varslene går som tekst gjennom ntfy.sh, med navn og beløp. Søsken ser ikke hverandres oppgaver, penger, anbud eller sparemål. Kontoer fjernes over. Et barn eller hele familien slettes foreløpig i Supabase → SQL Editor.</p>
+    </details>`;
+}
+
+// For barnet på Meg: hva appen vet, med enkle ord.
+function aboutMe(vm) {
+  const home = homeName(vm.state);
+  return `
+    <details class="card privacy">
+      <summary>Dette vet appen om meg</summary>
+      <ul>
+        <li>Navnet ditt, og e-posten du logger inn med.</li>
+        <li>Hvilke uker du er hos ${e(home)}.</li>
+        <li>Oppgavene dine, hva du har huket av, og beskjedene du har fått.</li>
+        <li>Anbudene du har sendt.</li>
+        <li>Sparemålet ditt, og de du har hatt før.</li>
+        <li>Pengene du har tjent, og takken du har fått.</li>
+      </ul>
+      <p class="tiny">De voksne i familien kan se alt dette. Søsknene dine kan ikke se oppgavene, pengene, anbudene eller sparemålet ditt. Vil du at noe skal slettes, spør en voksen.</p>
+    </details>`;
 }
 
 // «Nils», «Nils og Fugl», «Nils, Mamma og Fugl».

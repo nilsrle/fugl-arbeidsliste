@@ -23,6 +23,18 @@ import {
   MISSION_ICON,
   walletFor,
   approvePending,
+  PAY_LATE_DAYS,
+  GOAL_MAX_KR,
+  activeGoal,
+  endGoal,
+  goalProgress,
+  payerReminders,
+  setGoal,
+  validateGoal,
+  unpaidDays,
+  unpaidLabel,
+  WEEKS_SHOWN,
+  weeksAchieved,
   approvalPreview,
   birdProgress,
   blankState,
@@ -34,6 +46,7 @@ import {
   isAppleTouch,
   isHere,
   markReminded,
+  markPaid,
   materialize,
   nextPeriodStart,
   occurrenceLabel,
@@ -112,6 +125,8 @@ test("hun tjener per godkjent oppgave, selv om listen ikke er full", () => {
   assert.equal(bath.status, "pending");
   const approved = approvePending(state, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z");
   assert.equal(approved.ok, true);
+  // approve_week i databasen får oppgavene som ble godkjent, og stopper hvis andre venter.
+  assert.deepEqual(approved.instances.map((item) => item.id), [bath.id]);
   assert.equal(approved.payout.choreKr, 80);
   assert.equal(approved.payout.bonusKr, 0);
   assert.equal(stats(state).earned, 80);
@@ -1160,4 +1175,137 @@ test("påminnelsen går til barnet og alle de voksne som har emne", () => {
   state.children[0].ntfyTopic = "fugl-test";
   state.adults[1].ntfyTopic = "mamma-test";
   assert.deepEqual(reminderPlan(state, "fugl", "2026-12-15", 18, 2).topics, ["fugl-test", "mamma-test"]);
+});
+
+test("dager uten betaling regnes i norsk tid fra godkjenningen", () => {
+  assert.equal(PAY_LATE_DAYS, 1);
+  assert.equal(unpaidLabel(1), "Ubetalt i 1 dag");
+  assert.equal(unpaidLabel(4), "Ubetalt i 4 dager");
+  // 22:30 UTC er 23:30 i Oslo samme dag. 23:30 UTC er neste dag i Oslo.
+  assert.equal(unpaidDays({ createdAt: "2026-12-11T22:30:00Z", paid: false }, "2026-12-15"), 4);
+  assert.equal(unpaidDays({ createdAt: "2026-12-11T23:30:00Z", paid: false }, "2026-12-15"), 3);
+  assert.equal(unpaidDays({ createdAt: "2026-12-15T08:00:00Z", paid: false }, "2026-12-15"), 0);
+  assert.equal(unpaidDays({ createdAt: "2026-12-11T08:00:00Z", paid: true }, "2026-12-15"), null);
+  assert.equal(unpaidDays({ createdAt: "ikke en dato", paid: false }, "2026-12-15"), null);
+});
+
+function payState() {
+  const state = blankState();
+  state.children.push({ ...state.children[0], id: "ola", name: "Ola", position: 1 });
+  state.adults[0].ntfyTopic = "nils-emne";
+  state.adults[1].ntfyTopic = "";
+  const payout = (id, childId, payer, amountKr, createdAt, paid = false) =>
+    ({ id, childId, payer, amountKr, createdAt, paid, periodId: `${childId}_x`, bonusKr: 0, choreKr: amountKr, detail: [] });
+  state.payouts = [
+    payout("p-1", "fugl", "nils", 140, "2026-12-14T17:00:00Z"),
+    payout("p-2", "ola", "nils", 90, "2026-12-13T12:00:00Z"),
+    payout("p-3", "fugl", "nils", 30, "2026-12-15T08:00:00Z"),
+    payout("p-4", "fugl", "mor", 50, "2026-12-10T12:00:00Z"),
+    payout("p-5", "fugl", "nils", 70, "2026-12-01T12:00:00Z", true),
+  ];
+  return state;
+}
+
+test("den som betaler, får påminnelse dagen etter godkjenningen, på familiens tid", () => {
+  const state = payState();
+  // Familiens tid er 18. Før og etter vinduet sendes ingenting.
+  assert.deepEqual(payerReminders(state, "2026-12-15", 17), []);
+  assert.deepEqual(payerReminders(state, "2026-12-15", 21), []);
+  const plans = payerReminders(state, "2026-12-15", 18);
+  const nils = plans.find((plan) => plan.payer === "nils");
+  // p-3 er godkjent i dag og p-5 er betalt. Eldste først.
+  assert.deepEqual(nils.payoutIds, ["p-2", "p-1"]);
+  assert.deepEqual(nils.topics, ["nils-emne"]);
+  assert.equal(nils.title, "Ukelønn som ikke er betalt");
+  assert.equal(nils.body, "Ola venter på 90 kr og Fugl på 140 kr. Trykk «Marker som betalt» i appen når du har betalt.");
+  // Mamma har ikke emne. Planen er der, men uten mottaker.
+  const mor = plans.find((plan) => plan.payer === "mor");
+  assert.deepEqual(mor.payoutIds, ["p-4"]);
+  assert.deepEqual(mor.topics, []);
+  assert.equal(mor.body, "Fugl venter på 50 kr. Trykk «Marker som betalt» i appen når du har betalt.");
+});
+
+test("påminnelsen om betaling kommer bare én gang per utbetaling", () => {
+  const state = payState();
+  const plans = payerReminders(state, "2026-12-15", 19, ["p-2", "p-4"]);
+  assert.deepEqual(plans.map((plan) => plan.payoutIds), [["p-1"]]);
+  assert.deepEqual(payerReminders(state, "2026-12-15", 18, ["p-1", "p-2", "p-4"]), []);
+  // Tre barn gir en liste med komma og «og».
+  state.children.push({ ...state.children[0], id: "mia", name: "Mia", position: 2 });
+  state.payouts.push({ ...state.payouts[0], id: "p-6", childId: "mia", amountKr: 20, createdAt: "2026-12-14T09:00:00Z" });
+  assert.match(payerReminders(state, "2026-12-15", 18).find((plan) => plan.payer === "nils").body, /^Ola venter på 90 kr, Mia på 20 kr og Fugl på 140 kr\./);
+});
+
+test("«Det jeg har fått til» viser hver uke som er godkjent, med oppgavene, beløpet og takken", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  const period = state.periods["fugl_2026-12-11"];
+  const week = state.instances.filter((item) => item.periodId === period.id);
+  toggleInstance(state, week[0].id);
+  toggleInstance(state, week[1].id);
+  submitWeek(state, period.id, "2026-12-15");
+  const approved = approvePending(state, period.id, "2026-12-15", "2026-12-15T18:00:00Z", "Godt jobbet!");
+  const [first] = weeksAchieved(state, "fugl");
+  assert.equal(first.periodId, period.id);
+  assert.equal(first.count, 2);
+  assert.equal(first.titles.length, 2);
+  assert.equal(first.amountKr, approved.payout.amountKr);
+  assert.deepEqual(first.thanks, ["Godt jobbet!"]);
+  assert.equal(first.paid, false);
+  markPaid(state, approved.payout.id);
+  assert.equal(weeksAchieved(state, "fugl")[0].paid, true);
+  assert.deepEqual(weeksAchieved(state, "ola"), []);
+  assert.equal(WEEKS_SHOWN, 8);
+});
+
+test("sparemålet teller det barnet har tjent siden målet ble satt", () => {
+  const state = payState();
+  state.payouts.push({ ...state.payouts[0], id: "p-før", amountKr: 999, createdAt: "2026-12-01T10:00:00Z" });
+  assert.equal(goalProgress(state, "fugl"), null);
+  const made = setGoal(state, "fugl", { title: "  Sykkel ", targetKr: "500" }, "2026-12-12T10:00:00Z");
+  assert.equal(made.ok, true);
+  assert.equal(made.created, true);
+  assert.equal(made.goal.title, "Sykkel");
+  // p-1 (140 kr, 14. des) og p-3 (30 kr, 15. des) teller. p-4 (10. des), p-5 og p-før er fra før målet.
+  // Om utbetalingen er betalt, spiller ingen rolle. Det Ola har tjent, teller ikke.
+  let progress = goalProgress(state, "fugl");
+  assert.equal(progress.earnedKr, 170);
+  assert.equal(progress.leftKr, 330);
+  assert.equal(progress.percent, 34);
+  assert.equal(progress.reached, false);
+  // Tid fra databasen har et annet format enn tid fra telefonen.
+  state.payouts.push({ ...state.payouts[0], id: "p-db", amountKr: 400, createdAt: "2026-12-12T10:00:00.123456+00:00" });
+  progress = goalProgress(state, "fugl");
+  assert.equal(progress.earnedKr, 570);
+  assert.equal(progress.leftKr, 0);
+  assert.equal(progress.percent, 100);
+  assert.equal(progress.reached, true);
+});
+
+test("endres målet, teller det fortsatt fra da det ble satt, og et nytt mål starter på null", () => {
+  const state = payState();
+  setGoal(state, "fugl", { title: "Sykkel", targetKr: 500 }, "2026-12-12T10:00:00Z");
+  const changed = setGoal(state, "fugl", { title: "Ny sykkel", targetKr: "1 000 kr" }, "2026-12-20T10:00:00Z");
+  assert.equal(changed.created, false);
+  assert.equal(changed.goal.startedAt, "2026-12-12T10:00:00Z");
+  assert.equal(goalProgress(state, "fugl").goal.targetKr, 1000);
+  assert.equal(goalProgress(state, "fugl").earnedKr, 170);
+  assert.equal(state.goals.length, 1);
+  assert.equal(endGoal(state, "fugl", "2026-12-21T10:00:00Z").ok, true);
+  assert.equal(activeGoal(state, "fugl"), null);
+  assert.equal(endGoal(state, "fugl").ok, false);
+  setGoal(state, "fugl", { title: "Fotball", targetKr: 300 }, "2026-12-21T10:00:00Z");
+  assert.equal(state.goals.length, 2);
+  assert.equal(goalProgress(state, "fugl").earnedKr, 0);
+  // Ola har sitt eget mål.
+  assert.equal(goalProgress(state, "ola"), null);
+  assert.equal(setGoal(state, "ingen", { title: "x", targetKr: 1 }).ok, false);
+});
+
+test("sparemålet trenger et navn og et helt beløp", () => {
+  assert.equal(validateGoal({ title: "", targetKr: 100 }).message, "Skriv hva du sparer til.");
+  assert.equal(validateGoal({ title: "x".repeat(41), targetKr: 100 }).message, "Navnet på målet kan ha 40 tegn.");
+  for (const bad of ["", "0", "mye", "12,5", "-5", String(GOAL_MAX_KR + 1)]) {
+    assert.equal(validateGoal({ title: "Sykkel", targetKr: bad }).ok, false, bad);
+  }
+  assert.deepEqual(validateGoal({ title: "Sykkel", targetKr: "50 000" }).goal, { title: "Sykkel", targetKr: 50000 });
 });

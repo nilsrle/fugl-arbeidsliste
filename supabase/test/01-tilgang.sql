@@ -26,6 +26,7 @@ select test.throws('select count(*) from public.allowed_emails', 'anon leser fam
 select test.throws('select count(*) from public.settings', 'anon leser innstillingene');
 select test.throws('select count(*) from public.families', 'anon leser familiene');
 select test.throws('select count(*) from public.adults', 'anon leser de voksne');
+select test.throws('select count(*) from public.schema_version', 'anon leser versjonen');
 select test.throws('select public.maintain_periods()', 'anon kaller maintain_periods');
 select test.throws($$select public.child_action('maintain', '{}'::jsonb)$$, 'anon kaller child_action');
 select test.throws('select public.set_my_reminder(1, 18)', 'anon endrer påminnelsen');
@@ -68,6 +69,8 @@ select test.login('11111111-1111-1111-1111-111111111111');
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Nils får rolle');
 select test.ok(public.member_role() = 'parent', 'Nils er forelder');
 select test.ok(public.family_role('f-1') = 'parent', 'Nils er forelder i familien');
+update public.schema_version set version = '0.0.1';
+select test.ok((select version from public.schema_version) <> '0.0.1', 'En forelder kan ikke endre versjonen heller');
 select test.ok((select name from public.families) = 'Mamma og Nils', 'Nils ser familien sin');
 update public.families set reminder_hour = 20 where id = 'f-1';
 select test.ok((select reminder_hour from public.families where id = 'f-1') = 20, 'Nils endrer familiens påminnelse');
@@ -119,6 +122,9 @@ select test.ok((select count(*) from public.adults) = 2, 'Fugl ser de voksne, s�
 update public.adults set name = 'Juks' where id = 'nils';
 select test.ok((select name from public.adults where id = 'nils') = 'Nils', 'Fugl kan ikke endre de voksne');
 select test.throws($$insert into public.adults (family_id, id, name) values ('f-1', 'juks', 'Juks')$$, 'Fugl legger til en voksen');
+select test.ok((select version from public.schema_version) ~ '^\d+\.\d+\.\d+$', 'Fugl leser versjonen av databasen');
+update public.schema_version set version = '0.0.1';
+select test.ok((select version from public.schema_version) <> '0.0.1', 'Fugl kan ikke endre versjonen');
 update public.chore_instances set status = 'approved' where status <> 'approved';
 select test.ok((select count(*) from public.chore_instances where status = 'approved') = 0, 'Fugl kan ikke godkjenne selv');
 select test.throws($$insert into public.chores (id, title, amount_kr) values ('juks', 'Juks', 999)$$, 'Fugl lager en oppgave');
@@ -131,13 +137,23 @@ select test.ok((select reminder_weekday from public.children where id = 'fugl') 
 reset role;
 select test.logout();
 
--- Påminnelsesskriptet bruker service-nøkkelen.
+-- Påminnelsesskriptet bruker service-nøkkelen. Den leser de samme tabellene som scripts/remind.mjs
+-- og skriver i påminnelsesloggen, også når Supabase ikke har gitt service_role tilgang av seg selv.
 set role service_role;
 select test.login(null, 'service_role');
 select public.maintain_periods();
 select test.ok((select count(*) from public.chores) = 7, 'Service-nøkkelen ser oppgavene');
+select test.ok((select count(*) from public.families) >= 1, 'Service-nøkkelen ser familiene');
+select test.ok((select count(*) from public.adults) >= 1, 'Service-nøkkelen ser de voksne');
+select test.ok((select count(*) from public.children) >= 1, 'Service-nøkkelen ser barna');
+select test.ok((select count(*) from public.periods) >= 1, 'Service-nøkkelen ser ukene');
+select test.ok((select count(*) from public.chore_instances) >= 1, 'Service-nøkkelen ser oppgavene i uken');
+insert into public.reminder_log (family_id, child_id, day) values ('f-1', 'fugl', '2000-01-01') on conflict do nothing;
+select test.ok((select count(*) from public.reminder_log where day = '2000-01-01') = 1, 'Service-nøkkelen skriver i påminnelsesloggen');
+select test.throws($$delete from public.chores where id = 'bad'$$, 'Service-nøkkelen sletter en oppgave');
 reset role;
 select test.logout();
+delete from public.reminder_log where day = '2000-01-01';
 
 -- SQL Editor i Supabase har ingen innlogging, men skal kunne kjøre vedlikeholdet.
 select public.maintain_periods();

@@ -657,3 +657,25 @@ button.kid-card.on { border-color: var(--ink); }
 /* De voksne under Mer → Familien. Hver voksen står for seg, med en strek over. */
 .adult { border-top: 1px solid var(--line); padding-top: 12px; }
 .adult .text-btn { align-self: flex-start; background: transparent; padding: 4px 0; color: var(--muted); font-weight: 700; }
+
+/* «Å betale»: kopier beløpet og marker som betalt ved siden av hverandre. */
+.pay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pay-actions .ghost { flex: 1 1 140px; }
+
+/* «Hva appen lagrer» og «Dette vet appen om meg». */
+.privacy summary { font-weight: 800; cursor: pointer; }
+.privacy ul { margin: 8px 0; padding-left: 20px; }
+.privacy li { margin: 4px 0; }
+
+/* «Det jeg har fått til» på barnets Meg. */
+.done-list li { align-items: flex-start; border-top: 1px solid #f3e6d8; padding-top: 8px; }
+.done-list li:first-child { border-top: 0; padding-top: 0; }
+.done-list .pills { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.done-list .thanks-line { font-style: italic; }
+
+/* Sparemålet på Meg og under Penger. */
+.goal .progress { margin: 8px 0; }
+.goal .row h3 { margin: 0; overflow-wrap: anywhere; }
+.goal-edit { margin-top: 8px; }
+.goal-edit summary { font-weight: 800; cursor: pointer; padding: 4px 0; }
+.goal-edit[open] summary { margin-bottom: 8px; }

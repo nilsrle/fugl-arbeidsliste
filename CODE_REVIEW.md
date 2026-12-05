@@ -80,30 +80,30 @@ Status på funnene:
 
 | ID | Tittel | Kategori | Grad | Status |
 | --- | --- | --- | --- | --- |
-| OPS-01 | Påminnelsen virker ikke i produksjon og feiler stille | Produksjon | **High** | Delvis rettet i 1.6.0: feiler nå synlig. Hemmelighetene må legges inn i GitHub. |
+| OPS-01 | Påminnelsen virker ikke i produksjon og feiler stille | Produksjon | **High** | Delvis rettet i 1.6.0: feiler nå synlig. 1.6.1 gir `service_role` tilgang til tabellene og tydelige feilmeldinger. Virker når `schema.sql` er kjørt på nytt. |
 | SEC-01 | Slettinger i sanntid sender e-poster og id-er til alle familier | Sikkerhet, personvern | Medium | Rettet i 1.6.0 |
 | SEC-02 | Barn kan lese de voksnes ntfy-emner og dermed søskens varsler | Tilgangskontroll | Medium | Bekreftet i kode |
 | SEC-03 | Supabase-biblioteket lastes fra esm.sh uten integritetskontroll | Leverandørkjede | Medium | Bekreftet i kode |
 | SEC-04 | Barnas navn og samværsstatus havner i offentlige Actions-logger | Personvern | Medium | Rettet i 1.6.0 |
-| DATA-01 | Forelderens lagring kan overskrive barnets avhuking | Dataintegritet | Medium | Bekreftet i kode |
-| DATA-02 | Godkjenning lagres ikke samlet, så utbetalingen kan mangle | Dataintegritet | Medium | Delvis rettet i 1.6.0: utbetalingen lagres først. En samlet RPC (P-03) gjenstår. |
+| DATA-01 | Forelderens lagring kan overskrive barnets avhuking | Dataintegritet | Medium | Rettet i 1.7.0: bare endrede kolonner sendes for uker og oppgaver |
+| DATA-02 | Godkjenning lagres ikke samlet, så utbetalingen kan mangle | Dataintegritet | Medium | Rettet i 1.7.0: `approve_week` lagrer alt i én transaksjon. |
 | ARC-01 | Reglene for uker og oppgaver finnes både i JavaScript og SQL | Arkitektur | Medium | Bekreftet i kode |
 | PERF-01 | Bilder kopieres inn i hver ukeoppgave, og all historikk lastes hver gang | Ytelse | Medium | Bekreftet i kode |
 | A11Y-01 | Fokus forsvinner ved hver handling | Universell utforming | Medium | Rettet i 1.6.0 |
 | A11Y-02 | For lav kontrast på hovedknappene | Universell utforming | Medium | Rettet i 1.6.0 |
-| PRIV-01 | Ingen personvernerklæring, sletting eller eksport | Personvern | Medium | Bekreftet |
-| OPS-02 | Ingen rutine for sikkerhetskopi og gjenoppretting | Produksjon | Medium | Potensiell |
+| PRIV-01 | Ingen personvernerklæring, sletting eller eksport | Personvern | Medium | Delvis rettet i 1.7.0: eksport og «Hva appen lagrer» finnes. Sletting i appen og en personvernerklæring gjenstår. |
+| OPS-02 | Ingen rutine for sikkerhetskopi og gjenoppretting | Produksjon | Medium | Delvis rettet i 1.7.0: rutinen står i `docs/sikkerhetskopi.md`. Planen i Supabase og kopien må sjekkes og tas i bruk. |
 | SEC-05 | Ingen Content Security Policy og ikke noe vern mot innramming | Sikkerhet | Low | Bekreftet |
 | SEC-06 | Tilgang gis med e-post: en forelder kan legge inn og fjerne hvem som helst | Tilgangskontroll | Low | Bekreftet i kode |
 | SEC-07 | Varsler med barnas data går i klartekst via ntfy.sh | Personvern | Low | Bekreftet i kode |
 | SEC-08 | Ingen grenser mot misbruk når appen åpnes for alle | Misbruk, ressurser | Low | Bekreftet i kode |
-| ARC-02 | Databaseendringer: én fil kjøres for hånd, uten versjon og med døde definisjoner | Teknisk gjeld | Low | Bekreftet |
+| ARC-02 | Databaseendringer: én fil kjøres for hånd, uten versjon og med døde definisjoner | Teknisk gjeld | Low | Rettet i 1.7.0: `schema_version` og ingen døde definisjoner. Filen kjøres fortsatt for hånd. |
 | ARC-03 | Id-ene til barn, oppgaver og plikter er felles for alle familier | Datamodell | Low | Bekreftet |
 | PERF-02 | Alt lastes på nytt ved hver sanntidshendelse, og `materialize` kjører ved hver tegning | Ytelse | Low | Bekreftet i kode |
 | PERF-03 | `maintain_periods` går gjennom alle familiers åpne oppgaver ved hver barnehandling | Ytelse | Low | Bekreftet i kode |
 | A11Y-03 | Skjermleser får ikke vite om meldinger, aktiv fane og hovedinnhold | Universell utforming | Low | Rettet i 1.6.0 |
 | UX-01 | Appen åpner ikke uten nett når den er koblet til Supabase | PWA | Low | Bekreftet i kode |
-| TEST-01 | Hull i testene, og publiseringen venter ikke på databasetestene | Testing | Low | Delvis rettet i 1.6.0: publiseringen kjører databasetestene. Testhullene gjenstår. |
+| TEST-01 | Hull i testene, og publiseringen venter ikke på databasetestene | Testing | Low | Delvis rettet: publiseringen kjører databasetestene (1.6.0), og `js/render.test.js` tester escaping (1.7.0). Tester for `app.js`, `sw.js`, nettleser og lint gjenstår. |
 | CI-01 | Actions er ikke låst til versjon, mangler `permissions`, og `main` er ikke beskyttet | Leverandørkjede, CI | Low | Delvis rettet i 1.6.0: `checkout` og `setup-node` er låst, og påminnelsen har `permissions`. Pages-handlingene og beskyttelse av `main` gjenstår. |
 | CODE-01 | Hardkodet «Fugl», Nils og Mamma som standard også for nye familier | Kodekvalitet | Low | Bekreftet |
 | CODE-02 | Små robusthetsfeil i `app.js` | Kodekvalitet | Low | Rettet i 1.6.0 |
@@ -332,7 +332,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   ```
   Klienten kaller denne etter at `chores` er lagret, og sender ikke selv instansene for en endret oppgave.
 - **Arbeidsmengde:** M
-- **Status:** Bekreftet i kode. Ikke gjenskapt mot en ekte database.
+- **Status:** Rettet i 1.7.0. `saveCloud` sender bare kolonnene som er endret for `periods` og `chore_instances` som finnes. Testet med falsk klient i `js/storage.test.js`, ikke mot en ekte Supabase.
 
 ### DATA-02 · Godkjenning lagres ikke samlet, så utbetalingen kan mangle
 
@@ -362,7 +362,7 @@ Dette er ikke funn, men det påvirker vurderingen:
 - **Arbeidsmengde:**
   - XS: rekkefølgen.
   - M: RPC-en.
-- **Status:** Bekreftet i kode
+- **Status:** Rettet i 1.7.0 med `approve_week`, testet i `supabase/test/08-godkjenning.sql`.
 
 ### ARC-01 · Reglene for uker og oppgaver finnes både i JavaScript og SQL
 
@@ -493,7 +493,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   ```
   Legg den i listen over `revoke` og `grant` nederst i `schema.sql` og i `01-tilgang.sql`.
 - **Arbeidsmengde:** M
-- **Status:** Bekreftet
+- **Status:** Delvis rettet i 1.7.0. Familiens data kan lastes ned som JSON og CSV, foreldrene ser «Hva appen lagrer», og barnet ser «Dette vet appen om meg». Sletting av barn og familie i appen, en full personvernerklæring og databehandleravtaler gjenstår.
 
 ### OPS-02 · Ingen rutine for sikkerhetskopi og gjenoppretting
 
@@ -510,7 +510,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   - Ta i tillegg en ukentlig `pg_dump` til et privat sted. Det kan ikke være en offentlig Actions-artefakt.
   - Skriv en kort gjenopprettingsrutine i `docs/`.
 - **Arbeidsmengde:** S
-- **Status:** Potensiell svakhet. Oppsettet i Supabase kunne ikke verifiseres.
+- **Status:** Delvis rettet i 1.7.0. Rutinen for kopi og gjenoppretting står i `docs/sikkerhetskopi.md`. Oppsettet i Supabase kunne fortsatt ikke verifiseres, og kopien må tas i bruk.
 
 ### SEC-05 · Ingen Content Security Policy og ikke noe vern mot innramming
 
@@ -594,7 +594,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   - Fjern de første definisjonene.
   - Legg til `create table schema_version (version text)` som settes nederst i filen. Appen kan da sammenligne med sin egen versjon og gi presis beskjed.
 - **Arbeidsmengde:** S
-- **Status:** Bekreftet
+- **Status:** Rettet i 1.7.0. `schema_version` settes nederst i filen, appen sammenligner med `DB_VERSION`, og de tre funksjonene står én gang. Filen kjøres fortsatt for hånd.
 
 ### ARC-03 · Id-ene til barn, oppgaver og plikter er felles for alle familier
 
@@ -710,7 +710,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   - `// @ts-check` med JSDoc.
   - La publiseringen vente på `test.yml`, med `workflow_run` eller én felles workflow.
 - **Arbeidsmengde:** M
-- **Status:** Bekreftet
+- **Status:** Delvis rettet. Databasetestene stopper publiseringen (1.6.0), og `js/render.test.js` tester escaping på alle skjermene (1.7.0).
 
 ### CI-01 · Actions er ikke låst til versjon, mangler `permissions`, og `main` er ikke beskyttet
 

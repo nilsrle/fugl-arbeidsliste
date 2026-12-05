@@ -238,6 +238,7 @@ export function blankState() {
     reminderLog: [],
     allowedEmails: [],
     missions: [],
+    goals: [],
   };
 }
 
@@ -1047,6 +1048,7 @@ export function approvalPreview(state, periodId) {
 
 export const THANKS_MAX = 200;
 
+// Reglene står også i approve_week i supabase/schema.sql. Endres de her, må de endres der.
 export function approvePending(state, periodId, today, nowIso = new Date().toISOString(), thanks = "") {
   const period = state.periods[periodId];
   if (!period) return { ok: false, message: "Uken finnes ikke." };
@@ -1083,7 +1085,8 @@ export function approvePending(state, periodId, today, nowIso = new Date().toISO
   };
   if (!state.payouts.some((item) => item.id === payout.id)) state.payouts.push(payout);
   period.feedback = null;
-  return { ok: true, payout, today };
+  // I skyen lagrer approve_week i databasen det samme i én transaksjon. Den får oppgavene og utbetalingen herfra.
+  return { ok: true, payout, instances: pending, today };
 }
 
 export function sendBack(state, periodId, ids, note, today) {
@@ -1450,6 +1453,90 @@ export function stats(state, childId = null) {
   };
 }
 
+// «Det jeg har fått til» på barnets Meg: ukene der noe er godkjent, nyeste først. Beløpet er
+// utbetalingene for uken, med bonus. Takken er fra forelderen. whole betyr at uken telte for uker på rad.
+export const WEEKS_SHOWN = 8;
+
+export function weeksAchieved(state, childId = null) {
+  const byPeriod = new Map();
+  for (const payout of state.payouts || []) {
+    if (childId && payout.childId !== childId) continue;
+    if (!byPeriod.has(payout.periodId)) byPeriod.set(payout.periodId, []);
+    byPeriod.get(payout.periodId).push(payout);
+  }
+  const sum = (items, key) => items.reduce((total, item) => total + (Number(item[key]) || 0), 0);
+  return [...byPeriod.entries()]
+    .map(([periodId, payouts]) => {
+      const period = state.periods?.[periodId] || null;
+      const weekItems = state.instances.filter((item) => item.periodId === periodId);
+      const approved = weekItems.filter((item) => item.status === "approved");
+      return {
+        periodId,
+        period,
+        titles: approved.map((item) => occurrenceLabel(item, weekItems, state.chores)),
+        count: approved.length,
+        amountKr: sum(payouts, "amountKr"),
+        bonusKr: sum(payouts, "bonusKr"),
+        paid: payouts.every((item) => item.paid),
+        thanks: payouts.map((item) => item.thanks).filter(Boolean),
+        whole: period ? periodQualifies(state, period) : false,
+      };
+    })
+    .sort((a, b) => String(b.period?.start || "").localeCompare(String(a.period?.start || "")) || b.periodId.localeCompare(a.periodId));
+}
+
+// Etter så mange dager uten betaling viser «Å betale» hvor lenge utbetalingen har ventet,
+// og den som skal betale, får en påminnelse (payerReminders).
+export const PAY_LATE_DAYS = 1;
+
+// Hele dager siden en forelder godkjente, i norsk tid. null når tidspunktet mangler eller er betalt.
+export function unpaidDays(payout, today) {
+  if (!payout || payout.paid) return null;
+  const when = new Date(payout.createdAt);
+  if (Number.isNaN(when.getTime())) return null;
+  return Math.max(0, diffDays(osloToday(when), today));
+}
+
+// «Ubetalt i 1 dag», «Ubetalt i 3 dager».
+export function unpaidLabel(days) {
+  return `Ubetalt i ${days} ${days === 1 ? "dag" : "dager"}`;
+}
+
+// Påminnelsen til den som betaler. Er en godkjent utbetaling ikke markert som betalt dagen etter,
+// får den voksne som skal betale, ett varsel om den. Varselet kommer på familiens tid for påminnelser,
+// hvilken som helst ukedag, så ingen får det om natten. sent er utbetalingene som allerede har fått
+// påminnelse. Én melding per voksen, med det hvert barn venter på. En voksen uten varslingsemne får
+// ingen melding, og utbetalingene venter til emnet er lagt inn.
+export function payerReminders(state, today, hour, sent = []) {
+  const late = hour - state.settings.reminderHour;
+  if (late < 0 || late >= REMINDER_WINDOW_HOURS) return [];
+  const done = new Set(sent);
+  const due = state.payouts
+    .filter((payout) => !done.has(payout.id) && (unpaidDays(payout, today) ?? -1) >= PAY_LATE_DAYS)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || a.id.localeCompare(b.id));
+  const byPayer = new Map();
+  for (const payout of due) {
+    if (!byPayer.has(payout.payer)) byPayer.set(payout.payer, []);
+    byPayer.get(payout.payer).push(payout);
+  }
+  return [...byPayer].map(([payer, payouts]) => {
+    const topic = adultById(state, payer)?.ntfyTopic || "";
+    const owed = new Map();
+    for (const payout of payouts) owed.set(payout.childId, (owed.get(payout.childId) || 0) + payout.amountKr);
+    const parts = [...owed].map(([childId, kr], index) =>
+      index === 0 ? `${childName(state, childId)} venter på ${formatKr(kr)}` : `${childName(state, childId)} på ${formatKr(kr)}`,
+    );
+    const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} og ${parts.at(-1)}` : parts[0];
+    return {
+      payer,
+      payoutIds: payouts.map((payout) => payout.id),
+      topics: topic ? [topic] : [],
+      title: "Ukelønn som ikke er betalt",
+      body: `${list}. Trykk «Marker som betalt» i appen når du har betalt.`,
+    };
+  });
+}
+
 // Lommeboken: det barnet har til gode, og hva det har tjent denne uken, denne måneden og totalt.
 // Uken er barnets uke hos Mamma og Nils: den som går nå, ellers den siste. Måneden er kalendermåneden
 // da en forelder godkjente, i norsk tid.
@@ -1767,4 +1854,76 @@ export function cancelMission(state, id, nowIso = new Date().toISOString()) {
   mission.instanceId = null;
   mission.decidedAt = nowIso;
   return { ok: true, mission };
+}
+
+// Sparemål. Barnet har ett mål om gangen, med navn og beløp. Fremdriften er det barnet har tjent siden
+// målet ble satt: utbetalingene fra da av, med bonus, betalt eller ikke. Det som var tjent før, teller
+// ikke. Endres navnet eller beløpet, teller fremdriften fortsatt fra da målet ble satt. Et nytt mål
+// starter på null. I skyen lager og endrer barnet målet med child_action (set_goal og end_goal).
+export const GOAL_TITLE_MAX = 40;
+export const GOAL_MAX_KR = 50000;
+
+function newGoalId() {
+  return `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function validateGoal(input = {}) {
+  const title = String(input.title || "").trim();
+  if (!title) return { ok: false, message: "Skriv hva du sparer til." };
+  if (title.length > GOAL_TITLE_MAX) return { ok: false, message: `Navnet på målet kan ha ${GOAL_TITLE_MAX} tegn.` };
+  const text = String(input.targetKr ?? "").trim().replace(/\s+/g, "").replace(/kr$/i, "");
+  const targetKr = /^\d{1,6}$/.test(text) ? Number(text) : 0;
+  if (targetKr < 1 || targetKr > GOAL_MAX_KR) {
+    return { ok: false, message: "Skriv beløpet som et helt tall fra 1 til 50 000, for eksempel 500." };
+  }
+  return { ok: true, goal: { title, targetKr } };
+}
+
+export function activeGoal(state, childId) {
+  return (state.goals || []).find((goal) => goal.childId === childId && !goal.endedAt) || null;
+}
+
+function timeOf(iso) {
+  const time = new Date(iso).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+// Tidspunktene kommer både fra databasen og fra telefonen, med ulikt format. Derfor sammenlignes tid, ikke tekst.
+export function goalProgress(state, childId) {
+  const goal = activeGoal(state, childId);
+  if (!goal) return null;
+  const start = timeOf(goal.startedAt);
+  const earnedKr = start === null ? 0 : state.payouts
+    .filter((payout) => payout.childId === childId && (timeOf(payout.createdAt) ?? -Infinity) >= start)
+    .reduce((sum, payout) => sum + payout.amountKr, 0);
+  return {
+    goal,
+    earnedKr,
+    leftKr: Math.max(0, goal.targetKr - earnedKr),
+    percent: Math.min(100, Math.floor((earnedKr * 100) / goal.targetKr)),
+    reached: earnedKr >= goal.targetKr,
+  };
+}
+
+// Lager et mål, eller endrer navnet og beløpet på målet barnet har.
+export function setGoal(state, childId, input, nowIso = new Date().toISOString()) {
+  if (!childById(state, childId)) return { ok: false, message: "Fant ikke barnet." };
+  const checked = validateGoal(input);
+  if (!checked.ok) return checked;
+  const current = activeGoal(state, childId);
+  if (current) {
+    Object.assign(current, checked.goal);
+    return { ok: true, goal: current, created: false };
+  }
+  const goal = { id: newGoalId(), childId, ...checked.goal, startedAt: nowIso, endedAt: null };
+  state.goals = [...(state.goals || []), goal];
+  return { ok: true, goal, created: true };
+}
+
+// Avslutter målet, nådd eller ikke. Det står igjen i historikken, men teller ikke lenger.
+export function endGoal(state, childId, nowIso = new Date().toISOString()) {
+  const current = activeGoal(state, childId);
+  if (!current) return { ok: false, message: "Du har ikke noe sparemål." };
+  current.endedAt = nowIso;
+  return { ok: true, goal: current };
 }

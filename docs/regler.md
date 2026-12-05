@@ -68,6 +68,8 @@ En forelder godkjenner eller avviser dem som vanlig. Uken er over, så en avvist
 
 En forelder godkjenner det som venter. Da skrives beløpet, og eventuell uke-bonus, som en utbetaling. Den som skal betale, varsles. Barnet varsles om at det ble godkjent. Alt som venter, er godkjent som standard. Knappen sier hvor mange og hvor mye, med bonusen.
 
+Forelderen godkjenner det knappen viste, ikke mer. Har barnet sendt inn noe mer, er noe sendt tilbake, eller er beløpet eller bonusen endret siden forelderen åpnet Godkjenn, godkjennes ingenting. Forelderen får beskjed om å se over og godkjenne på nytt. Oppgavene, bonusen og utbetalingen lagres sammen eller ikke i det hele tatt.
+
 Forelderen kan skrive en kort takk når uken godkjennes, høyst 200 tegn. Neste gang barnet åpner appen, innen en uke, feirer fuglen med beløpet og takken. Takken står ikke i varselet.
 
 En forelder sender én oppgave tilbake om gangen, med en beskjed til akkurat den oppgaven. Sender forelderen tilbake mens uken fortsatt pågår, åpnes bare den oppgaven. Hun kan rette den og sende inn på nytt. Beskjeden er én konkret tekst.
@@ -81,6 +83,15 @@ Sender forelderen tilbake etter at uken er over, heter knappen «Avvis», og opp
 - Bonus gis én gang i uken når antallet godkjente oppgaver når grensen foreldrene har satt. Standard er 50 kr ved 3 oppgaver.
 - Det er ingen pengebonus for uker på rad.
 - Beløp på noe som er sendt inn, godkjent eller stengt, endres ikke om katalogen endres etterpå.
+- Er en godkjent utbetaling ikke markert som betalt dagen etter, får den som skal betale, én påminnelse om den («påminnelse etter 1 dag»). Den kommer på familiens tid for påminnelser. «Å betale» viser da «Ubetalt i 1 dag».
+- Under «Å betale» åpner «Åpne Vipps» Vipps-appen og kopierer beløpet. Mottakeren velges i Vipps. Barnets telefonnummer lagres ikke.
+
+## Sparemål
+
+- Barnet har ett sparemål om gangen, med navn og beløp. Barnet lager og endrer det selv.
+- Fremdriften er «det som er tjent siden målet ble satt»: alt som er godkjent for barnet fra da av, med bonus, betalt eller ikke. Det som var tjent før, teller ikke.
+- Endres navnet eller beløpet, teller fremdriften fortsatt fra da målet ble satt. Et nytt mål starter på null.
+- Foreldrene ser målet, men endrer det ikke. Søsken ser ikke hverandres mål.
 
 ## Uker på rad
 
@@ -90,7 +101,7 @@ Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgav
 
 ## Hva barnet ser
 
-Startsiden har «Hei» og barnets navn med fuglen, deretter ukesbanneret med siste dag for å sende inn, hva som er tjent og gjort («150 av 370 kr», «2 av 7 gjort») og gjøremålene. Er noe ikke huket av, sier knappen hva som sendes inn og hva som blir stengt: «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det». Rekkefølgen endres med «Endre rekkefølge». Fanene Oppgaver, Oppdrag og Meg ligger fast nederst. Under Oppdrag sender barnet anbud og svarer på motbud. Fuglen med neste antrekk, uker på rad, lommeboken, reiret, utbetalinger, «Slik virker uken» og påminnelse ligger under Meg. Før første hele uke står det hvilket antrekk den gir, ikke «0 uker på rad». Det som gjelder uken nå, står synlig. Reglene og andre lange forklaringer ligger bak en «?».
+Startsiden har «Hei» og barnets navn med fuglen, deretter ukesbanneret med siste dag for å sende inn, hva som er tjent og gjort («150 av 370 kr», «2 av 7 gjort») og gjøremålene. Er noe ikke huket av, sier knappen hva som sendes inn og hva som blir stengt: «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det». Rekkefølgen endres med «Endre rekkefølge». Fanene Oppgaver, Oppdrag og Meg ligger fast nederst. Under Oppdrag sender barnet anbud og svarer på motbud. Fuglen med neste antrekk, uker på rad, lommeboken, reiret, sparemålet, «Det jeg har fått til», «Slik virker uken» og påminnelse ligger under Meg. Før første hele uke står det hvilket antrekk den gir, ikke «0 uker på rad». Det som gjelder uken nå, står synlig. Reglene og andre lange forklaringer ligger bak en «?».
 
 Lommeboken viser det barnet har til gode: alt som er godkjent og ikke betalt. Under det står hva barnet har tjent denne uken (eller forrige uke, når barnet ikke er her), i måneden og totalt. Måneden er måneden da en forelder godkjente. Det som venter på godkjenning, står for seg og er ikke med i tallet. Trykk på fugleikonet sier «Du er en fugl!».
 

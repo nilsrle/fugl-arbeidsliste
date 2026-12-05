@@ -208,6 +208,46 @@ create table if not exists public.adults (
   primary key (family_id, id)
 );
 
+-- Versjonen av denne filen, én rad. Den settes nederst i filen. Appen sammenligner den med DB_VERSION
+-- i js/storage.js og sier fra til foreldrene når filen ikke er kjørt etter en oppdatering.
+-- Alle innloggede kan lese den. Bare SQL Editor kan endre den.
+create table if not exists public.schema_version (
+  id boolean primary key default true check (id),
+  version text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.schema_version enable row level security;
+drop policy if exists schema_version_read on public.schema_version;
+create policy schema_version_read on public.schema_version
+  for select to authenticated using (true);
+
+-- Påminnelsene til den som betaler (fra 1.8.0). Én rad per utbetaling som har fått påminnelse, så den
+-- bare kommer én gang. Bare påminnelsen i GitHub Actions (service_role) bruker tabellen. RLS er på
+-- uten regler, så ingen innlogget kan lese eller endre den. Raden forsvinner med utbetalingen.
+create table if not exists public.pay_reminders (
+  payout_id text primary key references public.payouts (id) on delete cascade,
+  family_id text not null references public.families (id) on delete cascade,
+  sent_at timestamptz not null default now()
+);
+create index if not exists pay_reminders_family on public.pay_reminders (family_id);
+alter table public.pay_reminders enable row level security;
+
+-- Sparemål (fra 1.8.0). Barnet har ett mål om gangen, og lager og endrer det med child_action.
+-- Fremdriften regnes ut i appen: det barnet har tjent fra started_at. ended_at settes når målet er
+-- avsluttet. Barnet ser bare sine egne mål, foreldrene alle i familien. Ingen skriver direkte i tabellen.
+create table if not exists public.goals (
+  id text primary key,
+  family_id text not null references public.families (id) on delete cascade,
+  child_id text not null references public.children (id) on delete cascade,
+  title text not null check (char_length(btrim(title)) between 1 and 40),
+  target_kr int not null check (target_kr between 1 and 50000),
+  started_at timestamptz not null default now(),
+  ended_at timestamptz
+);
+create unique index if not exists goals_one_active on public.goals (child_id) where ended_at is null;
+create index if not exists goals_family on public.goals (family_id);
+alter table public.goals enable row level security;
+
 -- Betaleren er en voksen i familien, fast eller etter tur. Før 1.5.0 var det bare Nils og Mamma.
 alter table public.children drop constraint if exists children_payer_mode_check;
 alter table public.children add constraint children_payer_mode_check
@@ -418,55 +458,44 @@ security definer
 set search_path = public
 as $$
 declare
-  role text;
   chore public.chores%rowtype;
 begin
-  if auth.uid() is null or public.member_role() = 'parent' then
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
     return new;
   end if;
-  role := public.member_role();
-  if role is distinct from 'child' then
+  if not public.sees_child(new.child_id) then
     raise exception 'ikke medlem';
   end if;
   if tg_op = 'INSERT' then
-    if new.status not in ('open', 'missed') then
-      raise exception 'barn kan ikke opprette godkjente oppgaver';
+    raise exception 'bruk handlingene i appen';
+  end if;
+  if old.status = 'approved' or new.status = 'approved' or old.status = 'missed' then
+    raise exception 'denne oppgaven kan ikke endres';
+  end if;
+  if old.status = 'pending' and new.status is distinct from 'pending' then
+    raise exception 'bare en forelder kan sende tilbake';
+  end if;
+  new.amount_kr := old.amount_kr;
+  new.title := old.title;
+  new.origin_period_id := old.origin_period_id;
+  new.chore_id := old.chore_id;
+  new.mission_id := old.mission_id;
+  new.period_id := old.period_id;
+  new.done_criteria := old.done_criteria;
+  new.instructions := old.instructions;
+  new.instruction_image := old.instruction_image;
+  new.eget_omrade := old.eget_omrade;
+  new.choice_group := old.choice_group;
+  if new.status = 'pending' and old.status is distinct from 'pending' then
+    if exists (
+      select 1 from jsonb_array_elements_text(new.done_criteria) needed
+      where not (new.criteria_done ? needed)
+    ) then
+      raise exception 'sjekk alle punktene';
     end if;
-    if new.chore_id is null then
-      raise exception 'oppgaven må finnes i listen';
-    end if;
-    select * into chore from public.chores where id = new.chore_id and active;
-    if not found then
-      raise exception 'ukjent oppgave';
-    end if;
-    new.amount_kr := chore.amount_kr;
-    new.title := chore.title;
-    new.done_criteria := chore.done_criteria;
-    new.instructions := chore.instructions;
-    new.instruction_image := chore.instruction_image;
-    new.eget_omrade := chore.eget_omrade;
+    new.submitted_on := (now() at time zone 'Europe/Oslo')::date;
   else
-    if old.status = 'approved' or new.status = 'approved' then
-      raise exception 'bare en forelder kan godkjenne';
-    end if;
-    if old.status = 'missed' and new.status is distinct from 'missed' then
-      raise exception 'stengte oppgaver kan ikke åpnes igjen av barnet';
-    end if;
-    if old.status = 'pending' and new.status is distinct from 'pending' then
-      raise exception 'bare en forelder kan sende tilbake';
-    end if;
-    if new.status not in ('open', 'pending', 'missed') then
-      raise exception 'ugyldig status';
-    end if;
-    new.amount_kr := old.amount_kr;
-    new.title := old.title;
-    new.origin_period_id := old.origin_period_id;
-    new.chore_id := old.chore_id;
-    new.period_id := old.period_id;
-    new.done_criteria := old.done_criteria;
-    new.instructions := old.instructions;
-    new.instruction_image := old.instruction_image;
-    new.eget_omrade := old.eget_omrade;
+    new.submitted_on := old.submitted_on;
   end if;
   return new;
 end;
@@ -479,23 +508,27 @@ security definer
 set search_path = public
 as $$
 begin
-  if auth.uid() is null or public.member_role() = 'parent' then
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
     return new;
   end if;
-  if public.member_role() is distinct from 'child' then
+  if not public.sees_child(new.child_id) then
     raise exception 'ikke medlem';
   end if;
   if tg_op = 'INSERT' then
-    new.bonus_awarded := false;
-    new.payer_override := null;
-    new.feedback := null;
-  else
-    new.bonus_awarded := old.bonus_awarded;
-    new.payer_override := old.payer_override;
-    new.feedback := old.feedback;
-    if old.closed and new.closed = false then
-      raise exception 'bare en forelder kan åpne uken igjen';
-    end if;
+    raise exception 'bruk handlingene i appen';
+  end if;
+  new.start_date := old.start_date;
+  new.end_date := old.end_date;
+  new.period_index := old.period_index;
+  new.bonus_awarded := old.bonus_awarded;
+  new.payer_override := old.payer_override;
+  new.feedback := old.feedback;
+  new.requirements := old.requirements;
+  if old.requirements_frozen then
+    new.requirements_frozen := true;
+  end if;
+  if old.closed and new.closed = false then
+    raise exception 'bare en forelder kan åpne uken igjen';
   end if;
   return new;
 end;
@@ -514,6 +547,17 @@ create trigger guard_period
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 revoke all on all tables in schema public from anon;
+
+-- Påminnelsen i GitHub Actions (scripts/remind.mjs) bruker service-nøkkelen. Nyere Supabase-prosjekter
+-- gir ikke service_role tilgang til tabellene av seg selv, så den får her det skriptet trenger:
+-- lese familiene, de voksne, barna, oppgavene, ukene og utbetalingene, og skrive i de to påminnelsesloggene.
+-- service_role går forbi RLS og brukes aldri i nettleseren.
+grant usage on schema public to service_role;
+grant select on public.families, public.adults, public.children, public.chores, public.periods,
+  public.chore_instances, public.reminder_log, public.payouts, public.pay_reminders to service_role;
+grant insert on public.reminder_log, public.pay_reminders to service_role;
+-- Loggen for betaling er bare for påminnelsen.
+revoke all on public.pay_reminders from anon, authenticated;
 
 -- Alt er per familie. is_parent(family_id) er en forelder i radens familie, is_member(family_id) alle i den.
 drop policy if exists members_read on public.members;
@@ -622,6 +666,11 @@ create policy missions_write on public.missions
   for all to authenticated
   using (public.is_parent(family_id))
   with check (public.is_parent(family_id));
+
+-- Barnet leser sine egne sparemål. Søsken ser ikke hverandres. Bare child_action skriver.
+drop policy if exists goals_read on public.goals;
+create policy goals_read on public.goals
+  for select to authenticated using (public.sees_child(child_id));
 
 -- Standardoppgavene og eksempeladressene legges bare inn første gang, når innstillingene ikke finnes.
 -- Ellers ville en oppgave eller adresse familien har slettet, kommet tilbake ved hver ny kjøring.
@@ -993,7 +1042,7 @@ begin
   end if;
   foreach tab in array array[
     'families', 'adults', 'children', 'chores', 'duties',
-    'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log', 'missions'
+    'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log', 'missions', 'goals'
   ]
   loop
     begin
@@ -1060,25 +1109,6 @@ begin
     );
   end if;
   return jsonb_build_object('ok', true);
-end;
-$$;
-
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if new.email_confirmed_at is null then
-    return new;
-  end if;
-  insert into public.members (user_id, family_id, email, role, display_name, child_id, via)
-  select new.id, allowed.family_id, lower(new.email), allowed.role, allowed.display_name, allowed.child_id, 'email'
-  from public.allowed_emails allowed
-  where lower(allowed.email) = lower(new.email) and allowed.family_id is not null
-  on conflict do nothing;
-  return new;
 end;
 $$;
 
@@ -1416,6 +1446,8 @@ declare
   m_problem text;
   m_solution text;
   m_price int;
+  g_title text;
+  g_target int;
 begin
   if me is null then
     if not exists (select 1 from public.members where user_id = auth.uid() and role = 'child') then
@@ -1661,92 +1693,111 @@ begin
     else
       update public.missions set status = 'withdrawn', decided_at = now() where id = mission.id;
     end if;
+  elsif action = 'set_goal' then
+    -- Lager et sparemål, eller endrer navnet og beløpet på målet barnet har. started_at endres ikke.
+    g_title := btrim(coalesce(payload->>'title', ''));
+    if g_title = '' then
+      raise exception 'skriv hva du sparer til';
+    end if;
+    if char_length(g_title) > 40 then
+      raise exception 'navnet på målet kan ha 40 tegn';
+    end if;
+    if coalesce(payload->>'target_kr', '') !~ '^[0-9]{1,6}$' then
+      raise exception 'skriv beløpet som et helt tall fra 1 til 50 000, for eksempel 500';
+    end if;
+    g_target := (payload->>'target_kr')::int;
+    if g_target < 1 or g_target > 50000 then
+      raise exception 'skriv beløpet som et helt tall fra 1 til 50 000, for eksempel 500';
+    end if;
+    -- Lås barnet, så to forsøk samtidig ikke lager to mål.
+    perform 1 from public.children where id = me for update;
+    update public.goals set title = g_title, target_kr = g_target where child_id = me and ended_at is null;
+    if not found then
+      insert into public.goals (id, family_id, child_id, title, target_kr)
+        select 'g-' || replace(gen_random_uuid()::text, '-', ''), c.family_id, me, g_title, g_target
+        from public.children c where c.id = me;
+    end if;
+  elsif action = 'end_goal' then
+    update public.goals set ended_at = now() where child_id = me and ended_at is null;
+    if not found then
+      raise exception 'du har ikke noe sparemål';
+    end if;
   else
     raise exception 'ukjent handling';
   end if;
 end;
 $$;
 
-create or replace function public.guard_instance()
-returns trigger
+-- Forelderen godkjenner uken i én transaksjon: oppgavene, bonusen, uken og utbetalingen lagres
+-- sammen eller ikke i det hele tatt. Reglene er de samme som i approvePending i js/logic.js.
+-- p_ids er oppgavene forelderen så. Har barnet sendt inn mer, eller er noe sendt tilbake imens,
+-- stopper funksjonen, så forelderen ikke godkjenner noe annet enn det skjermen viste.
+-- Beløpene regnes ut her. Stemmer de ikke med det appen viste, stopper funksjonen også.
+create or replace function public.approve_week(p_payout jsonb, p_ids text[])
+returns void
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
-  chore public.chores%rowtype;
+  per public.periods%rowtype;
+  kid public.children%rowtype;
+  waiting text[];
+  wanted text[];
+  chore_sum int;
+  approved_count int;
+  bonus int := 0;
+  who text := p_payout->>'payer';
+  note text := nullif(btrim(coalesce(p_payout->>'thanks', '')), '');
+  lines jsonb := p_payout->'detail';
 begin
-  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
-    return new;
+  select * into per from public.periods where id = p_payout->>'period_id' for update;
+  if not found or not public.is_parent(per.family_id) then
+    raise exception 'bare en forelder kan godkjenne uken';
   end if;
-  if not public.sees_child(new.child_id) then
-    raise exception 'ikke medlem';
-  end if;
-  if tg_op = 'INSERT' then
-    raise exception 'bruk handlingene i appen';
-  end if;
-  if old.status = 'approved' or new.status = 'approved' or old.status = 'missed' then
-    raise exception 'denne oppgaven kan ikke endres';
-  end if;
-  if old.status = 'pending' and new.status is distinct from 'pending' then
-    raise exception 'bare en forelder kan sende tilbake';
-  end if;
-  new.amount_kr := old.amount_kr;
-  new.title := old.title;
-  new.origin_period_id := old.origin_period_id;
-  new.chore_id := old.chore_id;
-  new.mission_id := old.mission_id;
-  new.period_id := old.period_id;
-  new.done_criteria := old.done_criteria;
-  new.instructions := old.instructions;
-  new.instruction_image := old.instruction_image;
-  new.eget_omrade := old.eget_omrade;
-  new.choice_group := old.choice_group;
-  if new.status = 'pending' and old.status is distinct from 'pending' then
-    if exists (
-      select 1 from jsonb_array_elements_text(new.done_criteria) needed
-      where not (new.criteria_done ? needed)
-    ) then
-      raise exception 'sjekk alle punktene';
-    end if;
-    new.submitted_on := (now() at time zone 'Europe/Oslo')::date;
-  else
-    new.submitted_on := old.submitted_on;
-  end if;
-  return new;
-end;
-$$;
 
-create or replace function public.guard_period()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
-    return new;
+  select coalesce(array_agg(id order by id), '{}'), coalesce(sum(amount_kr), 0)::int into waiting, chore_sum
+    from public.chore_instances where period_id = per.id and status = 'pending';
+  if cardinality(waiting) = 0 then
+    raise exception 'ingenting venter';
   end if;
-  if not public.sees_child(new.child_id) then
-    raise exception 'ikke medlem';
+  select coalesce(array_agg(distinct x order by x), '{}') into wanted from unnest(coalesce(p_ids, '{}')) x;
+  if waiting is distinct from wanted then
+    raise exception 'uken er endret siden du åpnet den. Se over og godkjenn på nytt';
   end if;
-  if tg_op = 'INSERT' then
-    raise exception 'bruk handlingene i appen';
+
+  update public.chore_instances set status = 'approved', review_note = null where id = any(waiting);
+
+  -- Bonusen gis én gang per uke, når nok oppgaver er godkjent (bonusFor).
+  select count(*) into approved_count from public.chore_instances where period_id = per.id and status = 'approved';
+  select * into kid from public.children where id = per.child_id;
+  if not per.bonus_awarded and kid.bonus_chores > 0 and kid.bonus_amount > 0 and approved_count >= kid.bonus_chores then
+    bonus := kid.bonus_amount;
   end if;
-  new.start_date := old.start_date;
-  new.end_date := old.end_date;
-  new.period_index := old.period_index;
-  new.bonus_awarded := old.bonus_awarded;
-  new.payer_override := old.payer_override;
-  new.feedback := old.feedback;
-  new.requirements := old.requirements;
-  if old.requirements_frozen then
-    new.requirements_frozen := true;
+  if (p_payout->>'chore_kr') is distinct from chore_sum::text
+    or (p_payout->>'bonus_kr') is distinct from bonus::text
+    or (p_payout->>'amount_kr') is distinct from (chore_sum + bonus)::text then
+    raise exception 'beløpet er endret siden du åpnet uken. Se over og godkjenn på nytt';
   end if;
-  if old.closed and new.closed = false then
-    raise exception 'bare en forelder kan åpne uken igjen';
+  if exists (select 1 from public.adults where family_id = per.family_id)
+    and not exists (select 1 from public.adults where family_id = per.family_id and id = who) then
+    raise exception 'den som skal betale, finnes ikke i familien';
   end if;
-  return new;
+  if jsonb_typeof(lines) is distinct from 'array' then
+    lines := '[]'::jsonb;
+  end if;
+
+  update public.periods
+    set bonus_awarded = bonus_awarded or bonus > 0, feedback = null
+    where id = per.id;
+  -- Id-en er laget av oppgavene som godkjennes, slik som før. Finnes raden, lages ingen ny.
+  insert into public.payouts (
+    id, family_id, period_id, child_id, amount_kr, bonus_kr, chore_kr, payer, detail, paid, paid_at, created_at, thanks
+  ) values (
+    p_payout->>'id', per.family_id, per.id, per.child_id, chore_sum + bonus, bonus, chore_sum, who, lines,
+    false, null, now(), left(note, 200)
+  )
+  on conflict (id) do nothing;
 end;
 $$;
 
@@ -1842,6 +1893,7 @@ revoke execute on function public.set_my_reminder(int, int, text) from public, a
 revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;
 revoke execute on function public.child_action(text, jsonb) from public, anon;
+revoke execute on function public.approve_week(jsonb, text[]) from public, anon;
 grant execute on function public.member_role() to authenticated, service_role;
 grant execute on function public.my_child_id() to authenticated, service_role;
 grant execute on function public.sees_child(text) to authenticated, service_role;
@@ -1852,4 +1904,9 @@ grant execute on function public.set_my_reminder(int, int, text) to authenticate
 grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.maintain_periods() to authenticated, service_role;
 grant execute on function public.child_action(text, jsonb) to authenticated;
+grant execute on function public.approve_week(jsonb, text[]) to authenticated;
+
+-- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
+insert into public.schema_version (id, version) values (true, '1.8.0')
+  on conflict (id) do update set version = excluded.version, updated_at = now();
 

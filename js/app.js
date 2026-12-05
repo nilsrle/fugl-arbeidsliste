@@ -23,7 +23,10 @@ import {
   pickChore,
   removeAdult,
   planFor,
+  endGoal,
   proposeMission,
+  setGoal,
+  validateGoal,
   rejectMission,
   reorderChore,
   reorderDuty,
@@ -50,6 +53,7 @@ import {
 } from "./logic.js";
 import { publish } from "./notify.js";
 import { renderApp } from "./render.js";
+import { exportFamily, payoutsCsv } from "./map.js";
 import {
   OUTDATED_DATABASE,
   createClient,
@@ -59,6 +63,10 @@ import {
   loadLocal,
   missingChoreAmount,
   outdatedDatabase,
+  approveCloud,
+  databaseWarning,
+  missingFunction,
+  schemaVersion,
   redirectUrl,
   saveCloud,
   saveLocal,
@@ -69,6 +77,7 @@ const ui = {
   tab: "oppgaver",
   screen: null,
   notice: "",
+  dbWarning: "",
   error: "",
   celebrate: null,
   preview: false,
@@ -158,6 +167,7 @@ function viewModel() {
     screen: ui.screen,
     notice: ui.notice,
     error: ui.error,
+    dbWarning: mode === "cloud" && role() === "parent" ? ui.dbWarning || "" : "",
     celebrate: ui.celebrate,
     preview: ui.preview,
     expandedId: ui.expandedId,
@@ -307,7 +317,8 @@ function changed(result) {
 }
 
 // after kjøres når endringen er lagret, for eksempel et varsel som ikke skal sendes hvis lagringen feiler.
-async function commit(work, after = null) {
+// save lagrer i stedet for persist, for eksempel godkjenningen, som databasen lagrer samlet.
+async function commit(work, after = null, save = null) {
   if (ui.busy) return;
   ui.busy = true;
   ui.notice = "";
@@ -318,7 +329,7 @@ async function commit(work, after = null) {
       render();
       return;
     }
-    await persist(before);
+    await (save ? save(before) : persist(before));
     if (after) await after();
     render();
   } catch (error) {
@@ -329,6 +340,50 @@ async function commit(work, after = null) {
   } finally {
     ui.busy = false;
   }
+}
+
+// Lagrer tekst som en fil via en midlertidig lenke.
+async function copyAmount(amount) {
+  try {
+    await navigator.clipboard.writeText(String(amount));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Åpner Vipps-appen. Forlater ikke siden telefonen innen litt over to sekunder, åpnet Vipps seg ikke,
+// for eksempel på en PC eller en telefon uten Vipps. Da sier appen det i stedet for å late som.
+const VIPPS_APP = "vipps://";
+function openVipps(amount) {
+  let left = false;
+  const away = () => {
+    left = true;
+  };
+  document.addEventListener("visibilitychange", away);
+  window.addEventListener("pagehide", away);
+  window.addEventListener("blur", away);
+  setTimeout(() => {
+    document.removeEventListener("visibilitychange", away);
+    window.removeEventListener("pagehide", away);
+    window.removeEventListener("blur", away);
+    if (left || document.visibilityState !== "visible") return;
+    ui.notice = "";
+    ui.error = `Vipps åpnet seg ikke på denne enheten. Beløpet er ${formatKr(amount)}. Betal i Vipps eller nettbanken, og trykk «Marker som betalt» etterpå.`;
+    render();
+  }, 2500);
+  window.location.href = VIPPS_APP;
+}
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function topics(...values) {
@@ -415,7 +470,7 @@ async function boot() {
 
 // Sanntid bare for familien som er åpen, og bare for tabellene appen viser.
 // E-postlisten og medlemskapene er ikke med: slettinger der filtreres ikke av RLS.
-const LIVE_TABLES = ["families", "adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "missions"];
+const LIVE_TABLES = ["families", "adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "missions", "goals"];
 let liveChannel = null;
 let liveFamily = null;
 
@@ -513,6 +568,8 @@ async function refreshMemberBody() {
   ui.authView = "app";
   state = await reloadCloud();
   loadedDay = today();
+  // Bare foreldrene kan kjøre schema.sql, så bare de får beskjed når databasen er eldre enn appen.
+  ui.dbWarning = data.role === "parent" ? databaseWarning(await schemaVersion(client).catch(() => null)) : "";
   if (data.role === "parent") {
     const loaded = structuredClone(state);
     materialize(state, today());
@@ -986,6 +1043,20 @@ async function onAction(button) {
     await sendBackItems(button.dataset.period, [button.dataset.id], note);
     return;
   }
+  // Et nådd mål avsluttes uten spørsmål, så barnet kan lage et nytt. Ellers spør appen først.
+  if (action === "end-goal") {
+    if (ui.preview) return;
+    const child = activeChild();
+    if (!child) return;
+    const reached = button.dataset.reached === "1";
+    if (!reached && !confirm("Avslutte sparemålet? Det du har tjent, teller ikke mot et nytt mål.")) return;
+    await commit(async () => {
+      if (cloudChild()) await childDo("end_goal");
+      else if (!changed(endGoal(state, child.id))) return false;
+      ui.notice = reached ? "Godt jobbet! Lag et nytt mål når du vil." : "Sparemålet er avsluttet.";
+    });
+    return;
+  }
   if (action === "withdraw-mission") {
     if (!confirm("Trekke tilbake anbudet?")) return;
     await commit(async () => {
@@ -1065,6 +1136,46 @@ async function onAction(button) {
     await commit(() => markPaid(state, button.dataset.id));
     return;
   }
+  // Nedlastingen lages av det som er lastet på denne telefonen. Ingenting sendes noe sted.
+  if (action === "export-data" || action === "export-payouts") {
+    if (!state) return;
+    const day = today();
+    if (action === "export-data") {
+      download(`fugleappen-${day}.json`, JSON.stringify(exportFamily(state, new Date().toISOString()), null, 2), "application/json");
+    } else {
+      download(`fugleappen-utbetalinger-${day}.csv`, payoutsCsv(state), "text/csv;charset=utf-8");
+    }
+    ui.error = "";
+    ui.notice = "Filen er lastet ned. Den har navn, e-poster og beløp, så legg den et trygt sted.";
+    render();
+    return;
+  }
+  // Bare tallet kopieres, så det kan limes rett inn i Vipps eller nettbanken.
+  if (action === "copy-amount") {
+    const amount = Math.round(Number(button.dataset.amount) || 0);
+    if (await copyAmount(amount)) {
+      ui.error = "";
+      ui.notice = `${formatKr(amount)} er kopiert. Lim inn beløpet i Vipps eller nettbanken, og trykk «Marker som betalt» etterpå.`;
+    } else {
+      ui.notice = "";
+      ui.error = `Kunne ikke kopiere. Beløpet er ${formatKr(amount)}.`;
+    }
+    render();
+    return;
+  }
+  // Vipps har ingen lenke som fyller inn mottaker og beløp for en privat overføring.
+  // Beløpet kopieres, og Vipps-appen åpnes. Barnets telefonnummer lagres ikke.
+  if (action === "open-vipps") {
+    const amount = Math.round(Number(button.dataset.amount) || 0);
+    const copied = await copyAmount(amount);
+    ui.error = "";
+    ui.notice = copied
+      ? `${formatKr(amount)} er kopiert. Velg mottakeren i Vipps og lim inn beløpet. Trykk «Marker som betalt» når du er tilbake.`
+      : `Beløpet er ${formatKr(amount)}. Velg mottakeren i Vipps og skriv inn beløpet. Trykk «Marker som betalt» når du er tilbake.`;
+    render();
+    openVipps(amount);
+    return;
+  }
   if (action === "save-reminder" || action === "clear-reminder") {
     const child = activeChild();
     if (!child) return;
@@ -1107,12 +1218,43 @@ async function onAction(button) {
   }
 }
 
+// I skyen lagrer approve_week oppgavene, bonusen, uken og utbetalingen i én transaksjon.
+// Før schema.sql er kjørt på nytt, finnes ikke funksjonen. Da lagres det som før.
+async function saveApproval(before, approval) {
+  if (mode !== "cloud" || role() !== "parent" || !approval) return persist(before);
+  quietUntil = Date.now() + 4000;
+  const { error } = await approveCloud(client, approval.payout, approval.instances.map((item) => item.id));
+  if (error && missingFunction(error)) return persist(before);
+  if (error) {
+    quietUntil = 0;
+    // Ingenting er lagret. Uken lastes på nytt, så forelderen ser det som gjelder nå.
+    try {
+      state = await reloadCloud();
+      loadedDay = today();
+      remember();
+    } catch {
+      // commit viser uken slik den var før godkjenningen.
+    }
+    const text = outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message);
+    throw new Error(`${text} ${identityLine()}`);
+  }
+  try {
+    state = await reloadCloud();
+    loadedDay = today();
+  } catch {
+    // Godkjenningen er lagret. Den lokale kopien er den samme, så den blir stående.
+  }
+  remember();
+}
+
 // Varslene sendes først når godkjenningen er lagret.
 async function approveWeek(periodId, thanks) {
   let messages = [];
+  let approval = null;
   await commit(async () => {
     const result = approvePending(state, periodId, today(), new Date().toISOString(), thanks);
     if (!changed(result)) return false;
+    approval = result;
     const payout = result.payout;
     const period = state.periods[payout.periodId];
     const child = planFor(state, period);
@@ -1135,7 +1277,7 @@ async function approveWeek(periodId, thanks) {
     ];
   }, async () => {
     for (const [list, message] of messages) await tell(list, message);
-  });
+  }, (before) => saveApproval(before, approval));
 }
 
 async function sendBackItems(periodId, ids, note) {
@@ -1260,6 +1402,27 @@ async function onSubmit(form) {
         body: `${title}: ${formatKr(priceKr)}\n\nProblemet: ${problem}\nLøsningen: ${solution}\n\nSvar under Godkjenn.`,
         tags: "bulb",
       });
+    });
+    return;
+  }
+  if (kind === "set-goal") {
+    if (ui.preview) {
+      ui.notice = "Dette er bare en forhåndsvisning. Ingenting lagres.";
+      render();
+      return;
+    }
+    const child = activeChild();
+    if (!child) return;
+    const input = { title: form.querySelector('[name="title"]').value, targetKr: form.querySelector('[name="target"]').value };
+    await commit(async () => {
+      const checked = validateGoal(input);
+      if (!changed(checked)) return false;
+      if (cloudChild()) {
+        await childDo("set_goal", { title: checked.goal.title, target_kr: checked.goal.targetKr });
+      } else if (!changed(setGoal(state, child.id, input))) {
+        return false;
+      }
+      ui.notice = `Sparemålet er lagret: ${checked.goal.title}, ${formatKr(checked.goal.targetKr)}.`;
     });
     return;
   }

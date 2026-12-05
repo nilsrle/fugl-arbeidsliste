@@ -1,7 +1,8 @@
-import { osloHour, osloToday, reminderPlan, weekdayOf } from "../js/logic.js";
+import { osloHour, osloToday, payerReminders, reminderPlan, weekdayOf } from "../js/logic.js";
 import { stateFromTables } from "../js/map.js";
 import { publish } from "../js/notify.js";
 import { PAGE_SIZE, readAllPages } from "../js/storage.js";
+import { restBase, restErrorHint } from "./rest.mjs";
 
 const url = process.env.SUPABASE_URL || "";
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -15,8 +16,10 @@ if (!url || !key) {
   process.exit(scheduled ? 1 : 0);
 }
 
+const api = restBase(url);
+
 async function rest(path, options = {}) {
-  const response = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${path}`, {
+  const response = await fetch(`${api}/${path}`, {
     ...options,
     headers: {
       apikey: key,
@@ -33,10 +36,11 @@ async function rest(path, options = {}) {
 }
 
 // Leser hele tabellen side for side. Content-Range «0-999/1234» sier hvor mange rader det er i alt.
-function restAll(table, order) {
+// filter er et filter fra PostgREST, for eksempel «&paid=eq.false».
+function restAll(table, order, filter = "") {
   return readAllPages(async (from) => {
-    const path = `${table}?select=*&order=${order}&offset=${from}&limit=${PAGE_SIZE}`;
-    const response = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${path}`, {
+    const path = `${table}?select=*${filter}&order=${order}&offset=${from}&limit=${PAGE_SIZE}`;
+    const response = await fetch(`${api}/${path}`, {
       headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: "count=exact" },
     });
     if (!response.ok) throw new Error(`${path} → ${response.status} ${await response.text()}`);
@@ -45,7 +49,14 @@ function restAll(table, order) {
   });
 }
 
-await rest("rpc/maintain_periods", { method: "POST", body: "{}" });
+// Skriver en forklaring i loggen og stopper med rødt.
+function explain(error) {
+  const hint = restErrorHint(error?.message);
+  if (hint) console.log(`::error::${hint}`);
+  throw error;
+}
+
+await rest("rpc/maintain_periods", { method: "POST", body: "{}" }).catch(explain);
 
 let rows;
 try {
@@ -59,12 +70,24 @@ try {
     restAll("reminder_log", "child_id,day"),
   ]);
 } catch (error) {
-  if (/children|child_id|families|family_id|adults/.test(error.message)) {
-    console.log("::error::Databasen er ikke oppdatert. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.");
-  }
-  throw error;
+  explain(error);
 }
 const [families, adults, children, chores, periods, instances, reminders] = rows;
+
+// Påminnelsen om betaling trenger utbetalingene og sin egen logg (fra 1.8.0). Er schema.sql ikke kjørt
+// etter oppdateringen, sendes påminnelsene til barna likevel, og loggen sier hva som må gjøres.
+let unpaid = [];
+let payReminders = [];
+let canRemindPayers = true;
+try {
+  [unpaid, payReminders] = await Promise.all([
+    restAll("payouts", "id", "&paid=eq.false"),
+    restAll("pay_reminders", "payout_id"),
+  ]);
+} catch (error) {
+  canRemindPayers = false;
+  console.log(`::warning::Påminnelsen om betaling er ikke sendt. ${restErrorHint(error?.message) || "Supabase svarte ikke."}`);
+}
 
 if (!families.length) {
   console.log("Ingen familier i databasen. Kjør supabase/schema.sql.");
@@ -77,7 +100,7 @@ const hour = osloHour(now);
 let childCount = 0;
 // Repoet er offentlig, og loggen fra Actions kan leses av alle. Loggen har derfor bare tall:
 // aldri navn, id-er eller hvorfor et barn ikke fikk påminnelse (det sier hvor barnet bor).
-const counts = { sent: 0, tests: 0, skipped: 0, failed: 0 };
+const counts = { sent: 0, tests: 0, skipped: 0, failed: 0, paySent: 0, payNoTopic: 0 };
 
 // Hver familie har sine egne barn, oppgaver og emner. Radene deles opp etter family_id.
 const inFamily = (list, familyId) => list.filter((row) => row.family_id === familyId);
@@ -91,7 +114,7 @@ for (const family of families) {
     duties: [],
     periods: inFamily(periods, family.id),
     instances: inFamily(instances, family.id),
-    payouts: [],
+    payouts: inFamily(unpaid, family.id),
     dutyChecks: [],
     reminders: inFamily(reminders, family.id),
     emails: [],
@@ -123,9 +146,34 @@ for (const family of families) {
     });
     counts.sent += 1;
   }
+
+  // Den som betaler, får én påminnelse per utbetaling, dagen etter godkjenningen og på familiens tid.
+  // En kjøring startet for hånd følger den samme regelen. Den sender ikke testvarsel om betaling.
+  if (!canRemindPayers) continue;
+  const sentIds = inFamily(payReminders, family.id).map((row) => row.payout_id);
+  for (const plan of payerReminders(state, today, hour, sentIds)) {
+    if (!plan.topics.length) {
+      counts.payNoTopic += 1;
+      continue;
+    }
+    const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "moneybag" });
+    if (!sent) {
+      counts.failed += 1;
+      continue;
+    }
+    await rest("pay_reminders", {
+      method: "POST",
+      body: JSON.stringify(plan.payoutIds.map((id) => ({ payout_id: id, family_id: family.id }))),
+      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+    });
+    counts.paySent += 1;
+  }
 }
 
 console.log(`Påminnelser: ${counts.sent} sendt, ${counts.tests} testvarsler, ${counts.skipped} ikke nå, ${counts.failed} feilet. ${families.length} ${families.length === 1 ? "familie" : "familier"}, ${childCount} barn.`);
+if (canRemindPayers) {
+  console.log(`Betaling: ${counts.paySent} ${counts.paySent === 1 ? "påminnelse" : "påminnelser"} sendt, ${counts.payNoTopic} til voksne uten varslingsemne.`);
+}
 if (counts.failed) {
   console.log("::error::ntfy svarte ikke på alle emnene. Neste kjøring prøver igjen.");
   process.exit(1);

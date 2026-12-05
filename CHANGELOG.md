@@ -1,5 +1,64 @@
 # Endringslogg
 
+## 1.8.0 – 2026-12-05
+
+Sparemål for barnet (P-12), og resten av betalingshjelpen: en knapp som åpner Vipps, og en påminnelse til den som skal betale (P-13).
+
+Sparemål:
+
+- Under Meg kan barnet lage ett sparemål om gangen: hva det sparer til, og hva det koster. Stolpen fylles med det barnet har tjent siden målet ble satt. Det er alt som er godkjent fra da av, med bonus, betalt eller ikke. Det som var tjent før, teller ikke. Brukeren bestemte regelen: «det som er tjent siden målet ble satt».
+- Barnet kan endre navnet og beløpet under «Endre målet». Da teller det fortsatt fra da målet ble satt. Når målet er nådd, står «Nådd!» og «Lag et nytt mål». Et nytt mål starter på null. Barnet kan også avslutte et mål før det er nådd. Appen spør først.
+- Foreldrene ser barnets mål under Penger, men kan ikke endre det. Søsken ser ikke hverandres mål.
+- Ny tabell `goals` med RLS. Barnet lager og endrer målet med `child_action` (`set_goal` og `end_goal`). Ingen skriver i tabellen direkte. En unik indeks gir høyst ett aktivt mål per barn. Målene er med i sanntid, i nedlastingen, i «Hva appen lagrer» og i «Dette vet appen om meg».
+- Mangler tabellen fordi `schema.sql` ikke er kjørt, virker resten av appen. Foreldrene får den gule stripen.
+
+Betaling:
+
+- Hver rad under «Å betale» har fått «Åpne Vipps». Den kopierer beløpet og åpner Vipps-appen. Mottakeren velger du i Vipps. Vipps har ingen dokumentert lenke som fyller inn mottaker og beløp for en privat overføring, og barnets telefonnummer skal ikke lagres for dette. Åpner ikke Vipps seg, for eksempel på en PC, sier appen fra og viser beløpet.
+- «Ubetalt i N dager» vises nå fra dagen etter godkjenningen, med «Ubetalt i 1 dag» første dag. Før kom den etter tre dager.
+- Den som skal betale, får en påminnelse dagen etter en godkjenning som ikke er markert som betalt. Brukeren bestemte «påminnelse etter 1 dag». Den kommer på familiens tid for påminnelser (standard klokken 18), hvilken som helst ukedag, og bare én gang per utbetaling. Har flere barn noe til gode, står alt i én melding, for eksempel «Fugl venter på 140 kr og Ola på 90 kr». Den går bare til den voksne som skal betale, og bare hvis den voksne har et emne.
+- Ny tabell `pay_reminders` husker hvilke utbetalinger som har fått påminnelse. Bare påminnelsen i GitHub Actions bruker den. `service_role` får lese `payouts` og `pay_reminders` og skrive i `pay_reminders`. Ingen innlogget bruker kan lese eller skrive den.
+- Påminnelsen om betaling følger samme regel når oppdraget kjøres manuelt. Kan den ikke lese tabellene fordi `schema.sql` ikke er kjørt, skriver loggen et gult varsel, og barna får påminnelsen som før.
+
+Ellers:
+
+- Nye tester i `js/logic.test.js` (`payerReminders`, `goalProgress`, `setGoal`, `endGoal`, `validateGoal`), `js/render.test.js` (Vipps-knappen, «Ubetalt i 1 dag», sparemålet på Meg og Penger, og sparemålet med tekst som prøver å bli HTML), `js/storage.test.js` (sparemål fra databasen, telefonen og i eksporten, og at forelderen aldri skriver dem), `supabase/test/08-godkjenning.sql` (`pay_reminders`) og ny `supabase/test/09-sparemal.sql`.
+- Hurtigbufferen er `fugl-v20`, og skriptene hentes som `?v=20`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor, helst før denne versjonen publiseres. Filen virker også med 1.7.0.
+
+## 1.7.0 – 2026-12-05
+
+Godkjenningen lagres samlet i databasen, og forelderens lagring overskriver ikke lenger barnets avhuking (P-03, DATA-02, DATA-01).
+
+- Ny databasefunksjon `approve_week`. Når en forelder trykker «Godkjenn», lagres oppgavene, bonusen, uken og utbetalingen i én transaksjon. Feiler noe, er ingenting lagret. Før var det tre lagringer etter hverandre, og nettet kunne falle mellom dem.
+- Har barnet sendt inn mer, eller er noe sendt tilbake, siden forelderen åpnet Godkjenn, godkjennes ingenting. Forelderen får beskjed om å se over og godkjenne på nytt, og listen lastes på nytt. Det samme skjer hvis beløpet eller bonusen er endret imens.
+- Beløpene regnes ut i databasen med de samme reglene som i appen (`approvePending`). Utbetalingen får tidspunktet fra databasen.
+- Funksjonen sjekker at den som godkjenner, er forelder i familien, og at den som skal betale, er en av familiens voksne. `anon` kan ikke kalle den.
+- Prøvemodus lagrer som før. Er `schema.sql` ikke kjørt ennå, lagrer appen også som før, så godkjenning virker hele tiden.
+- Nye databasetester i `supabase/test/08-godkjenning.sql`: tilgang, uke som er endret, feil beløp, manglende bonus, betaler fra en annen familie, at alt rulles tilbake når utbetalingen avvises, ny godkjenning av samme uke, og at bonusen gis én gang.
+- Forelderen sender bare kolonnene som er endret på uker og oppgaver i uken som finnes, med `update`, ikke hele raden. Endrer en forelder en oppgave mens barnet huker av, blir avhukingen stående. Før kunne den gamle kopien hos forelderen sette `checked` tilbake. Like endringer på flere rader sendes samlet, for eksempel nytt beløp på alle åpne kopier. Nye uker og oppgaver sendes hele som før.
+- Databasen har en versjon (`schema_version`, ARC-02). Den settes nederst i `schema.sql`. Er den eldre enn det appen trenger (`DB_VERSION` i `js/storage.js`), eller mangler den, får foreldrene en gul stripe om å kjøre `schema.sql` på nytt. Barna ser den ikke. Alle innloggede kan lese versjonen, ingen kan endre den fra appen.
+- De tre funksjonene som sto to ganger i `schema.sql` (`handle_new_user`, `guard_instance` og `guard_period`), står nå én gang. Den gamle `guard_instance` med `member_role()` er borte. Det som gjelder, er det samme som før.
+- Nye tester i `js/storage.test.js` for det appen sender til `approve_week`, for at bare det som er endret sendes, og for at versjonen i `schema.sql` er den samme som `DB_VERSION`.
+- Betalingshjelp (P-13): hver rad under «Å betale» har «Kopier beløp» ved siden av «Marker som betalt». Bare tallet kopieres, så det kan limes rett inn i Vipps eller nettbanken. Har en utbetaling ventet i tre dager eller mer, står det «Ubetalt i 4 dager» med rødt. Dagene regnes i norsk tid fra godkjenningen (`unpaidDays`). En lenke rett til Vipps og en påminnelse til den som skal betale, er ikke laget ennå.
+- Personvern i praksis, første del (P-02, PRIV-01). Under Mer → Konto og personvern står «Hva appen lagrer», og to knapper laster ned familiens data: «Alt (JSON)» med radene i samme form som tabellene, og «Utbetalinger (CSV)» med semikolon for norsk Excel. Filen lages på telefonen av det som er lastet, og sendes ikke noe sted. Tekst i CSV-en som starter med `=`, `+`, `-` eller `@`, får en apostrof foran, så regnearket ikke leser den som en formel. Barnet har «Dette vet appen om meg» nederst på Meg. Sletting av et barn eller en familie i appen er ikke laget ennå.
+- Historikk for barnet (P-15): «Utbetalinger» på Meg er blitt «Det jeg har fått til». Hver uke som er godkjent, får én linje med oppgavene, beløpet med bonus, takken fra forelderen, «Hel uke» hvis den telte for uker på rad, og om den er betalt. De åtte siste ukene vises (`weeksAchieved`).
+- Ny `docs/sikkerhetskopi.md` (OPS-02): hva Supabase tar vare på på gratis- og Pro-planen, en egen kopi en gang i uken med Supabase CLI, og hvordan rader eller hele prosjektet legges tilbake. README har en kort del om det.
+- Ny `js/render.test.js` (TEST-01). Den legger tekst som prøver å bli HTML (`<img onerror>`, `<script>` og en `javascript:`-adresse) i alle feltene som kommer fra databasen, og tegner alle skjermene til barnet og forelderen, skjemaene, feiringen, innloggingen og den avviste kontoen. Ingenting av det skal bli HTML. Testen slår ut hvis escaping fjernes fra et felt.
+- Hurtigbufferen er `fugl-v19`, og skriptene hentes som `?v=19`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor. Filen virker også med 1.6.1.
+
+## 1.6.1 – 2026-12-05
+
+Påminnelsen i GitHub Actions virker i nyere Supabase-prosjekter.
+
+- `schema.sql` gir `service_role` det påminnelsen trenger: lese familiene, de voksne, barna, oppgavene og ukene, og skrive i påminnelsesloggen. Nyere Supabase-prosjekter gir ikke service-nøkkelen tilgang til tabellene av seg selv, og påminnelsen stoppet med «permission denied for table children».
+- `SUPABASE_URL` virker også med `/rest/v1/` til slutt, slik adressen står under Data API i Supabase. Før ga det feilen `PGRST125`.
+- Feiler påminnelsen, sier loggen hva som er galt: feil adresse, feil nøkkel, manglende tilgang eller en database som ikke er oppdatert. Før sa den «Databasen er ikke oppdatert» om nesten alt.
+- Databasetestene gir ikke lenger `service_role` tilgang av seg selv, som i et nytt Supabase-prosjekt, og sjekker at service-nøkkelen kan lese og skrive det påminnelsen trenger, men ikke slette.
+- Nye tester i `scripts/rest.test.mjs` for adressen og feilmeldingene.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor. Filen virker også med 1.6.0.
+
 ## 1.6.0 – 2026-12-05
 
 Første runde med tiltak fra `CODE_REVIEW.md` og `PRODUCT_ANALYSIS.md`: tryggere drift, universell utforming, tydeligere skjermer for barnet, en ny Godkjenn-skjerm med takk, og en roligere foreldrevisning.

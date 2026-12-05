@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveMission, approvePending, blankState, counterMission, deleteChore, materialize, proposeMission, removeAdult, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
-import { stateFromTables, tablesFromState } from "./map.js";
-import { explainSaveError, hydrate, loadCloud, missingChoreAmount, outdatedDatabase, planCloudSave, readAllPages, saveCloud, selectAll } from "./storage.js";
+import { approveMission, approvePending, blankState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
+import { EXPORT_FORMAT, exportFamily, payoutsCsv, stateFromTables, tablesFromState } from "./map.js";
+import { readFileSync } from "node:fs";
+import { DB_VERSION, approveCloud, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, olderVersion, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaVersion, selectAll } from "./storage.js";
 
 // En familie i skyen. Alt appen lagrer, hører til den.
 function familyState(day = "2026-12-02") {
@@ -36,6 +37,21 @@ function fakeClient(onUpsert) {
         upsert(rows) {
           return { select: async () => onUpsert(table, rows) };
         },
+        update(patch) {
+          const filters = {};
+          const chain = {
+            in(column, ids) {
+              filters[column] = ids;
+              return chain;
+            },
+            eq(column, value) {
+              filters[column] = value;
+              return chain;
+            },
+            select: async () => onUpsert(table, (filters.id || []).map((id) => ({ id, ...patch }))),
+          };
+          return chain;
+        },
       };
     },
   };
@@ -49,9 +65,10 @@ test("endret beløp blir med i det som skal skrives til Supabase", () => {
   assert.equal(saved.ok, true);
   const plan = planCloudSave(before, after);
   const chore = plan.chores.upserts.find((row) => row.id === "gang");
-  const instance = plan.instances.upserts.find((row) => row.chore_id === "gang" && row.status === "open");
+  const open = before.instances.find((row) => row.choreId === "gang" && row.status === "open");
+  const instance = plan.instances.patches.find((row) => row.id === open.id);
   assert.equal(chore.amount_kr, 15);
-  assert.equal(instance.amount_kr, 15);
+  assert.deepEqual(instance.patch, { amount_kr: 15 });
   assert.equal(planCloudSave(before, structuredClone(before)).chores.upserts.length, 0);
 });
 
@@ -112,6 +129,94 @@ test("endring på et frosset øyeblikksbilde sendes, samme objekt gjør ikke det
   assert.equal(missingChoreAmount(before, before, wanted).title, "Vask og rydd skogangen");
 });
 
+test("godkjenningen sendes samlet til approve_week med oppgavene forelderen så", async () => {
+  const state = familyState("2026-12-15");
+  const period = state.periods["fugl_2026-12-11"];
+  for (const instance of state.instances.filter((item) => item.periodId === period.id).slice(0, 2)) {
+    toggleInstance(state, instance.id);
+  }
+  assert.equal(submitWeek(state, period.id, "2026-12-15").ok, true);
+  const result = approvePending(state, period.id, "2026-12-15", "2026-12-15T18:00:00Z", " Takk! ");
+  const calls = [];
+  const client = {
+    rpc(name, args) {
+      calls.push({ name, args });
+      return Promise.resolve({ data: null, error: null });
+    },
+  };
+  const ids = result.instances.map((item) => item.id);
+  assert.deepEqual(await approveCloud(client, result.payout, ids), { error: null });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "approve_week");
+  assert.deepEqual(calls[0].args.p_ids, ids);
+  assert.equal(calls[0].args.p_payout.period_id, period.id);
+  assert.equal(calls[0].args.p_payout.chore_kr, result.payout.choreKr);
+  assert.equal(calls[0].args.p_payout.bonus_kr, result.payout.bonusKr);
+  assert.equal(calls[0].args.p_payout.amount_kr, result.payout.amountKr);
+  assert.equal(calls[0].args.p_payout.thanks, "Takk!");
+
+  const refused = { code: "P0001", message: "uken er endret siden du åpnet den. Se over og godkjenn på nytt" };
+  const failing = { rpc: () => Promise.resolve({ data: null, error: refused }) };
+  assert.deepEqual(await approveCloud(failing, result.payout, ids), { error: refused });
+  assert.equal(missingFunction(refused), false);
+  assert.equal(missingFunction({ code: "PGRST202", message: "Could not find the function public.approve_week(p_ids, p_payout) in the schema cache" }), true);
+});
+
+test("versjonen i databasen er den samme som appen trenger, og en eldre gir beskjed", async () => {
+  const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
+  const set = schema.match(/insert into public\.schema_version \(id, version\) values \(true, '([^']+)'\)/);
+  assert.ok(set, "schema.sql setter versjonen");
+  assert.equal(set[1], DB_VERSION);
+
+  assert.equal(olderVersion("1.6.1", "1.7.0"), true);
+  assert.equal(olderVersion("1.7.0", "1.7.0"), false);
+  assert.equal(olderVersion("1.10.0", "1.7.0"), false);
+  assert.equal(olderVersion("2.0", "1.7.0"), false);
+  assert.equal(databaseWarning("1.8.0"), "");
+  assert.equal(databaseWarning("1.9.0"), "");
+  assert.equal(databaseWarning(null), "");
+  assert.match(databaseWarning("1.7.0"), /på versjon 1\.7\.0.*trenger 1\.8\.0.*schema\.sql/);
+  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.8\.0/);
+  assert.match(databaseWarning(""), /eldre enn 1\.7\.0/);
+
+  const answer = (result) => ({ from: () => ({ select: () => ({ limit: async () => result }) }) });
+  assert.equal(await schemaVersion(answer({ data: [{ version: "1.7.0" }], error: null })), "1.7.0");
+  assert.equal(await schemaVersion(answer({ data: null, error: { code: "PGRST205", message: "Could not find the table 'public.schema_version' in the schema cache" } })), "");
+  assert.equal(await schemaVersion(answer({ data: null, error: { message: "Failed to fetch" } })), null);
+});
+
+test("nedlastingen har familiens tabeller, og CSV-en kan ikke bli formler i et regneark", () => {
+  const state = familyState("2026-12-15");
+  const period = state.periods["fugl_2026-12-11"];
+  const week = state.instances.filter((item) => item.periodId === period.id);
+  toggleInstance(state, week[0].id);
+  submitWeek(state, period.id, "2026-12-15");
+  approvePending(state, period.id, "2026-12-15", "2026-12-15T22:30:00Z", `=1+1; "hei"`);
+
+  const data = exportFamily(state, "2026-12-16T08:00:00Z");
+  assert.equal(data.format, EXPORT_FORMAT);
+  assert.equal(data.version, 1);
+  assert.equal(data.familyId, "f-1");
+  assert.equal(data.tables.payouts.length, 1);
+  for (const name of ["children", "chores", "periods", "instances", "payouts"]) {
+    assert.ok(data.tables[name].every((row) => row.family_id === "f-1"), name);
+  }
+  // Det som lastes ned, kan leses inn igjen som samme familie.
+  assert.equal(stateFromTables(JSON.parse(JSON.stringify(data.tables))).payouts[0].amountKr, state.payouts[0].amountKr);
+
+  const csv = payoutsCsv(state);
+  assert.ok(csv.startsWith("﻿Godkjent;Barn;Uke fra;Uke til;Beløp;"));
+  const [, row] = csv.trim().split("\r\n");
+  const cells = row.split(";");
+  // 22:30 UTC er 23:30 i Oslo samme dag.
+  assert.equal(cells[0], "2026-12-15");
+  assert.equal(cells[1], "Fugl");
+  assert.equal(cells[2], "2026-12-11");
+  assert.equal(cells[4], String(state.payouts[0].amountKr));
+  assert.equal(cells[7], "nei");
+  assert.ok(row.endsWith(`"'=1+1; ""hei"""`), row);
+});
+
 function clientWithDeletes({ left = [], role = "parent", writes = [] } = {}) {
   return {
     rpc(name, args) {
@@ -142,12 +247,25 @@ function clientWithDeletes({ left = [], role = "parent", writes = [] } = {}) {
           return { select: async () => ({ data: rows, error: null }) };
         },
         update(row) {
-          return {
+          const filters = {};
+          let where = null;
+          const chain = {
+            in(column, ids) {
+              filters[column] = ids;
+              return chain;
+            },
             eq(column, value) {
-              writes.push({ table, op: "update", row, where: [column, value] });
-              return { select: async () => ({ data: [row], error: null }) };
+              filters[column] = value;
+              where = where || [column, value];
+              return chain;
+            },
+            select: async () => {
+              const ids = Array.isArray(filters.id) ? filters.id : [filters.id];
+              writes.push({ table, op: "update", row, where, ids, family: filters.family_id });
+              return { data: Array.isArray(filters.id) ? ids.map((id) => ({ id, ...row })) : [row], error: null };
             },
           };
+          return chain;
         },
       };
       return api;
@@ -230,7 +348,7 @@ test("loadCloud leser bare familien som er åpen", async () => {
   assert.equal(state.settings.autoSubmit, true);
   assert.deepEqual(state.adults.map((adult) => [adult.id, adult.name, adult.ntfyTopic]), [["nils", "Nils", "n"], ["mor", "Mamma", "m"]]);
   assert.deepEqual(filters.find((item) => item.table === "families"), { table: "families", column: "id", value: "f-1" });
-  for (const table of ["adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "reminder_log", "allowed_emails", "missions"]) {
+  for (const table of ["adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "reminder_log", "allowed_emails", "missions", "goals"]) {
     assert.deepEqual(filters.find((item) => item.table === table), { table, column: "family_id", value: "f-1" }, table);
   }
   await assert.rejects(() => loadCloud(client, null), /schema\.sql/);
@@ -301,10 +419,55 @@ test("godkjenning lagrer utbetalingen før uken og oppgavene", async () => {
   approvePending(after, period.id, "2026-12-02", "2026-12-02T18:00:00Z");
   const writes = [];
   await saveCloud(clientWithDeletes({ writes }), before, after);
-  const order = writes.filter((item) => item.op === "upsert").map((item) => item.table);
+  const order = writes.map((item) => item.table);
   assert.ok(order.includes("payouts"));
+  assert.ok(order.includes("periods"));
   assert.ok(order.indexOf("payouts") < order.indexOf("periods"));
   assert.ok(order.indexOf("payouts") < order.indexOf("chore_instances"));
+});
+
+test("forelderen sender bare det som er endret på uker og oppgaver, så barnets avhuking blir stående", async () => {
+  const before = familyState();
+  const after = structuredClone(before);
+  const gang = after.chores.find((item) => item.id === "gang");
+  upsertChore(after, { ...gang, title: "Rydd gangen", amountKr: 25 });
+  const writes = [];
+  await saveCloud(clientWithDeletes({ writes }), before, after);
+  const open = before.instances.filter((row) => row.choreId === "gang" && row.status === "open").map((row) => row.id);
+  const sent = writes.filter((item) => item.table === "chore_instances");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].op, "update");
+  assert.deepEqual(sent[0].row, { title: "Rydd gangen", amount_kr: 25 });
+  assert.deepEqual(sent[0].ids.slice().sort(), open.slice().sort());
+  assert.equal(sent[0].family, "f-1");
+  assert.ok(!("checked" in sent[0].row) && !("criteria_done" in sent[0].row) && !("status" in sent[0].row));
+
+  // Ulike endringer gir én oppdatering hver. En uke som stenges, sender bare det som er endret.
+  const later = structuredClone(after);
+  const [first, second] = later.instances.filter((row) => row.choreId === "gang" && row.status === "open");
+  first.reviewNote = "Husk skoene";
+  if (second) second.reviewNote = "Husk jakkene";
+  materialize(later, "2027-02-01");
+  const more = [];
+  await saveCloud(clientWithDeletes({ writes: more }), after, later);
+  const updates = more.filter((item) => item.table === "chore_instances" && item.op === "update");
+  assert.ok(updates.some((item) => item.row.review_note === "Husk skoene" && item.ids.length === 1));
+  const weeks = more.filter((item) => item.table === "periods");
+  assert.ok(weeks.length && weeks.every((item) => item.op === "update" && !("picks" in item.row) && !("child_id" in item.row)));
+});
+
+test("en ny uke og et nytt barn sendes hele", () => {
+  const before = familyState();
+  const after = structuredClone(before);
+  upsertChild(after, { id: "ola", name: "Ola" });
+  upsertChore(after, { title: "Rydd rommet", amountKr: 30, childId: "ola" });
+  materialize(after, "2026-12-02");
+  const plan = planCloudSave(before, after);
+  const fresh = plan.periods.upserts.filter((row) => row.child_id === "ola");
+  assert.ok(fresh.length);
+  assert.ok(fresh.every((row) => row.id && row.start_date && row.family_id === "f-1"));
+  assert.ok(plan.instances.upserts.some((row) => row.child_id === "ola" && row.status));
+  assert.ok(!plan.periods.patches.some((item) => item.id.startsWith("ola_")));
 });
 
 test("gammel lagring på telefonen lastes som Fugls", () => {
@@ -360,6 +523,45 @@ test("egne oppdrag kommer likt tilbake fra databasen og fra telefonen", () => {
   const phone = hydrate(JSON.parse(JSON.stringify(state)));
   assert.deepEqual(phone.missions, state.missions);
   assert.deepEqual(phone.instances, state.instances);
+});
+
+test("sparemål kommer likt tilbake fra databasen og fra telefonen, og forelderen skriver dem aldri", async () => {
+  const state = familyState();
+  setGoal(state, "fugl", { title: "Sykkel", targetKr: 500 }, "2026-12-01T10:00:00Z");
+  endGoal(state, "fugl", "2026-12-02T10:00:00Z");
+  setGoal(state, "fugl", { title: "Fotball", targetKr: 300 }, "2026-12-02T11:00:00Z");
+  const tables = tablesFromState(state);
+  assert.deepEqual(tables.goals.map((row) => [row.title, row.target_kr, row.family_id, row.ended_at]),
+    [["Sykkel", 500, "f-1", "2026-12-02T10:00:00Z"], ["Fotball", 300, "f-1", null]]);
+  assert.deepEqual(stateFromTables(tables).goals, state.goals);
+  assert.deepEqual(hydrate(JSON.parse(JSON.stringify(state))).goals, state.goals);
+  assert.deepEqual(hydrate({}).goals, []);
+  assert.ok(exportFamily(state, "2026-12-05T10:00:00Z").tables.goals.length === 2);
+  // Barnet lager målene med child_action. Lagringen til forelderen tar dem ikke med.
+  assert.equal("goals" in planCloudSave(null, state), false);
+  const writes = [];
+  await saveCloud(clientWithDeletes({ writes }), familyState(), state);
+  assert.ok(!writes.some((write) => write.table === "goals"));
+});
+
+test("mangler tabellen for sparemål, lastes resten av familien likevel", async () => {
+  const client = {
+    from(table) {
+      const query = {
+        select: () => query,
+        order: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: { id: "f-1", name: "Familie" }, error: null }),
+        range: async () => (table === "goals"
+          ? { data: null, error: { code: "PGRST205", message: "Could not find the table 'public.goals' in the schema cache" }, count: null }
+          : { data: [], error: null, count: 0 }),
+      };
+      return query;
+    },
+  };
+  const state = await loadCloud(client, "f-1");
+  assert.deepEqual(state.goals, []);
+  assert.equal(state.familyName, "Familie");
 });
 
 test("et oppdrag lagres før oppgaven som peker på det", async () => {

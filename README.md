@@ -12,11 +12,11 @@ Før Supabase er koblet på, virker appen i prøvemodus. Da lagres alt bare på 
 
 ## Slik brukes den
 
-Barnet logger inn med Google-kontoen sin eller en kode på e-post. Startsiden har «Hei» og barnets navn med fuglen ved siden av, og under det et kompakt ukesbanner med siste dag for å sende inn, for eksempel «Siste dag fredag, om 2 dager». Så kommer listen over gjøremål. Øverst i listen står hva som er tjent og hvor mange som er gjort, for eksempel «150 av 370 kr» og «2 av 7 gjort», med en stolpe. Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden, så folder punktene i «ferdig når» og «Slik gjør du det» seg ut. Det som venter på godkjenning, har en blå «Venter». Nederst ligger fanene Oppgaver, Oppdrag og Meg, alltid synlige. Under Oppdrag kan barnet foreslå egne oppdrag med en pris. Før det første anbudet står tre eksempler. Fanen Meg har fuglen med neste antrekk og bonusen øverst, så lommeboken, reiret, utbetalingene, forklaringene og påminnelsen. Før den første hele uken står det hvilket antrekk fuglen får, ikke «0 uker på rad». Lommeboken viser med store tall hva barnet har til gode, og under det hva det har tjent denne uken, denne måneden og totalt. Hun velger selv rekkefølge med «Endre rekkefølge» og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
+Barnet logger inn med Google-kontoen sin eller en kode på e-post. Startsiden har «Hei» og barnets navn med fuglen ved siden av, og under det et kompakt ukesbanner med siste dag for å sende inn, for eksempel «Siste dag fredag, om 2 dager». Så kommer listen over gjøremål. Øverst i listen står hva som er tjent og hvor mange som er gjort, for eksempel «150 av 370 kr» og «2 av 7 gjort», med en stolpe. Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden, så folder punktene i «ferdig når» og «Slik gjør du det» seg ut. Det som venter på godkjenning, har en blå «Venter». Nederst ligger fanene Oppgaver, Oppdrag og Meg, alltid synlige. Under Oppdrag kan barnet foreslå egne oppdrag med en pris. Før det første anbudet står tre eksempler. Fanen Meg har fuglen med neste antrekk og bonusen øverst, så lommeboken, reiret, sparemålet, «Det jeg har fått til», forklaringene og påminnelsen. Under sparemålet skriver barnet hva det sparer til og hva det koster. Stolpen fylles med det barnet tjener fra målet ble satt. Barnet kan endre navnet og beløpet, og lage et nytt mål når det første er nådd. «Det jeg har fått til» har én linje per uke som er godkjent, med oppgavene, beløpet, bonusen, takken og om uken var hel og er betalt. Før den første hele uken står det hvilket antrekk fuglen får, ikke «0 uker på rad». Lommeboken viser med store tall hva barnet har til gode, og under det hva det har tjent denne uken, denne måneden og totalt. Hun velger selv rekkefølge med «Endre rekkefølge» og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
 
 Når hun er fornøyd, trykker hun **Fullfør uke**. Da sendes de avhukede oppgavene til godkjenning. Er noe ikke huket av, sier knappen hva som skjer, for eksempel «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». En forelder godkjenner, eller sender én oppgave tilbake med en beskjed til akkurat den oppgaven. Først når en forelder godkjenner, telles pengene. Forelderen kan skrive en kort takk. Neste gang barnet åpner appen, innen en uke, feirer fuglen med beløpet og takken. Feiringen vises én gang.
 
-Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Øverst står familiens navn og ett kort per barn: om barnet er hos dere, siste dag i uken, hvor mange som er gjort, hva som venter og hva barnet har til gode. Med flere barn trykker de på kortet for å velge barnet i Oppgaver, Penger og Uker. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp og ikon, ser historikk og markerer utbetaling som betalt. Penger har den samme lommeboken som barnet ser, og under den utbetalingene. Godkjenn viser det som venter fra alle barna, med navn, og anbudene barna har sendt. Hver oppgave er godkjent som standard og viser punktene barnet huket av, for eksempel «3 av 3 punkter». Knappen sier hvor mange og hvor mye, for eksempel «Godkjenn 7 · 420 kr» med bonusen. Under står det som er godkjent, men ikke betalt, som «Nils betaler 420 kr», med «Marker som betalt».
+Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Øverst står familiens navn og ett kort per barn: om barnet er hos dere, siste dag i uken, hvor mange som er gjort, hva som venter og hva barnet har til gode. Med flere barn trykker de på kortet for å velge barnet i Oppgaver, Penger og Uker. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp og ikon, ser historikk og markerer utbetaling som betalt. Penger har den samme lommeboken som barnet ser, barnets sparemål, og under det utbetalingene. Godkjenn viser det som venter fra alle barna, med navn, og anbudene barna har sendt. Hver oppgave er godkjent som standard og viser punktene barnet huket av, for eksempel «3 av 3 punkter». Knappen sier hvor mange og hvor mye, for eksempel «Godkjenn 7 · 420 kr» med bonusen. Godkjenningen lagres samlet: oppgavene, bonusen og utbetalingen lagres sammen eller ikke i det hele tatt. Har barnet sendt inn mer imens, ber appen forelderen se over og godkjenne på nytt. Endrer en forelder en oppgave mens barnet huker av, blir avhukingen stående. Under står det som er godkjent, men ikke betalt, som «Nils betaler 420 kr», med «Kopier beløp», «Åpne Vipps» og «Marker som betalt». «Kopier beløp» kopierer bare tallet, så det kan limes inn i Vipps eller nettbanken. «Åpne Vipps» kopierer tallet og åpner Vipps-appen. Mottakeren velger du i Vipps, fordi Vipps ikke har en lenke som fyller inn mottaker og beløp for private overføringer. Har noe ventet fra dagen før eller lenger, står det hvor lenge, for eksempel «Ubetalt i 1 dag». Den som skal betale, får da også en påminnelse.
 
 ## Regler
 
@@ -53,6 +53,10 @@ Bonus: når et valgt antall oppgaver er godkjent i samme uke, legges et bonusbel
 Bonusen settes for hvert barn.
 
 Hvem som betaler, kan være alltid Nils, alltid Mamma, eller annenhver uke, og settes for hvert barn. En enkelt uke kan overstyres under Uker. Mamma og Nils er de voksne i husholdningen. De voksne står under Mer → Familien, sammen med familiens navn. En familie kan ha flere voksne. Da går «etter tur» på rundgang mellom dem.
+
+Er en godkjent utbetaling ikke markert som betalt dagen etter, får den som skal betale, én påminnelse om den. Den kommer på familiens tid for påminnelser, standard klokken 18.
+
+Sparemål: barnet har ett sparemål om gangen. Det som teller, er det barnet har tjent siden målet ble satt: alt som er godkjent fra da av, med bonus, betalt eller ikke. Det som var tjent før, teller ikke. Endrer barnet navnet eller beløpet, teller det fortsatt fra da målet ble satt. Et nytt mål starter på null. Foreldrene ser målet under Penger, men bare barnet kan endre det. Søsken ser ikke hverandres mål.
 
 ### Flere barn og felles oppgaver
 
@@ -137,7 +141,7 @@ Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familie
 
 Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter med hvert barn og Forelder, så alle visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
 
-Varsler sendes til [ntfy.sh](https://ntfy.sh) rett fra telefonen når en uke sendes inn, godkjennes eller sendes tilbake, og når et anbud kommer eller blir besvart. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen. Har familien valgt det, sender det samtidig inn det som er huket av.
+Varsler sendes til [ntfy.sh](https://ntfy.sh) rett fra telefonen når en uke sendes inn, godkjennes eller sendes tilbake, og når et anbud kommer eller blir besvart. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Den som skal betale, får en påminnelse dagen etter en godkjenning som ikke er markert som betalt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen. Har familien valgt det, sender det samtidig inn det som er huket av.
 
 ## Kjøre lokalt
 
@@ -147,6 +151,8 @@ python3 -m http.server 4173
 ```
 
 Åpne http://127.0.0.1:4173/
+
+`npm test` tester reglene, lagringen, påminnelsens adresse og feilmeldinger, og at tekst fra databasen aldri blir HTML på skjermen.
 
 Databasetestene kjører `supabase/schema.sql` i en tom Postgres og sjekker hvem som kan lese, skrive og kalle funksjonene, at søsken ikke ser hverandres data, at to familier ikke ser eller rører hverandres data, hvordan felles oppgaver tas, og hva som skjer ved ukeslutt. De oppgraderer også en database fra 1.0.12 og sjekker at alt blir Fugls og familien Mamma og Nils. De trenger en lokal Postgres der brukeren `postgres` har passordet `postgres`, eller `PGHOST`, `PGUSER` og `PGPASSWORD` satt til noe annet:
 
@@ -199,6 +205,8 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
    Fra versjon 1.4.0 kan databasen ha flere familier. Første gang den nye filen kjøres, blir alt dere har, familien «Mamma og Nils» med id `f-1`. Påminnelsen og emnene til Mamma og Nils flyttes dit fra innstillingene. Appen ser lik ut for dere. En ny familie lages foreløpig i SQL Editor, som vist under.
    Fra versjon 1.5.0 står de voksne i familien i en egen liste. Første gang den nye filen kjøres, blir Nils og Mamma de voksne i familien `f-1`, med emnene de hadde. Hvem som betaler for hvert barn, er det samme som før.
    Fra versjon 1.6.0 kan en utbetaling ha en takk fra forelderen (`payouts.thanks`), og familien kan velge innsending ved ukeslutt (`families.auto_submit`, av som standard).
+   Fra versjon 1.7.0 lagres en godkjenning samlet av databasefunksjonen `approve_week`. Til `schema.sql` er kjørt på nytt, lagrer appen godkjenningen som før. Databasen har også en versjon. Er den eldre enn appen, får foreldrene en gul stripe øverst om å kjøre `schema.sql` på nytt.
+   Fra versjon 1.8.0 har barna sparemål (`goals`), og påminnelsen husker hvilke utbetalinger den har minnet om (`pay_reminders`). Til `schema.sql` er kjørt på nytt, mangler sparemålet, og den som betaler, får ingen påminnelse. Resten virker.
    ```sql
    -- En ny familie med ett barn og en forelder. Id-ene må være nye: små bokstaver, tall og bindestrek.
    insert into public.families (id, name) values ('f-2', 'Familien Berg');
@@ -262,25 +270,36 @@ E-postadressen må stå i familielisten, og den må være bekreftet. En ubekreft
 3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, hvert barn på sitt.
 4. Trykk «Send testvarsel». Det går til alle emnene.
 5. Standard påminnelse er tirsdag klokken 18, norsk tid. En forelder kan gi et barn en annen tid under Mer → Barna, og barnet kan velge selv under Meg. Beskjeden går til barnet og de voksne, hvis emnene er fylt inn, og bare når barnet fortsatt har åpne oppgaver i en uke det er hos Mamma og Nils. Hvert barn får sin egen påminnelse.
+6. Den som skal betale, får en påminnelse dagen etter at noe er godkjent og ikke markert som betalt. Den kommer på familiens tid for påminnelser (standard klokken 18), hvilken som helst ukedag, og bare én gang per utbetaling. Den går bare til den voksne som skal betale, og bare hvis den voksne har et emne. Har flere barn noe til gode, står alt i én melding.
 
 For at påminnelsen skal gå uten at noen har appen åpen:
 
 1. GitHub-repoet → Settings → Secrets and variables → Actions.
-2. Legg inn `SUPABASE_URL` (samme Project URL).
+2. Legg inn `SUPABASE_URL`. Det er Project URL, den samme som i `js/config.js`, for eksempel `https://xxxx.supabase.co`. Står det `/rest/v1/` til slutt, virker den også.
 3. Legg inn `SUPABASE_SERVICE_ROLE_KEY` fra Supabase → Project Settings → API Keys. Det er den eldre `service_role`-nøkkelen eller en secret-nøkkel (`sb_secret_...`). Dette er den hemmelige nøkkelen. Den skal bare ligge her, aldri i `js/config.js`.
-4. Oppdraget «Påminnelse» kjører to ganger i timen, 17 og 47 minutter over. GitHub kan starte det sent eller hoppe over en kjøring. Derfor sendes påminnelsen fra timen som er valgt og inntil to timer etter. Du kan også kjøre det manuelt med Run workflow. Da sendes et testvarsel hvis det finnes åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag.
+4. Oppdraget «Påminnelse» kjører to ganger i timen, 17 og 47 minutter over. GitHub kan starte det sent eller hoppe over en kjøring. Derfor sendes påminnelsen fra timen som er valgt og inntil to timer etter. Du kan også kjøre det manuelt med Run workflow. Da sendes et testvarsel hvis det finnes åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag. Påminnelsen om betaling følger alltid den vanlige regelen, også når oppdraget kjøres manuelt.
 
 Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen. Den planlagte kjøringen feiler da med rødt under Actions, så det synes. En manuell kjøring får bare et gult varsel. Loggen viser antall varsler som er sendt, ikke barnas navn.
+
+Feiler kjøringen, står årsaken i loggen på linjen med rødt merke:
+
+- «Adressen i SUPABASE_URL ser feil ut»: lim inn Project URL på nytt.
+- «Supabase avviste nøkkelen»: `SUPABASE_SERVICE_ROLE_KEY` er den offentlige nøkkelen eller skrevet feil.
+- «Service-nøkkelen får ikke lese tabellene» eller «Databasen er ikke oppdatert»: kjør hele `supabase/schema.sql` på nytt i Supabase → SQL Editor.
 
 ## Endre oppgaver, beløp og ukeplan
 
 Alt gjøres i appen, på en telefon som er logget inn som forelder. Under Mer → Konto og personvern står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Prøvemodus · lagres bare her» i en gul stripe øverst. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase. Etter en ny versjon: lukk hjemskjerm-appen helt og åpne den igjen, så telefonen ikke bruker et gammelt eksemplar.
 
+## Sikkerhetskopi
+
+Alt familien har lagt inn, også det barna har til gode, ligger bare i Supabase. På gratisplanen tar ikke Supabase en kopi du kan laste ned. Ta en egen kopi en gang i uken og legg den et privat sted, aldri i repoet. Hvordan står i `docs/sikkerhetskopi.md`, sammen med hvordan du legger den tilbake.
+
 Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase → SQL Editor. Der må `auth_user_id` være lik `member_user_id`, og `member_email` må være helt lik `allowed_email`, med rollen `parent` i begge. Appen kan vise forelder fra `members` selv om databasen ikke gir den rollen ved skriving. Da oppdateres ingen rad, og den nye versjonen sier ifra.
 
 - Oppgaver: med flere barn velger du barnet med kortet øverst. Listen viser barnets oppgaver og de felles. Trykk «Endre rekkefølge» for pilene opp og ned, og «Ferdig» når du er ferdig. Trykk på raden for å endre navn, kroner, hvem som gjør den og «ferdig når». Ikon, forklaring, bilde («Velg bilde»), eget område og valggruppe ligger under «Flere valg». «Lag en kopi» i skjemaet legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
 - Hverdagsplikter ligger under oppgavene. Trykk på en plikt for å endre navnet eller hvem den gjelder: ett barn eller alle barna.
-- Mer har fire deler. Familien: familiens navn, de voksne og «Ved ukeslutt: send inn det som er huket av». Barna: startdato, hvem som betaler, påminnelse og emne for hvert barn, og bonusen under «Flere valg». Varsler: hvem som får varsler, standard påminnelse, «Send testvarsel», og de voksnes emner under «Avansert». Konto og personvern: kontoene, innloggingen og hvilke tjenester appen bruker.
+- Mer har fire deler. Familien: familiens navn, de voksne og «Ved ukeslutt: send inn det som er huket av». Barna: startdato, hvem som betaler, påminnelse og emne for hvert barn, og bonusen under «Flere valg». Varsler: hvem som får varsler, standard påminnelse, «Send testvarsel», og de voksnes emner under «Avansert». Konto og personvern: kontoene, innloggingen, hvilke tjenester appen bruker, «Hva appen lagrer», og nedlasting av alt familien har i appen som JSON, eller utbetalingene som CSV. Barnet ser «Dette vet appen om meg» nederst på Meg.
 - Hvem som betaler én bestemt uke, ligger under Uker.
 
 Trykk på «?» ved en overskrift for å se forklaringen.
