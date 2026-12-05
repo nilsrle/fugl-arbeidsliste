@@ -1,5 +1,18 @@
 # Endringslogg
 
+## 1.15.0 – 2026-12-05
+
+Innloggingen og kodene for å bli med, etter funn i `CODE_REVIEW.md`.
+
+- Får noen ikke e-postkoden, sier appen hvorfor (OPS-04). Uten egen e-posttjeneste i Supabase sendes koden bare til medlemmer av Supabase-teamet. Da ber appen om Google-innlogging eller en kode fra en voksen. Appen sier også fra når det er sendt for mange koder, når det må gå et minutt, når adressen ser feil ut, og når nettet er borte. Før sto det bare «Kunne ikke sende koden.». Svaret fra Supabase og e-postadressen står aldri i feilen.
+- Flere trykk på «Send kode» sender én e-post, og «Sender koden …» vises mens den venter. Hvert forsøk får sitt eget token fra sjekken mot roboter (CODE-03).
+- Ved utlogging glemmer telefonen familien, barnet og hvilke utbetalinger som er feiret (CODE-04). Prøvedataene blir stående.
+- En kode for en voksen gjelder i 5 minutter, ikke 15 (SEC-11). Appen spør før den lager koden, og viser den med en advarsel om at den gir full tilgang. De voksne får varselet «Ny forelder» når noen kommer inn med en slik kode, med familiens navn og hvem som laget koden. En e-post som står som barn i familien, kan ikke bruke en kode for en voksen.
+- Hvem som opprettet en familie, og når, kan ikke endres fra appen (SEC-13). Før kunne en forelder gi bort en familie og opprette flere enn tre.
+- `schema.sql` må kjøres i Supabase → SQL Editor. Rekkefølgen er fri.
+- Nye tester: feilmeldingene for e-postkoden, advarselen på koden for en voksen, og i databasen koden for en voksen (5 minutter, varsel, barnets e-post) og `created_by`. Nettlesersjekk av flere trykk, spørsmålet før koden og utloggingen.
+- Service workeren bruker `fugl-v27`.
+
 ## 1.14.0 – 2026-12-05
 
 Påminnelsen startes fra Cloudflare, og foreldrene ser når den kjørte sist (OPS-03 i `CODE_REVIEW.md`).
@@ -11,6 +24,7 @@ Påminnelsen startes fra Cloudflare, og foreldrene ser når den kjørte sist (OP
 - `schema.sql` må kjøres i Supabase → SQL Editor. Rekkefølgen er fri: 1.13.0 av appen virker med den nye databasen, og med den gamle databasen går påminnelsen som før, med en gul advarsel i loggen om at tidspunktet ikke er lagret. Sett opp workeren når 1.14.0 er på `main`.
 - Nye tester: tilgangen til `reminder_ran` og at tidspunktet beholdes når `schema.sql` kjøres på nytt (`01-tilgang.sql`, `99-etter-ny-kjoring.sql`), at påminnelsen lagrer tidspunktet og tåler en eldre database (`scripts/remind.test.mjs`), workeren med en falsk `fetch` (`worker/remind.test.mjs`), den gule stripen (`reminderWarning`), tidspunktet i norsk tid (`formatMoment`) og linjen under Varsler.
 - Service workeren bruker `fugl-v26`.
+- README: stegene for workeren bruker navnene i Cloudflare-dashbordet («Create application → Start with Hello World!»). Å skru av adressen er valgfritt.
 
 ## 1.13.0 – 2026-12-05
 

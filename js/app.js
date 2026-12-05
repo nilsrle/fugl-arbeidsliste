@@ -69,6 +69,8 @@ import {
   approveCloud,
   sendBackCloud,
   codeLoginError,
+  sendCodeError,
+  verifyCodeError,
   databaseWarning,
   missingFunction,
   OUTDATED_CODES,
@@ -133,6 +135,21 @@ let mode = "local";
 // Medlemskapet i familien som er åpen. En konto kan være med i flere familier.
 let member = null;
 const FAMILY_KEY = "fugl-familie";
+// Det telefonen husker om familien etter en innlogging. Det fjernes ved utlogging, så den neste som logger
+// inn på telefonen, ikke får den forrige familien, det forrige barnet eller hvilke utbetalinger som er sett
+// (CODE-04). Prøvedataene (LOCAL_KEY) og valget i prøvemodus («fugl-rolle») er ikke familiens og blir stående.
+const SIGNED_IN_KEYS = [FAMILY_KEY, "fugl-barn", "fugl-sett-utbetaling"];
+
+function forgetSignedIn() {
+  for (const key of SIGNED_IN_KEYS) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Nettleseren kan nekte. Da blir verdien stående, som før.
+    }
+  }
+  ui.childId = null;
+}
 let session = null;
 let quietUntil = 0;
 // Familien lastes ikke på nytt mens appen lagrer, rett etter en lagring (quietUntil), mens et skjema
@@ -503,8 +520,10 @@ async function boot() {
     return;
   }
   bootstrapping = true;
-  client.auth.onAuthStateChange((_event, next) => {
+  client.auth.onAuthStateChange((event, next) => {
     session = next;
+    // Også når innloggingen går ut eller avsluttes et annet sted, ikke bare med «Logg ut».
+    if (event === "SIGNED_OUT") forgetSignedIn();
     if (!bootstrapping) queueRefresh();
   });
   const { data } = await client.auth.getSession();
@@ -866,6 +885,7 @@ async function onAction(button) {
     // En telefon som logget inn med kode, har ingen e-post å logge inn med igjen.
     if (ui.anonymous && !confirm("Du logget inn med kode. Logger du ut, trenger du en ny kode fra en voksen for å komme inn igjen. Vil du logge ut?")) return;
     ui.preview = false;
+    forgetSignedIn();
     if (client) await client.auth.signOut();
     return;
   }
@@ -1483,6 +1503,8 @@ async function signIn(action) {
     }
     return;
   }
+  // To trykk på «Send kode» skal ikke sende to e-poster, og ikke dele ett token fra Turnstile (CODE-03).
+  if (ui.busy) return;
   if (action === "send-code") {
     const email = document.querySelector("#login-email")?.value.trim() || "";
     if (!email.includes("@")) {
@@ -1490,20 +1512,39 @@ async function signIn(action) {
       render();
       return;
     }
-    const captcha = await captchaToken();
-    const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: true, captchaToken: captcha } });
+    ui.busy = true;
     ui.pendingEmail = email;
-    ui.codeSent = !error;
-    ui.error = !error ? "" : /captcha/i.test(error.message || "") ? codeLoginError(error) : "Kunne ikke sende koden.";
-    ui.notice = error ? "" : "Skriv koden fra e-posten her. Ikke åpne lenken i en annen fane.";
+    ui.error = "";
+    ui.notice = "Sender koden …";
+    render();
+    try {
+      const captcha = await captchaToken();
+      const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: true, captchaToken: captcha } });
+      ui.codeSent = !error;
+      ui.error = error ? sendCodeError(error) : "";
+      ui.notice = error ? "" : "Skriv koden fra e-posten her. Ikke åpne lenken i en annen fane.";
+    } catch (error) {
+      ui.notice = "";
+      ui.error = sendCodeError(error);
+    } finally {
+      ui.busy = false;
+    }
     render();
     return;
   }
   const token = document.querySelector("#login-code")?.value.trim() || "";
-  const { error } = await client.auth.verifyOtp({ email: ui.pendingEmail, token, type: "email" });
-  if (error) {
-    ui.error = "Koden stemte ikke. Be om en ny og prøv igjen.";
+  ui.busy = true;
+  try {
+    const { error } = await client.auth.verifyOtp({ email: ui.pendingEmail, token, type: "email" });
+    if (error) {
+      ui.error = verifyCodeError(error);
+      render();
+    }
+  } catch (error) {
+    ui.error = verifyCodeError(error);
     render();
+  } finally {
+    ui.busy = false;
   }
 }
 
@@ -1513,7 +1554,8 @@ async function signIn(action) {
 // med en feil som nevner captcha. Er den ikke på ennå, virker innloggingen som før.
 const TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 let turnstileScript = null;
-let captchaPending = null;
+// Kallene står i kø. Hvert kall får sitt eget token, fordi Supabase bare godtar et token én gang (CODE-03).
+let captchaQueue = Promise.resolve();
 
 function loadTurnstile() {
   if (window.turnstile) return Promise.resolve(window.turnstile);
@@ -1537,14 +1579,9 @@ function loadTurnstile() {
 function captchaToken() {
   const sitekey = String(window.FUGL_CONFIG?.turnstileSiteKey || "").trim();
   if (!sitekey) return Promise.resolve(undefined);
-  if (!captchaPending) {
-    captchaPending = solveCaptcha(sitekey)
-      .catch(() => undefined)
-      .finally(() => {
-        captchaPending = null;
-      });
-  }
-  return captchaPending;
+  const next = captchaQueue.then(() => solveCaptcha(sitekey)).catch(() => undefined);
+  captchaQueue = next;
+  return next;
 }
 
 async function solveCaptcha(sitekey) {
@@ -1663,7 +1700,9 @@ async function switchFamily(id) {
   await queueRefresh();
 }
 
-// En kode for et barn eller en voksen. Den vises én gang og gjelder i 15 minutter.
+// En kode for et barn eller en voksen. Den vises én gang. En kode for et barn gjelder i 15 minutter,
+// en kode for en voksen i 5 (SEC-11). Den som bruker en kode for en voksen, blir forelder og ser alt,
+// så appen spør først.
 async function makeCode(who) {
   if (ui.busy || !familyId()) return;
   const parent = who === "parent";
@@ -1673,6 +1712,7 @@ async function makeCode(who) {
     render();
     return;
   }
+  if (parent && !confirm("Den som bruker koden, blir forelder og ser alt i familien. Koden gjelder i 5 minutter. Lag koden?")) return;
   ui.busy = true;
   try {
     const params = parent ? { p_family: familyId(), p_role: "parent" } : { p_family: familyId(), p_role: "child", p_child: child.id };

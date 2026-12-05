@@ -12,7 +12,8 @@ insert into auth.users (id, email, email_confirmed_at) values
   ('cccccccc-0000-0000-0000-000000000004', null, null),
   ('cccccccc-0000-0000-0000-000000000005', 'to@forelder.no', now()),
   ('cccccccc-0000-0000-0000-000000000006', 'barn@epost.no', now()),
-  ('cccccccc-0000-0000-0000-000000000007', null, null);
+  ('cccccccc-0000-0000-0000-000000000007', null, null),
+  ('cccccccc-0000-0000-0000-000000000008', 'invitert@barn.no', now());
 
 -- Uten innlogging kan ingenting av dette brukes.
 set role anon;
@@ -73,6 +74,14 @@ select test.ok((select count(*) from public.chores) = 0, 'Den nye familien har i
 select test.ok((select count(*) from public.children) = 1, 'Kim ser bare barnet i sin familie');
 select public.create_family('Familien To', 'Kim', 'Ola');
 select public.create_family('Familien Tre', 'Kim', 'Per');
+-- SEC-13: Kim kan ikke gi bort en familie eller endre datoen for å komme under grensen.
+update public.families set created_by = null, created_at = '2000-01-01' where id = (select verdi from ny where navn = 'familie');
+update public.families set created_by = 'cccccccc-0000-0000-0000-000000000005' where name = 'Familien To';
+select test.ok((select count(*) from public.families where created_by = 'cccccccc-0000-0000-0000-000000000001') = 3,
+  'Kim kan ikke endre hvem som opprettet familiene');
+select test.ok((select created_at > '2001-01-01' from public.families where id = (select verdi from ny where navn = 'familie')),
+  'Kim kan ikke endre når familien ble opprettet');
+update public.families set name = 'Familien Ny' where id = (select verdi from ny where navn = 'familie');
 select test.throws_with($$select public.create_family('Familien Fire', 'Kim', 'Mia')$$, 'høyst 3 familier', 'Kim oppretter en fjerde familie');
 reset role;
 select test.logout();
@@ -108,6 +117,13 @@ select test.ok(not exists (select 1 from public.join_codes j join ny on j.code_h
   'Koden står ikke i databasen, bare en hash');
 select test.ok((select count(*) from public.join_codes where code_hash in (select public.code_hash(public.normalize_code(verdi)) from ny)) = 5,
   'Hashen av hver kode er lagret');
+-- SEC-11: en kode for en voksen gjelder i 5 minutter, en kode for et barn i 15.
+select test.ok((select expires_at - created_at from public.join_codes
+  where code_hash = public.code_hash(public.normalize_code((select verdi from ny where navn = 'forelderkode')))) = interval '5 minutes',
+  'En kode for en voksen gjelder i 5 minutter');
+select test.ok((select expires_at - created_at from public.join_codes
+  where code_hash = public.code_hash(public.normalize_code((select verdi from ny where navn = 'barnekode')))) = interval '15 minutes',
+  'En kode for et barn gjelder i 15 minutter');
 
 -- Nils i f-1 kan ikke lage koder for den nye familien.
 set role authenticated;
@@ -165,10 +181,21 @@ select test.logout();
 select test.ok((select used_at from public.join_codes where code_hash = public.code_hash(public.normalize_code((select verdi from ny where navn = 'forelderkode')))) is null,
   'Koden for en voksen er ikke brukt opp');
 
--- En voksen med e-post blir med som forelder.
+-- En voksen med e-post blir med som forelder. De voksne som var der, får varsel (SEC-11).
+update public.adults set ntfy_topic = 'kim-emne' where family_id = (select verdi from ny where navn = 'familie');
+delete from test.ntfy;
 set role authenticated;
 select test.login('cccccccc-0000-0000-0000-000000000005');
 select test.ok((public.redeem_code((select verdi from ny where navn = 'forelderkode')) ->> 'role') = 'parent', 'Den andre voksne bruker koden');
+reset role;
+select test.logout();
+select test.ok((select count(*) from test.ntfy) = 1, 'Ett varsel når en ny forelder kommer inn med kode');
+select test.ok((select body ->> 'topic' from test.ntfy) = 'kim-emne', 'Varselet går til de voksne som var der');
+select test.ok((select body ->> 'message' from test.ntfy) like 'En ny forelder er med i Familien Ny med en kode fra Kim.%',
+  'Varselet sier hvilken familie og hvem som laget koden');
+select test.ok((select body ->> 'message' not like '%@%' from test.ntfy), 'Varselet har ikke e-posten');
+set role authenticated;
+select test.login('cccccccc-0000-0000-0000-000000000005');
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Den andre voksne beholder familien ved neste innlogging');
 select test.ok(public.family_role((select verdi from ny where navn = 'familie')) = 'parent', 'Den andre voksne er forelder');
 select test.ok((select role from public.allowed_emails where email = 'to@forelder.no') = 'parent', 'E-posten står i familielisten');
@@ -183,6 +210,7 @@ select test.logout();
 select test.ok(not exists (select 1 from public.members where user_id = 'cccccccc-0000-0000-0000-000000000004'), 'Telefonen er fjernet');
 
 -- Et barn med e-post blir med med kode og står i familielisten.
+delete from test.ntfy;
 set role authenticated;
 select test.login('cccccccc-0000-0000-0000-000000000006');
 select test.ok((public.redeem_code((select verdi from ny where navn = 'barnekode-epost')) ->> 'ok')::boolean, 'Et barn med e-post bruker koden');
@@ -193,6 +221,27 @@ select test.logout();
 select test.ok(
   (select role || '|' || child_id from public.allowed_emails where email = 'barn@epost.no') = 'child|' || (select verdi from ny where navn = 'barn'),
   'Barnets e-post står i familielisten med barnet');
+select test.ok((select count(*) from test.ntfy) = 0, 'En kode for et barn gir ikke varsel om ny forelder');
+
+-- SEC-11: et barn som er invitert med e-post og ser en kode for en voksen, blir ikke forelder.
+insert into public.allowed_emails (family_id, email, role, display_name, child_id)
+  values ((select verdi from ny where navn = 'familie'), 'invitert@barn.no', 'child', 'Lea', (select verdi from ny where navn = 'barn'));
+set role authenticated;
+select test.login('cccccccc-0000-0000-0000-000000000001');
+insert into ny select 'forelderkode2', public.create_join_code((select verdi from ny where navn = 'familie'), 'parent') ->> 'code';
+reset role;
+select test.logout();
+set role authenticated;
+select test.login('cccccccc-0000-0000-0000-000000000008');
+select test.ok((public.redeem_code((select verdi from ny where navn = 'forelderkode2')) ->> 'message') like 'E-posten står som barn%',
+  'Et invitert barn kan ikke bruke en kode for en voksen');
+select test.ok(public.family_role((select verdi from ny where navn = 'familie')) is null, 'Barnet ble ikke med som forelder');
+reset role;
+select test.logout();
+select test.ok((select role from public.allowed_emails where email = 'invitert@barn.no') = 'child', 'E-posten står fortsatt som barn');
+select test.ok((select used_at is null from public.join_codes
+  where code_hash = public.code_hash(public.normalize_code((select verdi from ny where navn = 'forelderkode2')))),
+  'Koden kan fortsatt brukes av den voksne');
 
 -- Et barn kan ikke lage koder eller fjerne telefoner.
 set role authenticated;
@@ -213,12 +262,12 @@ select test.ok(not (public.redeem_code((select verdi from ny where navn = 'gamme
 reset role;
 select test.logout();
 
--- Høyst 20 koder per familie i døgnet. Kim har laget 5.
+-- Høyst 20 koder per familie i døgnet. Kim har laget 6.
 set role authenticated;
 select test.login('cccccccc-0000-0000-0000-000000000001');
 do $$
 begin
-  for n in 1..15 loop
+  for n in 1..14 loop
     perform public.create_join_code((select verdi from ny where navn = 'familie'), 'parent');
   end loop;
 end $$;

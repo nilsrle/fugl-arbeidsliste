@@ -2430,7 +2430,9 @@ as $$
 $$;
 
 -- En forelder lager en kode for et barn i familien eller for en forelder. Koden har 10 tegn fra 32
--- (50 biter tilfeldighet), gjelder i 15 minutter og kan brukes én gang. Høyst 20 koder per familie i døgnet.
+-- (50 biter tilfeldighet) og kan brukes én gang. Høyst 20 koder per familie i døgnet. En kode for et barn
+-- gjelder i 15 minutter. En kode for en voksen gir full tilgang til familien, og gjelder fra 1.15.0 bare
+-- i 5 minutter (SEC-11).
 create or replace function public.create_join_code(p_family text, p_role text, p_child text default null)
 returns jsonb
 language plpgsql
@@ -2442,11 +2444,12 @@ declare
   alphabet constant text := '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
   code text := '';
   pos int;
-  until timestamptz := now() + interval '15 minutes';
+  until timestamptz;
 begin
   if not public.is_parent(p_family) then
     raise exception 'bare en forelder kan lage en kode';
   end if;
+  until := now() + case when p_role = 'parent' then interval '5 minutes' else interval '15 minutes' end;
   if p_role is null or p_role not in ('parent', 'child') then
     raise exception 'velg hvem koden er for';
   end if;
@@ -2475,7 +2478,8 @@ $$;
 
 -- Bruker en kode. Returnerer { ok, message } eller { ok, family_id, role } og kaster ikke, så et feil
 -- forsøk blir lagret. Høyst 10 feil forsøk per konto i timen, og 300 til sammen på ti minutter.
--- En kode for en forelder krever en bekreftet e-post: e-posten legges i familielisten.
+-- En kode for en forelder krever en bekreftet e-post: e-posten legges i familielisten, og de voksne i
+-- familien får varsel (fra 1.15.0, SEC-11). Varselet har familiens navn og hvem som laget koden, ikke e-posten.
 -- En kode for et barn: med e-post legges den i familielisten som barnets konto. Uten e-post (logget
 -- inn med kode) blir telefonen med i familien som barnet (via = 'code').
 create or replace function public.redeem_code(p_code text)
@@ -2491,6 +2495,8 @@ declare
   user_email text;
   confirmed timestamptz;
   kid_name text;
+  fam_name text;
+  maker text;
   wrong constant text := 'Koden er feil, brukt eller for gammel. Be en voksen om en ny kode.';
 begin
   if uid is null then
@@ -2523,11 +2529,33 @@ begin
       return jsonb_build_object('ok', false, 'message',
         'En kode for en voksen må brukes av en konto med e-post. Logg inn med Google eller e-post, og prøv igjen.');
     end if;
+    -- SEC-11: et barn som har sett koden, blir ikke forelder. Står e-posten som barn i familien, brukes
+    -- ikke koden, og den kan fortsatt brukes av den voksne.
+    if exists (select 1 from public.allowed_emails
+               where family_id = jc.family_id and lower(email) = user_email and role = 'child') then
+      return jsonb_build_object('ok', false, 'message',
+        'E-posten står som barn i familien. Be en forelder endre den under Mer → Konto og personvern.');
+    end if;
     insert into public.allowed_emails (family_id, email, role, display_name)
       values (jc.family_id, user_email, 'parent', '')
       on conflict (family_id, email) do update set role = 'parent', child_id = null;
     insert into public.members (user_id, family_id, email, role, display_name, via)
       values (uid, jc.family_id, user_email, 'parent', '', 'email');
+    -- Den nye forelderen har ikke emne ennå, så varselet går bare til de som var der fra før.
+    select name into fam_name from public.families where id = jc.family_id;
+    select nullif(btrim(display_name), '') into maker
+      from public.members where user_id = jc.created_by and family_id = jc.family_id;
+    perform public.send_ntfy(
+      array(
+        select a.ntfy_topic from public.adults a
+        where a.family_id = jc.family_id and a.ntfy_topic <> ''
+        order by a.position, a.id
+      ),
+      'Ny forelder',
+      format('En ny forelder er med i %s med en kode%s. Var det ikke meningen, fjern kontoen under Mer → Konto og personvern.',
+        coalesce(fam_name, 'familien'), case when maker is null then '' else format(' fra %s', maker) end),
+      'warning'
+    );
   else
     select name into kid_name from public.children where id = jc.child_id;
     if user_email is not null then
@@ -2882,6 +2910,30 @@ create trigger guard_family_deletion
   before update on public.families
   for each row execute function public.guard_family_deletion();
 
+-- SEC-13 (fra 1.15.0): hvem som opprettet familien og når, endres ikke fra appen. Ellers kunne en forelder
+-- gi bort en familie (created_by) og opprette flere enn create_family tillater. SQL Editor og Supabase selv
+-- (uten innlogget bruker) kan endre dem, for eksempel når en konto slettes og created_by blir null.
+create or replace function public.guard_family_creator()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null then
+    return new;
+  end if;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_family_creator on public.families;
+create trigger guard_family_creator
+  before update on public.families
+  for each row execute function public.guard_family_creator();
+
 -- Postgres lar alle (public) kalle nye funksjoner, og Supabase gir i tillegg anon rett til dem.
 -- Ingen av disse skal kunne kalles uten innlogging. Triggerfunksjonene kan ikke kalles direkte.
 revoke execute on function public.member_role() from public, anon;
@@ -2950,6 +3002,6 @@ revoke all on public.join_codes, public.code_attempts, public.deleted_members fr
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
 -- notify sier om pg_net finnes, så foreldrene får beskjed hvis varslene fra databasen ikke kan sendes.
 insert into public.schema_version (id, version, notify)
-  values (true, '1.14.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
+  values (true, '1.15.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
   on conflict (id) do update set version = excluded.version, notify = excluded.notify, updated_at = now();
 
