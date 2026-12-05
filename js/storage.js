@@ -358,7 +358,7 @@ export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjone
 
 // Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
 // schema.sql. js/storage.test.js sjekker at de er like.
-export const DB_VERSION = "1.12.0";
+export const DB_VERSION = "1.13.0";
 
 // Versjonen i databasen og om den kan sende varsler (notify, fra 1.9.0).
 // version "" betyr at tabellen mangler (eldre enn 1.7.0), og null at den ikke kunne leses.
@@ -516,6 +516,13 @@ export async function saveCloud(client, beforeState, afterState) {
 export async function approveCloud(client, payout, ids) {
   const { error } = await client.rpc("approve_week", { p_payout: payoutToRow(payout), p_ids: [...ids] });
   return { error: error || null };
+}
+
+// Tilbakesendingen lagres samlet av send_back (fra 1.13.0, FUGL-02): oppgavene og uken, med samme lås
+// på uken som approve_week. Venter ikke alle oppgavene lenger, avviser databasen hele tilbakesendingen.
+export async function sendBackCloud(client, periodId, ids, note) {
+  const { data, error } = await client.rpc("send_back", { p_period: periodId, p_ids: [...ids], p_note: note });
+  return { data: data || null, error: error || null };
 }
 
 // Funksjonen finnes ikke før schema.sql er kjørt på nytt.

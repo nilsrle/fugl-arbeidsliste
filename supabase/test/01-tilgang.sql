@@ -42,12 +42,13 @@ select test.throws($$select public.remove_code_member('f-1', '11111111-1111-1111
 select test.throws($$select public.normalize_code('a')$$, 'anon kaller normalize_code');
 select test.throws($$select public.code_hash('a')$$, 'anon kaller code_hash');
 select test.throws($$select public.restore_family('f-1')$$, 'anon kaller restore_family');
+select test.throws($$select public.send_back('x', array['y'], 'Gjør det igjen')$$, 'anon kaller send_back');
 select test.throws('select public.purge_deleted_families()', 'anon kaller purge_deleted_families');
 select test.throws('select count(*) from public.deleted_members', 'anon leser medlemskapene i slettede familier');
 reset role;
 select test.logout();
 
--- Innlogget, men ikke i familielisten.
+-- Innlogget, men ikke i familielisten. 13-tilbakesending.sql sjekker send_back for Fremmed.
 set role authenticated;
 select test.login('33333333-3333-3333-3333-333333333333');
 select test.ok((public.claim_membership() ->> 'ok')::boolean = false, 'Fremmed får ingen rolle');

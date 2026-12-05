@@ -66,6 +66,7 @@ import {
   missingChoreAmount,
   outdatedDatabase,
   approveCloud,
+  sendBackCloud,
   codeLoginError,
   databaseWarning,
   missingFunction,
@@ -1337,13 +1338,14 @@ async function onAction(button) {
   }
 }
 
-// I skyen lagrer approve_week oppgavene, bonusen, uken og utbetalingen i én transaksjon.
-// Før schema.sql er kjørt på nytt, finnes ikke funksjonen. Da lagres det som før.
-async function saveApproval(before, approval) {
-  if (mode !== "cloud" || role() !== "parent" || !approval) return persist(before);
+// I skyen lagres en vurdering samlet i databasen, med lås på uken (FUGL-02): approve_week lagrer
+// oppgavene, bonusen, uken og utbetalingen, og send_back oppgavene og uken. Den vanlige lagringen
+// brukes ikke, så en gammel skjerm kan ikke overskrive en vurdering. Mangler funksjonen, er databasen
+// ikke oppdatert, og ingenting lagres. call gjør kallet og gir { error }.
+async function saveReview(before, call) {
+  if (mode !== "cloud" || role() !== "parent") return persist(before);
   quietUntil = Date.now() + 4000;
-  const { error } = await approveCloud(client, approval.payout, approval.instances.map((item) => item.id));
-  if (error && missingFunction(error)) return persist(before);
+  const { error } = await call();
   if (error) {
     quietUntil = 0;
     // Ingenting er lagret. Uken lastes på nytt, så forelderen ser det som gjelder nå.
@@ -1352,16 +1354,16 @@ async function saveApproval(before, approval) {
       loadedDay = today();
       remember();
     } catch {
-      // commit viser uken slik den var før godkjenningen.
+      // commit viser uken slik den var før vurderingen.
     }
-    const text = outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message);
+    const text = outdatedDatabase(error) || missingFunction(error) ? OUTDATED_DATABASE : sentence(error.message);
     throw new Error(`${text} ${identityLine()}`);
   }
   try {
     state = await reloadCloud();
     loadedDay = today();
   } catch {
-    // Godkjenningen er lagret. Den lokale kopien er den samme, så den blir stående.
+    // Vurderingen er lagret. Den lokale kopien er den samme, så den blir stående.
   }
   remember();
 }
@@ -1396,15 +1398,18 @@ async function approveWeek(periodId, thanks) {
     ];
   }, async () => {
     for (const [list, message] of messages) await tell(list, message);
-  }, (before) => saveApproval(before, approval));
+  }, (before) => saveReview(before, () => approveCloud(client, approval.payout, approval.instances.map((item) => item.id))));
 }
 
+// Varselet til barnet sendes først når tilbakesendingen er lagret.
 async function sendBackItems(periodId, ids, note) {
   let message = null;
   let topic = null;
+  let sent = null;
   await commit(async () => {
     const result = sendBack(state, periodId, ids, note, today());
     if (!changed(result)) return false;
+    sent = { ids: result.instances.map((item) => item.id), note: result.note };
     const child = planFor(state, state.periods[periodId]);
     const weekItems = state.instances.filter((item) => item.periodId === periodId);
     const names = result.instances.map((item) => occurrenceLabel(item, weekItems, state.chores)).join(", ");
@@ -1414,7 +1419,7 @@ async function sendBackItems(periodId, ids, note) {
     message = { title: "Se på oppgaven igjen", body: `${result.note}\n\nGjelder: ${names}.${ending}`, tags: "pencil" };
   }, async () => {
     if (message) await tell([topic], message);
-  });
+  }, (before) => saveReview(before, () => sendBackCloud(client, periodId, sent.ids, sent.note)));
 }
 
 function confirmSubmit(periodId) {

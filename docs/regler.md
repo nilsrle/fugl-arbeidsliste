@@ -76,6 +76,8 @@ En forelder sender én oppgave tilbake om gangen, med en beskjed til akkurat den
 
 Sender forelderen tilbake etter at uken er over, heter knappen «Avvis», og oppgaven blir «ikke gjort». Den gir ingen penger og flyttes ikke.
 
+En tilbakesending gjelder bare oppgaver som fortsatt venter. Har en annen forelder godkjent eller sendt tilbake oppgaven etter at Godkjenn ble åpnet, lagres ingenting, og forelderen får beskjed om at uken er endret. En godkjent oppgave, og en oppgave som ble «ikke gjort», kan ikke åpnes igjen eller få nytt beløp. Barnet får varsel om tilbakesendingen først når den er lagret.
+
 ## Penger
 
 - Hver oppgave har sitt eget kronebeløp.

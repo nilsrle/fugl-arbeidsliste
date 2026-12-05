@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveMission, approvePending, blankState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
+import { approveMission, approvePending, blankState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, sendBack, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
 import { EXPORT_FORMAT, exportFamily, payoutsCsv, stateFromTables, tablesFromState } from "./map.js";
 import { readFileSync } from "node:fs";
-import { DB_VERSION, approveCloud, codeLoginError, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll } from "./storage.js";
+import { DB_VERSION, approveCloud, codeLoginError, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll, sendBackCloud } from "./storage.js";
 
 // En familie i skyen. Alt appen lagrer, hører til den.
 function familyState(day = "2026-12-02") {
@@ -162,6 +162,38 @@ test("godkjenningen sendes samlet til approve_week med oppgavene forelderen så"
   assert.equal(missingFunction({ code: "PGRST202", message: "Could not find the function public.approve_week(p_ids, p_payout) in the schema cache" }), true);
 });
 
+test("tilbakesendingen sendes samlet til send_back, ikke som vanlig lagring (FUGL-02)", async () => {
+  const state = familyState("2026-12-15");
+  const period = state.periods["fugl_2026-12-11"];
+  for (const instance of state.instances.filter((item) => item.periodId === period.id).slice(0, 2)) {
+    toggleInstance(state, instance.id);
+  }
+  assert.equal(submitWeek(state, period.id, "2026-12-15").ok, true);
+  const before = structuredClone(state);
+  const result = sendBack(state, period.id, [state.instances.find((item) => item.periodId === period.id && item.status === "pending").id], "  Gjør det på nytt ", "2026-12-15");
+  assert.equal(result.ok, true);
+  const calls = [];
+  const client = {
+    rpc(name, args) {
+      calls.push({ name, args });
+      return Promise.resolve({ data: { missed: false }, error: null });
+    },
+    from() {
+      throw new Error("Tilbakesendingen skal ikke skrive i tabellene direkte");
+    },
+  };
+  const ids = result.instances.map((item) => item.id);
+  assert.deepEqual(await sendBackCloud(client, period.id, ids, result.note), { data: { missed: false }, error: null });
+  assert.deepEqual(calls, [{ name: "send_back", args: { p_period: period.id, p_ids: ids, p_note: "Gjør det på nytt" } }]);
+  // Den vanlige lagringen ville sendt det samme som endringer i tabellene. Den brukes ikke for tilbakesending.
+  assert.ok(planCloudSave(before, state).instances.patches.some((item) => ids.includes(item.id)));
+
+  const refused = { code: "P0001", message: "uken er endret siden du åpnet den. Se over og prøv på nytt" };
+  const failing = { rpc: () => Promise.resolve({ data: null, error: refused }) };
+  assert.deepEqual(await sendBackCloud(failing, period.id, ids, result.note), { data: null, error: refused });
+  assert.equal(missingFunction({ code: "PGRST202", message: "Could not find the function public.send_back(p_ids, p_note, p_period) in the schema cache" }), true);
+});
+
 test("versjonen i databasen er den samme som appen trenger, og en eldre gir beskjed", async () => {
   const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
   const set = schema.match(/insert into public\.schema_version \(id, version, notify\)\s+values \(true, '([^']+)'/);
@@ -172,11 +204,11 @@ test("versjonen i databasen er den samme som appen trenger, og en eldre gir besk
   assert.equal(olderVersion("1.7.0", "1.7.0"), false);
   assert.equal(olderVersion("1.10.0", "1.7.0"), false);
   assert.equal(olderVersion("2.0", "1.7.0"), false);
-  assert.equal(databaseWarning("1.12.0"), "");
   assert.equal(databaseWarning("1.13.0"), "");
+  assert.equal(databaseWarning("1.14.0"), "");
   assert.equal(databaseWarning(null), "");
-  assert.match(databaseWarning("1.11.0"), /på versjon 1\.11\.0.*trenger 1\.12\.0.*schema\.sql/);
-  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.12\.0/);
+  assert.match(databaseWarning("1.12.0"), /på versjon 1\.12\.0.*trenger 1\.13\.0.*schema\.sql/);
+  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.13\.0/);
   assert.match(databaseWarning(""), /eldre enn 1\.7\.0/);
 
   const answer = (result) => ({ from: () => ({ select: () => ({ limit: async () => result }) }) });

@@ -10,6 +10,16 @@ GitHub Pages publiserer bare appen (FUGL-01):
 - Bygget stopper hvis en side, manifestet, `sw.js` eller et skript peker på en fil som ikke er med. `scripts/build-site.test.mjs` sjekker det, og at README, SQL og tester ikke kommer med.
 - Dokumentasjonen bruker et oppdiktet barn, en oppdiktet familie og oppdiktede datoer i eksemplene på ukeplanen. Filene som ble publisert før, ligger fortsatt i Git-historikken.
 
+Godkjenning og tilbakesending fra to telefoner (FUGL-02):
+
+- «Send tilbake» og «Avvis» lagres av den nye databasefunksjonen `send_back`, med samme lås på uken som `approve_week`. Den sjekker at den som sender, er forelder i familien, og at alle oppgavene fortsatt venter. Har en annen forelder godkjent eller sendt tilbake i mellomtiden, lagres ingenting, appen laster uken på nytt og sier at uken er endret. Før gikk tilbakesendingen gjennom den vanlige lagringen, som ikke sjekket hva som var lagret, så en godkjent oppgave kunne bli åpen igjen mens utbetalingen sto.
+- `approve_week` godkjenner bare oppgaver som fortsatt venter når de lagres. Sender en annen telefon tilbake samtidig, stopper godkjenningen i stedet for å godkjenne over den.
+- Den vanlige lagringen kan ikke lenger endre status, beløp eller uke på en godkjent oppgave, åpne en oppgave som er «ikke gjort», eller godkjenne. Bare `approve_week` og `send_back` endrer en vurdering (`guard_instance` og flagget `fugl.review`).
+- Mangler `approve_week` eller `send_back` i databasen, lagrer appen ikke lenger med den vanlige lagringen. Den sier at databasen ikke er oppdatert.
+- Barnet får varsel om tilbakesendingen bare når den er lagret, som før.
+- Nye databasetester i `13-tilbakesending.sql` med den oppdiktede familien Fjell: tilgang, gyldig tilbakesending, begge rekkefølgene, uke som er over, vanlig lagring som prøver å overstyre, og at godkjente oppgaver og utbetalinger stemmer. `supabase/test/samtidig/` kjører to tilkoblinger samtidig, der den ene holder en lås. Prøvemodus lagrer som før.
+- `schema.sql` må kjøres i Supabase → SQL Editor **før** appen publiseres. 1.12.0 av appen virker med den nye databasen. Med den gamle databasen kan 1.13.0 av appen ikke sende tilbake.
+
 ## 1.12.0 – 2026-12-05
 
 Sletting av en familie kan angres i sju dager, og telefonen laster ned alt familien har før noe slettes (DATA-03 i `CODE_REVIEW.md`). Den nye kodegjennomgangen av 1.11.0 er med.

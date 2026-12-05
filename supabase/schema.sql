@@ -521,7 +521,32 @@ as $$
 declare
   chore public.chores%rowtype;
 begin
-  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null then
+    return new;
+  end if;
+  if public.is_parent(new.family_id) then
+    -- FUGL-02: Bare approve_week godkjenner, og send_back sender tilbake. De setter fugl.review til uken.
+    -- Den vanlige lagringen fra en gammel skjerm kan ikke endre en oppgave som er godkjent eller ikke
+    -- gjort, og kan ikke godkjenne selv. Da ville oppgaven og utbetalingen sagt hver sin ting.
+    if coalesce(current_setting('fugl.review', true), '') = new.period_id then
+      return new;
+    end if;
+    if tg_op = 'INSERT' then
+      if new.status = 'approved' then
+        raise exception 'bare «Godkjenn» i appen kan godkjenne en oppgave';
+      end if;
+      return new;
+    end if;
+    if old.status = 'approved' and (new.status is distinct from old.status
+        or new.amount_kr is distinct from old.amount_kr or new.period_id is distinct from old.period_id) then
+      raise exception 'oppgaven er allerede godkjent. Last inn siden på nytt';
+    end if;
+    if new.status = 'approved' and old.status is distinct from 'approved' then
+      raise exception 'bare «Godkjenn» i appen kan godkjenne en oppgave. Last inn siden på nytt';
+    end if;
+    if old.status = 'missed' and new.status is distinct from old.status then
+      raise exception 'oppgaven er avsluttet. Last inn siden på nytt';
+    end if;
     return new;
   end if;
   if not public.sees_child(new.child_id) then
@@ -2121,6 +2146,7 @@ declare
   who text := p_payout->>'payer';
   note text := nullif(btrim(coalesce(p_payout->>'thanks', '')), '');
   lines jsonb := p_payout->'detail';
+  changed int;
 begin
   select * into per from public.periods where id = p_payout->>'period_id' for update;
   if not found or not public.is_parent(per.family_id) then
@@ -2137,7 +2163,16 @@ begin
     raise exception 'uken er endret siden du åpnet den. Se over og godkjenn på nytt';
   end if;
 
-  update public.chore_instances set status = 'approved', review_note = null where id = any(waiting);
+  -- Samme lås som send_back: uken over. Ble en oppgave endret etter at listen ble lest, stopper
+  -- godkjenningen i stedet for å godkjenne noe som ikke venter lenger (FUGL-02).
+  perform set_config('fugl.review', per.id, true);
+  update public.chore_instances set status = 'approved', review_note = null
+    where id = any(waiting) and status = 'pending';
+  get diagnostics changed = row_count;
+  if changed <> cardinality(waiting) then
+    raise exception 'uken er endret siden du åpnet den. Se over og godkjenn på nytt';
+  end if;
+  perform set_config('fugl.review', '', true);
 
   -- Bonusen gis én gang per uke, når nok oppgaver er godkjent (bonusFor).
   select count(*) into approved_count from public.chore_instances where period_id = per.id and status = 'approved';
@@ -2169,6 +2204,62 @@ begin
     false, null, now(), left(note, 200)
   )
   on conflict (id) do nothing;
+end;
+$$;
+
+-- Send tilbake (fra 1.13.0, FUGL-02). En forelder sender én eller flere oppgaver som venter, tilbake
+-- med en beskjed. Samme lås på uken som approve_week, så en godkjenning og en tilbakesending fra to
+-- telefoner aldri blandes: den som kommer sist, ser at uken er endret, og ingenting lagres.
+-- Er uken ikke over, blir oppgaven åpen igjen, og barnet kan rette og sende inn på nytt. Er den over,
+-- blir oppgaven «Ikke gjort» og gir ingen penger. sendBack i js/logic.js har de samme reglene.
+-- Returnerer {"missed": true} når uken er over.
+create or replace function public.send_back(p_period text, p_ids text[], p_note text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  per public.periods%rowtype;
+  wanted text[];
+  note text := btrim(coalesce(p_note, ''));
+  over boolean;
+  changed int;
+begin
+  select * into per from public.periods where id = p_period for update;
+  if not found or not public.is_parent(per.family_id) then
+    raise exception 'bare en forelder kan sende tilbake';
+  end if;
+  if note = '' then
+    raise exception 'skriv én konkret beskjed';
+  end if;
+  if char_length(note) > 2000 then
+    raise exception 'beskjeden kan ha høyst 2000 tegn';
+  end if;
+  select coalesce(array_agg(distinct x order by x), '{}') into wanted from unnest(coalesce(p_ids, '{}')) x;
+  if cardinality(wanted) = 0 then
+    raise exception 'velg oppgaven som må gjøres på nytt';
+  end if;
+  -- Alle oppgavene må være i uken og fortsatt vente. Er en godkjent, sendt tilbake eller endret
+  -- av en annen, er skjermen gammel.
+  if (select count(*) from public.chore_instances where period_id = per.id and id = any(wanted) and status = 'pending')
+      <> cardinality(wanted) then
+    raise exception 'uken er endret siden du åpnet den. Se over og prøv på nytt';
+  end if;
+
+  over := per.end_date < (now() at time zone 'Europe/Oslo')::date;
+  perform set_config('fugl.review', per.id, true);
+  update public.chore_instances
+    set status = case when over then 'missed' else 'open' end,
+        checked = false, criteria_done = '[]'::jsonb, submitted_on = null, review_note = note
+    where id = any(wanted) and period_id = per.id and status = 'pending';
+  get diagnostics changed = row_count;
+  if changed <> cardinality(wanted) then
+    raise exception 'uken er endret siden du åpnet den. Se over og prøv på nytt';
+  end if;
+  update public.periods set feedback = note, closed = over where id = per.id;
+  perform set_config('fugl.review', '', true);
+  return jsonb_build_object('missed', over);
 end;
 $$;
 
@@ -2815,6 +2906,7 @@ revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;
 revoke execute on function public.child_action(text, jsonb) from public, anon;
 revoke execute on function public.approve_week(jsonb, text[]) from public, anon;
+revoke execute on function public.send_back(text, text[], text) from public, anon;
 grant execute on function public.member_role() to authenticated, service_role;
 grant execute on function public.my_child_id() to authenticated, service_role;
 grant execute on function public.sees_child(text) to authenticated, service_role;
@@ -2826,6 +2918,7 @@ grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.maintain_periods() to authenticated, service_role;
 grant execute on function public.child_action(text, jsonb) to authenticated;
 grant execute on function public.approve_week(jsonb, text[]) to authenticated;
+grant execute on function public.send_back(text, text[], text) to authenticated;
 grant execute on function public.create_family(text, text, text) to authenticated;
 grant execute on function public.create_join_code(text, text, text) to authenticated;
 grant execute on function public.redeem_code(text) to authenticated;
@@ -2842,6 +2935,6 @@ revoke all on public.join_codes, public.code_attempts, public.deleted_members fr
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
 -- notify sier om pg_net finnes, så foreldrene får beskjed hvis varslene fra databasen ikke kan sendes.
 insert into public.schema_version (id, version, notify)
-  values (true, '1.12.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
+  values (true, '1.13.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
   on conflict (id) do update set version = excluded.version, notify = excluded.notify, updated_at = now();
 
