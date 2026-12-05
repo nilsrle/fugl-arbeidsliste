@@ -31,7 +31,15 @@ Barnets skjermer:
 - «Venter», «Sendt inn», «Venter på svar» og «Ikke betalt» er blå, ikke røde. Rødt betyr «ikke gjort» eller «send tilbake».
 - Meg har fuglen og neste antrekk øverst, så lommeboken, reiret, utbetalingene og påminnelsen. Før første hele uke står «Første hele uke gir fuglen et nytt antrekk: Sløyfe.» i stedet for «0 uker på rad, ingen hel uke». Reiret har en tekst om hva det betyr, og «tomt reir» er borte. Innloggingen og «Logg ut» står nederst.
 - Oppdrag viser tre eksempler før det første anbudet.
-- Forklaringen bak «?» ved «Slik virker uken» sier at også det som er huket av, gir 0 kr hvis uken går ut uten innsending.
+- Forklaringen bak «?» ved «Slik virker uken» sier hva som skjer med det som er huket av, hvis uken går ut uten innsending.
+
+Ny regel, som et valg per familie (P-10):
+
+- Mer → Familien har avkrysningen **Ved ukeslutt: send inn det som er huket av**. Den er av som standard, og da gjelder regelen som før: går uken ut uten Fullfør uke, gir alt 0 kr.
+- Med valget på sendes det som er huket av, med alle punktene, inn av seg selv dagen etter siste dag, som om barnet trykket Fullfør uke på siste dag. Det teller for uker på rad når det blir godkjent. Det som ikke er huket av, blir «ikke gjort» som før.
+- Regelen står både i `js/logic.js` (`forfeitOpen`) og i `maintain_periods` i `supabase/schema.sql`. Påminnelsen i GitHub Actions kaller `maintain_periods`, så innsendingen skjer selv om ingen åpner appen. Det sendes ikke eget varsel om den.
+- Valget lagres i `families.auto_submit`. Bare en forelder kan endre det.
+- «Send testvarsel» lagrer Varsler-skjemaet, der knappen står, så et nytt emne er med i testen.
 
 Godkjenning og takk:
 
@@ -53,9 +61,9 @@ Foreldrevisningen:
 Annet:
 
 - `PRODUCT_ANALYSIS.md` er rettet. Den sa at ingenting skjer i appen når uken godkjennes, men feiringen fantes allerede innen 18 timer. `CODE_REVIEW.md` viser hva som er rettet.
-- Nye tester: forhåndsvisningen av godkjenningen, takken, å sende én oppgave tilbake mens resten godkjennes, og at utbetalingen lagres før uken. Databasetestene sjekker takken, at en for lang takk avvises, at den står etter at `schema.sql` er kjørt på nytt, hvilke tabeller som er i sanntid, og at `members_user` er borte.
+- Nye tester: forhåndsvisningen av godkjenningen, takken, å sende én oppgave tilbake mens resten godkjennes, at utbetalingen lagres før uken, og innsending ved ukeslutt med og uten valget. Databasetestene sjekker takken, at en for lang takk avvises, at den står etter at `schema.sql` er kjørt på nytt, hvilke tabeller som er i sanntid, at `members_user` er borte, og ukeslutt med og uten `auto_submit` (`07-ukeslutt.sql`).
 - Hurtigbufferen er `fugl-v18`, og skriptene hentes som `?v=18`.
-- `schema.sql` må kjøres på nytt i Supabase → SQL Editor etter merge, for kolonnen `payouts.thanks` og endringene i sanntid. Til det er gjort, virker alt unntatt å lagre en takk. Den gir feilmelding.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor før merge (filen virker også med 1.5.0), for kolonnene `payouts.thanks` og `families.auto_submit`, den nye `maintain_periods` og endringene i sanntid. Har du kjørt den tidligere for 1.6.0, må den kjøres én gang til. Til det er gjort, gir det feilmelding å lagre en takk, og å lagre Familien eller Varsler under Mer.
 
 ## 1.5.0 – 2026-12-04
 

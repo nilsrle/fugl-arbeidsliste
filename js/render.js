@@ -441,7 +441,9 @@ function weekRules(vm, current, unchecked, failed, streak) {
     ${helpBox("uke", vm, [
       "En hel uke teller når alt er sendt inn innen siste dag i uken og godkjent.",
       "Det du har huket av, sendes til en forelder med Fullfør uke. Det som ikke er huket av, blir stengt og gir ingen penger.",
-      "Glemmer du å trykke før uken er over, stenges hele uken. Da gir heller ikke det du har huket av, penger.",
+      vm.state.settings?.autoSubmit
+        ? "Glemmer du å trykke, sendes det du har huket av, inn av seg selv når uken er over. Det som ikke er huket av, gir ingen penger."
+        : "Glemmer du å trykke før uken er over, stenges hele uken. Da gir heller ikke det du har huket av, penger.",
       "Neste uke starter med en helt ny liste. Ingenting blir med fra forrige uke.",
     ])}
     ${lines.map((line) => `<p class="tiny">${e(line)}</p>`).join("")}</section>`;
@@ -1068,6 +1070,9 @@ function settingsTab(vm) {
           ${adults.length > 1 ? `<button class="text-btn" type="button" data-action="remove-adult" data-id="${e(adult.id)}">Fjern ${e(adult.name)}</button>` : ""}
         </div>`).join("")}
       <label class="field"><span>Ny voksen. Skriv navnet og trykk Lagre.</span><input name="newAdult" maxlength="40" placeholder="Navn" autocomplete="off"></label>
+      <h3>Ukeslutt</h3>
+      <label class="checkline"><input name="autoSubmit" type="checkbox" aria-describedby="auto-submit-help" ${settings.autoSubmit ? "checked" : ""}> Ved ukeslutt: send inn det som er huket av</label>
+      <p class="tiny" id="auto-submit-help">Av: Glemmer barnet å trykke Fullfør uke, stenges hele uken og gir 0 kr. På: Det som er huket av, sendes inn på siste dag og venter på godkjenning. Resten gir 0 kr.</p>
       <button class="primary" type="submit">Lagre familien</button>
     </form>
     <section class="card">

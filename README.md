@@ -89,7 +89,9 @@ Knappen sender inn det hun har huket av, og stenger uken. Før noe er huket av, 
 - Neste uke starter med en helt ny liste. Ingenting blir med videre.
 - Hun kan ikke åpne de stengte oppgavene igjen selv.
 
-Hvis uken tar slutt uten at hun har trykket Fullfør uke, stenges den likevel. Da gir ingen av de åpne oppgavene penger, heller ikke om hun hadde huket dem av uten å sende inn.
+Hvis uken tar slutt uten at hun har trykket Fullfør uke, stenges den likevel. Som standard gir da ingen av de åpne oppgavene penger, heller ikke om hun hadde huket dem av uten å sende inn.
+
+En forelder kan slå på **Ved ukeslutt: send inn det som er huket av** under Mer → Familien. Valget gjelder alle barna i familien. Da sendes det hun har huket av, inn av seg selv dagen etter siste dag, som om hun trykket Fullfør uke på siste dag. Det teller også for uker på rad. En oppgave der et punkt mangler, sendes ikke inn. Det som ikke er huket av, blir «ikke gjort» og gir 0 kr, som før. Innsendingen skjer neste gang appen åpnes, eller når påminnelsen kjører i GitHub Actions. Det sendes ikke eget varsel om den. Oppgavene står under Godkjenn.
 
 En forelder sender én oppgave tilbake om gangen, med «Send tilbake» på raden og en beskjed til akkurat den oppgaven. Resten blir godkjent med knappen under:
 

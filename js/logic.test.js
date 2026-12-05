@@ -52,6 +52,8 @@ import {
   removeAdult,
   setPayerOverride,
   updateFamily,
+  updateSettings,
+  normalizeSettings,
   sendBack,
   sharedClaimer,
   setChildReminder,
@@ -214,6 +216,62 @@ test("en uke som ikke sendes inn, stenges når perioden er over", () => {
   assert.ok(fresh.every((item) => !item.checked));
   const late = sendBack(state, "fugl_2026-12-11", [bath.id], "For sent.", "2026-12-26");
   assert.equal(late.ok, false);
+});
+
+test("med innsending ved ukeslutt sendes det som er huket av, inn på siste dag", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  assert.equal(state.settings.autoSubmit, false);
+  updateSettings(state, { autoSubmit: true });
+  const period = state.periods["fugl_2026-12-11"];
+  const bath = task(state, "bad");
+  const hall = task(state, "gang");
+  toggleInstance(state, bath.id);
+  toggleCriterion(state, hall.id, "Sko på plass");
+  materialize(state, addDays(period.end, 1));
+  assert.equal(bath.status, "pending");
+  assert.equal(bath.submittedOn, period.end);
+  assert.equal(bath.checked, true);
+  assert.equal(hall.status, "missed");
+  assert.deepEqual(hall.criteriaDone, []);
+  assert.equal(period.closed, true);
+  assert.equal(approvalPreview(state, period.id).count, 1);
+  const approved = approvePending(state, period.id, addDays(period.end, 2), "2026-12-20T18:00:00Z");
+  assert.equal(approved.payout.choreKr, 80);
+  materialize(state, addDays(period.end, 3));
+  assert.equal(bath.status, "approved");
+});
+
+test("innsending ved ukeslutt gir streak når hele listen er huket av", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  updateSettings(state, { autoSubmit: true });
+  const period = state.periods["fugl_2026-12-11"];
+  for (const instance of [...state.instances]) toggleInstance(state, instance.id);
+  materialize(state, addDays(period.end, 1));
+  assert.equal(streakInfo(state, addDays(period.end, 1)).pendingWouldQualify, true);
+  approvePending(state, period.id, addDays(period.end, 1), "2026-12-19T09:00:00Z");
+  assert.equal(streakInfo(state, addDays(period.end, 1)).streak, 1);
+});
+
+test("innsending ved ukeslutt tar ikke med en oppgave der et punkt mangler", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  updateSettings(state, { autoSubmit: true });
+  const bath = task(state, "bad");
+  toggleInstance(state, bath.id);
+  // Skal ikke skje i appen, men databasen kan ha en slik rad.
+  bath.criteriaDone = bath.criteriaDone.slice(1);
+  materialize(state, "2026-12-19");
+  assert.equal(bath.status, "missed");
+  assert.equal(bath.checked, false);
+});
+
+test("valget om innsending ved ukeslutt er av med mindre det er slått på", () => {
+  assert.equal(normalizeSettings({}).autoSubmit, false);
+  assert.equal(normalizeSettings({ autoSubmit: "true" }).autoSubmit, false);
+  assert.equal(normalizeSettings({ autoSubmit: true }).autoSubmit, true);
+  const state = materialize(blankState(), "2026-12-15");
+  updateSettings(state, { autoSubmit: true });
+  updateSettings(state, { reminderHour: 19 });
+  assert.equal(state.settings.autoSubmit, true);
 });
 
 test("hele listen innen fristen gir streak, for sen uke bryter den", () => {

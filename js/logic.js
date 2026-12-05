@@ -11,9 +11,11 @@
  */
 
 // Det som gjelder hele familien. Samværsplan, bonus, betaler og barnets emne ligger på hvert barn.
+// autoSubmit: ved ukeslutt sendes det som er huket av, inn av seg selv. Av som standard.
 export const DEFAULT_SETTINGS = {
   reminderWeekday: 2,
   reminderHour: 18,
+  autoSubmit: false,
 };
 
 // De voksne i familien: de som betaler og får varsler. Mamma og Nils er standard, også i prøvemodus.
@@ -316,6 +318,7 @@ export function normalizeSettings(input = {}) {
   return {
     reminderWeekday: clampInt(input.reminderWeekday ?? DEFAULT_SETTINGS.reminderWeekday, 0, 6, 2),
     reminderHour: clampInt(input.reminderHour ?? DEFAULT_SETTINGS.reminderHour, 0, 23, 18),
+    autoSubmit: input.autoSubmit === true,
   };
 }
 
@@ -707,9 +710,24 @@ function ensureInstances(state, period) {
   }
 }
 
+// Huket av, med alle punktene sjekket. Bare det kan sendes inn.
+function readyToSubmit(instance) {
+  return instance.checked && instance.doneCriteria.every((item) => instance.criteriaDone.includes(item));
+}
+
+// Dagen etter siste dag stenges uken. Det som er åpent, blir «Ikke gjort» og gir ingen penger.
+// Har familien slått på autoSubmit, sendes det som er huket av, inn som om barnet trykket på siste dag.
+// maintain_periods i supabase/schema.sql gjør det samme. Endres regelen, må begge endres.
 function forfeitOpen(state, period) {
+  const autoSubmit = state.settings?.autoSubmit === true;
   for (const instance of state.instances) {
     if (instance.periodId !== period.id || instance.status !== "open") continue;
+    if (autoSubmit && readyToSubmit(instance)) {
+      instance.status = "pending";
+      instance.submittedOn = period.end;
+      instance.reviewNote = null;
+      continue;
+    }
     instance.status = "missed";
     instance.checked = false;
     instance.criteriaDone = [];

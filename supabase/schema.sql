@@ -194,6 +194,8 @@ create table if not exists public.families (
   created_at timestamptz not null default now()
 );
 -- Fra 1.5.0 ligger emnene til de voksne i public.adults. ntfy_nils og ntfy_mor brukes ikke lenger.
+-- Fra 1.6.0: auto_submit betyr at det som er huket av, sendes inn av seg selv ved ukeslutt. Av som standard.
+alter table public.families add column if not exists auto_submit boolean not null default false;
 
 -- De voksne i familien: de som betaler ukeslønnen og får varsler. Id-en gjelder i familien og står
 -- i children.payer_mode («nils» eller «alternate_nils»), periods.payer_override og payouts.payer.
@@ -1241,6 +1243,19 @@ begin
   perform set_config('fugl.trusted', '1', true);
 
   -- En innlogget bruker vedlikeholder bare sine egne familier. Service-nøkkelen og SQL Editor tar alle.
+  -- Har familien slått på auto_submit, sendes det som er huket av og har alle punktene sjekket, inn
+  -- som om barnet trykket på ukens siste dag. Resten blir «Ikke gjort». forfeitOpen i js/logic.js
+  -- gjør det samme. Endres regelen, må begge endres.
+  update public.chore_instances i
+    set status = 'pending', submitted_on = p.end_date, review_note = null
+    from public.periods p
+    join public.families f on f.id = p.family_id
+    where i.period_id = p.id and i.status = 'open' and i.checked and p.end_date < today and f.auto_submit
+      and not exists (
+        select 1 from jsonb_array_elements_text(i.done_criteria) needed
+        where not (i.criteria_done ? needed)
+      )
+      and (auth.uid() is null or public.is_member(p.family_id));
   update public.chore_instances i
     set status = 'missed', checked = false, criteria_done = '[]'::jsonb
     from public.periods p

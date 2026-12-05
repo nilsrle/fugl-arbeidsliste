@@ -1088,7 +1088,8 @@ async function onAction(button) {
   if (action === "test-notify") {
     try {
       const before = structuredClone(state);
-      if (!applySettingsForm(document.querySelector("[data-form=save-settings]"))) {
+      // Testvarselet lagrer skjemaet knappen står i, så nye emner er med.
+      if (!applySettingsForm(button.closest("form"))) {
         render();
         return;
       }
@@ -1361,6 +1362,7 @@ function readSettings(form) {
   return {
     reminderWeekday: field("reminderWeekday")?.value ?? state.settings.reminderWeekday,
     reminderHour: field("reminderHour")?.value ?? state.settings.reminderHour,
+    autoSubmit: field("autoSubmit") ? field("autoSubmit").checked : state.settings.autoSubmit,
   };
 }
 

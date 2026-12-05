@@ -215,7 +215,7 @@ test("loadCloud leser bare familien som er åpen", async () => {
           filters.push({ table, column, value });
           return query;
         },
-        maybeSingle: async () => ({ data: { id: "f-1", name: "Mamma og Nils", reminder_weekday: 3, reminder_hour: 19 }, error: null }),
+        maybeSingle: async () => ({ data: { id: "f-1", name: "Mamma og Nils", reminder_weekday: 3, reminder_hour: 19, auto_submit: true }, error: null }),
         range: async () => (table === "adults"
           ? { data: [{ family_id: "f-1", id: "mor", name: "Mamma", ntfy_topic: "m", position: 1 }, { family_id: "f-1", id: "nils", name: "Nils", ntfy_topic: "n", position: 0 }], error: null, count: 2 }
           : { data: [], error: null, count: 0 }),
@@ -227,6 +227,7 @@ test("loadCloud leser bare familien som er åpen", async () => {
   assert.equal(state.familyId, "f-1");
   assert.equal(state.familyName, "Mamma og Nils");
   assert.equal(state.settings.reminderHour, 19);
+  assert.equal(state.settings.autoSubmit, true);
   assert.deepEqual(state.adults.map((adult) => [adult.id, adult.name, adult.ntfyTopic]), [["nils", "Nils", "n"], ["mor", "Mamma", "m"]]);
   assert.deepEqual(filters.find((item) => item.table === "families"), { table: "families", column: "id", value: "f-1" });
   for (const table of ["adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "reminder_log", "allowed_emails", "missions"]) {
@@ -266,7 +267,7 @@ test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () =>
   assert.equal(taken.shared, true);
   assert.deepEqual(tables.dutyChecks, [{ id: "seng|ola|2026-12-02", duty_id: "seng", child_id: "ola", day: "2026-12-02", done: true }]);
   assert.deepEqual(tables.reminders, [{ child_id: "ola", day: "2026-12-01" }]);
-  assert.deepEqual(Object.keys(tables.settings).sort(), ["id", "name", "reminder_hour", "reminder_weekday"]);
+  assert.deepEqual(Object.keys(tables.settings).sort(), ["auto_submit", "id", "name", "reminder_hour", "reminder_weekday"]);
   assert.deepEqual(tables.adults.map((row) => row.id), ["nils", "mor"]);
   const back = stateFromTables({ ...tables, emails: tables.emails });
   assert.deepEqual(back.children, state.children);

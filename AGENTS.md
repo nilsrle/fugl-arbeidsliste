@@ -23,7 +23,8 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 - Streak er antall hele perioder på rad. Den gir ikke penger. Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker.
 - En hel uke betyr at alt i den ukens liste ble sendt inn innen periodens sluttdato og senere godkjent. Én «ikke gjort» bryter streaken.
 - «Fullfør uke» krever minst én avhuket oppgave. Avhukede blir `pending`. Uavhukede blir `missed` og gir 0 kr. De flyttes ikke til neste uke.
-- Tar perioden slutt uten innsending, blir åpne oppgaver `missed`, også om de var huket av.
+- Tar perioden slutt uten innsending, blir åpne oppgaver `missed`, også om de var huket av. Det er standard.
+- Har familien `autoSubmit` på (`families.auto_submit`, Mer → Familien), blir åpne oppgaver som er huket av med alle punktene `pending` med `submittedOn` lik periodens siste dag når perioden er over. Resten blir `missed`. Regelen står både i `forfeitOpen` i `js/logic.js` og i `maintain_periods` i `supabase/schema.sql`, og de må gi samme svar.
 - Neste periode bygges på nytt fra katalogen. Ingen carry-over.
 - En forelder sender én oppgave tilbake om gangen, med en beskjed til den oppgaven (`sendBack` med én id). Resten godkjennes samlet (`approvePending`). En valgfri takk (høyst `THANKS_MAX` = 200 tegn) lagres på utbetalingen, ikke på uken, og sendes ikke i varsler.
 - Beløp på noe som er sendt inn, godkjent eller stengt, endres ikke når katalogen endres. Åpne rader oppdateres med en gang.
@@ -44,7 +45,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 
 ## Flere barn
 
-- `children` har navn, ukeplan (`anchorDate`, `cycleDays`, `stayDays`), bonus, `payerMode`, egen påminnelse og `ntfyTopic`. Familiens rad i `families` har det som gjelder hele familien: navnet og standard påminnelse.
+- `children` har navn, ukeplan (`anchorDate`, `cycleDays`, `stayDays`), bonus, `payerMode`, egen påminnelse og `ntfyTopic`. Familiens rad i `families` har det som gjelder hele familien: navnet, standard påminnelse og `auto_submit` (`settings.autoSubmit`).
 
 ## De voksne
 
@@ -107,6 +108,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `supabase/test/04-oppdrag.sql` | Kari sender anbud. Forelder godkjenner med upsert, gir motbud og avslår. Barnet sier ja til motbud og trekker anbud. Oppdraget kommer i uken én gang. Svar fra en gammel skjerm og avlysning etter innsending avvises. Søsken ser ikke anbudene. |
 | `supabase/test/05-kontoer.sql` | En forelder kan ikke fjerne sin egen konto eller gjøre seg selv til barn, men kan endre navnet sitt og fjerne en annen forelder. SQL Editor kan alt, men ikke legge til en konto uten familie. |
 | `supabase/test/06-familier.sql` | Familien Berg (`f-2`) ved siden av `f-1`. Ingen familie ser eller rører den andres data, felles oppgaver blir i sin familie, ingen kan ta en id den andre familien kommer til å bruke, og Fugl er barn i begge familiene og sier hvilket barn hun er. |
+| `supabase/test/07-ukeslutt.sql` | Ukeslutt med og uten `auto_submit` i familiene Lund (`f-3`) og Dal (`f-4`), og at bare en forelder kan endre valget. |
 | `supabase/test/fixtures/schema-1.0.12.sql` | `schema.sql` fra 1.0.12, før det fantes flere barn. Bare for migreringstesten. Ikke endre den. |
 | `supabase/test/migrering/` | `01-gammel.sql` legger inn data og kontoer slik 1.0.12 hadde dem. `02-sjekk.sql` sjekker at alt er blitt Fugls og familien `f-1` etter at den nye `schema.sql` er kjørt. |
 | `supabase/test/99-etter-ny-kjoring.sql` | Kjøres etter at `schema.sql` er kjørt på nytt oppå data. Sjekker at ingenting er tilbakestilt. |
@@ -158,7 +160,7 @@ Detaljene står i `docs/arkitektur.md`.
 - Toppen har familiens navn og «Forelder». Under ligger ett kort per barn (`childCards`): hos dere eller ikke, siste dag, «2 av 7 gjort», hvor mange som venter og hva barnet har til gode. Med flere barn er kortene barnevelgeren (`data-action="pick-child"`).
 - Oppgaver: radene har ikon, navn, merkelapper (Felles, Eget område, valggruppe), beløp og en blyant. Pilene vises bare i «Endre rekkefølge» (`ui.reorder`). Skjemaet har navn, beløp, hvem og «ferdig når» øverst, og resten under «Flere valg». «Lag en kopi» står i skjemaet.
 - Godkjenn: én rad per oppgave som venter, med punktene barnet huket av. Alt er godkjent som standard. «Send tilbake» (eller «Avvis» når uken er over) er en `<details>` på raden med en beskjed til akkurat den oppgaven (`data-action="send-back-one"`). Skjemaet `approve` har en valgfri takk og knappen «Godkjenn N · X kr» fra `approvalPreview`. Har noen skrevet en beskjed uten å sende den, spør appen før alt godkjennes. Under står «Å betale» med «Marker som betalt».
-- Mer: Familien (navn og voksne), Barna, Varsler (hvem som får varsler, standard påminnelse, «Send testvarsel», og emnene under «Avansert») og Konto og personvern. Familien og Varsler er to skjemaer `save-settings`. Felt som ikke står i skjemaet, beholdes (`readFamily`, `readSettings`). Bonusen ligger under «Flere valg» i barneskjemaet.
+- Mer: Familien (navn, voksne og «Ved ukeslutt: send inn det som er huket av»), Barna, Varsler (hvem som får varsler, standard påminnelse, «Send testvarsel», og emnene under «Avansert») og Konto og personvern. Familien og Varsler er to skjemaer `save-settings`. Felt som ikke står i skjemaet, beholdes (`readFamily`, `readSettings`). «Send testvarsel» lagrer skjemaet knappen står i. Bonusen ligger under «Flere valg» i barneskjemaet.
 - Prøvemodus er en smal gul stripe med rollebytte.
 
 ## Kjøre og teste

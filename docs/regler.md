@@ -54,7 +54,15 @@ Da skjer dette:
 2. Oppgaver hun ikke har huket av, settes til «ikke gjort» og gir 0 kr.
 3. Uken er stengt. Neste periode får en ny liste fra oppgavekatalogen. Ingenting kopieres videre.
 
-Tar perioden slutt uten at hun har trykket knappen, stenges uken av seg selv. Åpne oppgaver, også de hun har huket av men ikke sendt inn, gir 0 kr.
+Tar perioden slutt uten at hun har trykket knappen, stenges uken av seg selv. Åpne oppgaver, også de hun har huket av men ikke sendt inn, gir 0 kr. Dette er standard.
+
+Familien kan i stedet velge **Ved ukeslutt: send inn det som er huket av** under Mer → Familien. Valget gjelder alle barna i familien. Da skjer dette dagen etter periodens siste dag:
+
+1. Oppgaver hun har huket av, med alle punktene sjekket, settes til «venter på godkjenning» med periodens siste dag som innsendingsdag. De teller for uker på rad, som om hun trykket på siste dag.
+2. Andre åpne oppgaver settes til «ikke gjort» og gir 0 kr.
+3. Uken er stengt.
+
+En forelder godkjenner eller avviser dem som vanlig. Uken er over, så en avvist oppgave kan ikke gjøres på nytt.
 
 ## Godkjenning
 

@@ -5,7 +5,7 @@
 | Dato | 5. desember 2026 |
 | Versjon | `main` på commit `3519f41` (1.5.0, «Flere familier» fase 2) |
 | Grunnlag | Hele kodebasen, appen kjørt i prøvemodus i Chromium (390 × 844 px), om lag 30 nettsøk, ukelonn.no lest direkte, funnene i `CODE_REVIEW.md` |
-| Status | Analyse og forslag, beskrevet slik appen var i 1.5.0. Tiltaksplanen er godkjent. Fase 1 er gjort i 1.6.0 (se `CHANGELOG.md`), bortsett fra valget for automatisk innsending i P-10, som venter på godkjenning. |
+| Status | Analyse og forslag, beskrevet slik appen var i 1.5.0. Tiltaksplanen er godkjent. Fase 1 er gjort i 1.6.0 (se `CHANGELOG.md`), også valget for automatisk innsending i P-10 etter at regelendringen ble godkjent. |
 
 **Merking av påstander**
 
@@ -1265,7 +1265,7 @@ Fasene følger planen for «flere familier». P-04 er fase 3 i den planen, og P-
 | Rekkefølge | Tiltak | Merknad |
 | ---: | --- | --- |
 | 1 | SEC-04, så P-01 | Fjern navn fra loggen før påminnelsen skrus på |
-| 2 | P-10, visningen | Valget om automatisk innsending tas først når du har godkjent regelendringen |
+| 2 | P-10, visningen og valget | Valget om automatisk innsending kom etter at regelendringen ble godkjent. Det er av som standard |
 | 3 | P-07 | Godkjenn-skjermen |
 | 4 | P-08 | Godkjent-øyeblikk med takk |
 | 5 | P-06 | Kontrast og fokus |
