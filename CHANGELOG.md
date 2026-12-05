@@ -1,5 +1,32 @@
 # Endringslogg
 
+## 1.12.0 – 2026-12-05
+
+Sletting av en familie kan angres i sju dager, og telefonen laster ned alt familien har før noe slettes (DATA-03 i `CODE_REVIEW.md`). Den nye kodegjennomgangen av 1.11.0 er med.
+
+Myk sletting av en familie:
+
+- «Slett hele familien» sletter ikke lenger alt med en gang. Ingen kommer inn i familien, kodene slettes, og de voksne med emne får «Familien er slettet» med hvem som gjorde det.
+- I sju dager ser en forelder som var med, kortet «Slettet familie» med «Angre sletting», både i appen og på startsiden, som da heter «Familien er slettet». Den som angrer, henter tilbake familien med alle som var med, og de voksne får varsel.
+- Etter sju dager slettes alt for godt. Det skjer neste gang noen logger inn eller påminnelsen kjører (`purge_deleted_families`). En slettet familie får ingen påminnelser.
+- Databasen: `families.deleted_at` og `deleted_by`, tabellen `deleted_members`, de nye `restore_family` og `purge_deleted_families` (bare service-nøkkelen), og vakten `guard_family_deletion`, så ingen kan sette datoen for slettingen selv. `claim_membership` gir listen `deleted`, og invitasjoner til en slettet familie vises ikke og kan ikke godtas. Tilgangen følger `members` som før, så ingen tilgangsregel er endret.
+
+Nedlasting før sletting:
+
+- Før et barn eller familien slettes, laster telefonen ned alt familien har som `fugleappen-{dag}-for-sletting.json`. Det er den samme filen som «Last ned» under Mer → Konto og personvern. Et barn slettes fortsatt for godt med en gang, men alt barnet hadde, står i filen.
+
+Dokumentasjon:
+
+- `CODE_REVIEW.md` er skrevet på nytt for 1.11.0, med modenhet per område, funn etter alvor (P0, P1, P2) og en handlingsplan med fem steg. De tre kritiske: påminnelsen har bare kjørt én til to ganger i døgnet fra GitHub Actions, så de fleste påminnelsene blir aldri sendt (OPS-03). E-postkoden kommer bare frem til medlemmer av Supabase-teamet uten egen SMTP, og det må sjekkes (OPS-04). Sletting av et barn eller en familie kan ikke angres, og det finnes ingen automatisk sikkerhetskopi (DATA-03, delvis rettet her). Funnene fra 1.5.0 står med status i vedlegg A, med de samme ID-ene.
+- `PRODUCT_ANALYSIS.md` viser til handlingsplanen i den nye gjennomgangen i stedet for fasene A, B og C, og sier at CAPTCHA kom i 1.11.0.
+- README, `personvern.html`, `docs/regler.md`, `docs/arkitektur.md`, `docs/sikkerhetskopi.md` og AGENTS.md beskriver angrefristen. README sa fortsatt at et barn ikke kan slettes i appen. Det er rettet.
+
+Annet:
+
+- Nye databasetester i `12-sletting-og-invitasjoner.sql` og `99-etter-ny-kjoring.sql`, og `01-tilgang.sql` sjekker at `anon` og en fremmed ikke kan kalle de nye funksjonene. `render.test.js` sjekker kortet «Slettet familie» med tekst som prøver å bli HTML.
+- Hurtigbufferen er `fugl-v24`, og skriptene hentes som `?v=24`.
+- `schema.sql` må kjøres i Supabase → SQL Editor **før** merge. Den virker også med 1.11.0 av appen. Kjøres den etter, sier 1.12.0 av appen at slettingen kan angres, mens databasen fortsatt sletter alt med en gang.
+
 ## 1.11.0 – 2026-12-05
 
 Den siste delen før andre familier kan slippe til: ingen blir med i en familie uten å svare ja (SEC-06), en forelder kan slette et barn eller hele familien (P-02), appen har en personvernerklæring, og innloggingen kan ha en sjekk mot roboter med Cloudflare Turnstile (SEC-08). Brukeren valgte Turnstile.

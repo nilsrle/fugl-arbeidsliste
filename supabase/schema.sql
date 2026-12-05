@@ -318,8 +318,26 @@ alter table public.members add constraint members_via_check check (via in ('emai
 alter table public.members add column if not exists created_at timestamptz not null default now();
 -- Fra 1.10.0: kontoen som opprettet familien i appen (create_family). Tom for familier fra SQL Editor.
 alter table public.families add column if not exists created_by uuid references auth.users (id) on delete set null;
+-- Fra 1.12.0 (DATA-03): en slettet familie står i sju dager før den slettes for godt, så en forelder kan
+-- angre (restore_family). Imens ligger medlemskapene i deleted_members, så ingen har tilgang til familien.
+-- deleted_by er navnet på den som slettet, slik familien kjente det. purge_deleted_families sletter for godt.
+alter table public.families add column if not exists deleted_at timestamptz;
+alter table public.families add column if not exists deleted_by text;
+create index if not exists families_deleted on public.families (deleted_at) where deleted_at is not null;
+create table if not exists public.deleted_members (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  family_id text not null references public.families (id) on delete cascade,
+  email text not null default '',
+  role text not null check (role in ('parent', 'child')),
+  display_name text not null default '',
+  child_id text,
+  via text not null default 'email',
+  created_at timestamptz not null default now(),
+  primary key (user_id, family_id)
+);
 
 alter table public.families enable row level security;
+alter table public.deleted_members enable row level security;
 alter table public.adults enable row level security;
 alter table public.allowed_emails enable row level security;
 alter table public.members enable row level security;
@@ -1240,14 +1258,35 @@ declare
   user_email text;
   confirmed_at timestamptz;
   invites jsonb;
+  deleted jsonb;
+  deleted_message constant text := 'Familien er slettet. Du kan angre i sju dager.';
 begin
+  -- Fra 1.12.0: familier som ble slettet for mer enn sju dager siden, slettes for godt her og i påminnelsen.
+  -- En feil her skal ikke stoppe innloggingen. Da prøver påminnelsen eller neste innlogging igjen.
+  begin
+    perform public.purge_deleted_families();
+  exception when others then
+    raise warning 'purge_deleted_families: %', sqlerrm;
+  end;
+  -- Slettede familier der kontoen var forelder. De kan hentes tilbake med restore_family.
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'family_id', f.id, 'family_name', f.name, 'deleted_at', f.deleted_at,
+      'purge_at', f.deleted_at + interval '7 days', 'deleted_by', coalesce(f.deleted_by, '')
+    ) order by f.deleted_at desc, f.id), '[]'::jsonb)
+    into deleted
+    from public.deleted_members d
+    join public.families f on f.id = d.family_id
+    where d.user_id = auth.uid() and d.role = 'parent' and f.deleted_at is not null;
   select lower(email), email_confirmed_at into user_email, confirmed_at
   from auth.users where id = auth.uid();
   if coalesce(user_email, '') = '' or confirmed_at is null then
     delete from public.members where user_id = auth.uid() and via = 'email';
     -- En telefon som logget inn med kode (fra 1.10.0), har ingen e-post, men er med i familien.
     if exists (select 1 from public.members where user_id = auth.uid()) then
-      return jsonb_build_object('ok', true);
+      return jsonb_build_object('ok', true, 'deleted', deleted);
+    end if;
+    if jsonb_array_length(deleted) > 0 then
+      return jsonb_build_object('ok', false, 'deleted', deleted, 'message', deleted_message);
     end if;
     if coalesce(user_email, '') = '' then
       return jsonb_build_object(
@@ -1280,7 +1319,7 @@ begin
     ) order by f.name, a.family_id), '[]'::jsonb)
     into invites
     from public.allowed_emails a
-    join public.families f on f.id = a.family_id
+    join public.families f on f.id = a.family_id and f.deleted_at is null
     left join public.children c on c.id = a.child_id
     where lower(a.email) = user_email
       and not exists (select 1 from public.members m where m.user_id = auth.uid() and m.family_id = a.family_id);
@@ -1288,12 +1327,14 @@ begin
     return jsonb_build_object(
       'ok', false,
       'invites', invites,
-      'message', case when jsonb_array_length(invites) > 0
-        then 'Du er invitert til en familie. Velg om du vil bli med.'
+      'deleted', deleted,
+      'message', case
+        when jsonb_array_length(invites) > 0 then 'Du er invitert til en familie. Velg om du vil bli med.'
+        when jsonb_array_length(deleted) > 0 then deleted_message
         else format('E-posten %s ligger ikke i familielisten, så kontoen fikk ingen rolle.', user_email) end
     );
   end if;
-  return jsonb_build_object('ok', true, 'invites', invites);
+  return jsonb_build_object('ok', true, 'invites', invites, 'deleted', deleted);
 end;
 $$;
 
@@ -2453,7 +2494,9 @@ begin
   if coalesce(user_email, '') = '' or confirmed is null then
     raise exception 'logg inn med en bekreftet e-post for å godta invitasjonen';
   end if;
-  select * into invite from public.allowed_emails where family_id = p_family and lower(email) = user_email;
+  select a.* into invite from public.allowed_emails a
+    join public.families f on f.id = a.family_id and f.deleted_at is null
+    where a.family_id = p_family and lower(a.email) = user_email;
   if invite.family_id is null then
     raise exception 'fant ikke invitasjonen. Den kan være trukket tilbake';
   end if;
@@ -2584,7 +2627,9 @@ end;
 $$;
 
 -- Slett hele familien (fra 1.11.0). Bare en forelder, og navnet må skrives for å bekrefte.
--- Alt med family_id slettes med familien (on delete cascade). Kontoene i Supabase Auth blir stående.
+-- Fra 1.12.0 (DATA-03) står familien i sju dager før den slettes for godt. Medlemskapene flyttes til
+-- deleted_members, så ingen har tilgang imens, kodene slettes, og de voksne får varsel. En forelder i
+-- familien kan angre med restore_family. purge_deleted_families sletter for godt, med alt som har family_id.
 create or replace function public.delete_family(p_family text, p_name text)
 returns void
 language plpgsql
@@ -2593,19 +2638,145 @@ set search_path = public
 as $$
 declare
   fam_name text;
+  remover text;
+  topics text[];
 begin
   if not public.is_parent(p_family) then
     raise exception 'bare en forelder kan slette familien';
   end if;
-  select name into fam_name from public.families where id = p_family;
+  select name into fam_name from public.families where id = p_family for update;
+  -- En annen forelder kan ha slettet familien mens vi ventet på raden.
+  if not public.is_parent(p_family) then
+    raise exception 'familien er allerede slettet';
+  end if;
   if lower(btrim(coalesce(p_name, ''))) is distinct from lower(btrim(fam_name)) then
     raise exception 'skriv navnet på familien nøyaktig slik det står, for å slette den';
   end if;
-  perform set_config('fugl.delete_family', p_family, true);
-  delete from public.families where id = p_family;
-  perform set_config('fugl.delete_family', '', true);
+  select nullif(btrim(display_name), '') into remover
+    from public.members where user_id = auth.uid() and family_id = p_family;
+  topics := array(
+    select a.ntfy_topic from public.adults a
+    where a.family_id = p_family and a.ntfy_topic <> ''
+    order by a.position, a.id
+  );
+  insert into public.deleted_members (user_id, family_id, email, role, display_name, child_id, via, created_at)
+    select user_id, family_id, email, role, display_name, child_id, via, created_at
+    from public.members where family_id = p_family
+    on conflict (user_id, family_id) do nothing;
+  delete from public.members where family_id = p_family;
+  delete from public.join_codes where family_id = p_family;
+  perform set_config('fugl.family_deletion', p_family, true);
+  update public.families set deleted_at = now(), deleted_by = remover where id = p_family;
+  perform set_config('fugl.family_deletion', '', true);
+  perform public.send_ntfy(
+    topics,
+    'Familien er slettet',
+    format('%s er slettet%s. Alt slettes for godt om sju dager. Var det ikke meningen, logg inn i appen og trykk «Angre sletting».',
+      fam_name, case when remover is null then '' else format(' av %s', remover) end),
+    'warning'
+  );
 end;
 $$;
+
+-- Angre slettingen av en familie (fra 1.12.0). Bare en konto som var forelder i familien da den ble
+-- slettet, og bare de første sju dagene. Medlemskapene kommer tilbake slik de var.
+create or replace function public.restore_family(p_family text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  fam public.families%rowtype;
+  restorer text;
+begin
+  if uid is null then
+    raise exception 'logg inn først';
+  end if;
+  select nullif(btrim(display_name), '') into restorer
+    from public.deleted_members where user_id = uid and family_id = p_family and role = 'parent';
+  if not found then
+    raise exception 'fant ikke familien. Bare en forelder i familien kan angre slettingen';
+  end if;
+  select * into fam from public.families where id = p_family for update;
+  if fam.deleted_at is null then
+    raise exception 'familien er allerede hentet tilbake';
+  end if;
+  if fam.deleted_at < now() - interval '7 days' then
+    raise exception 'fristen for å angre er ute';
+  end if;
+  insert into public.members (user_id, family_id, email, role, display_name, child_id, via, created_at)
+    select user_id, family_id, email, role, display_name, child_id, via, created_at
+    from public.deleted_members where family_id = p_family
+    on conflict do nothing;
+  delete from public.deleted_members where family_id = p_family;
+  perform set_config('fugl.family_deletion', p_family, true);
+  update public.families set deleted_at = null, deleted_by = null where id = p_family;
+  perform set_config('fugl.family_deletion', '', true);
+  perform public.send_ntfy(
+    array(
+      select a.ntfy_topic from public.adults a
+      where a.family_id = p_family and a.ntfy_topic <> ''
+      order by a.position, a.id
+    ),
+    'Familien er hentet tilbake',
+    format('%s er hentet tilbake%s. Alt er som før slettingen.',
+      fam.name, case when restorer is null then '' else format(' av %s', restorer) end),
+    'white_check_mark'
+  );
+  return jsonb_build_object('family_id', p_family);
+end;
+$$;
+
+-- Sletter for godt familiene som ble slettet for mer enn sju dager siden, med alt som har family_id
+-- (on delete cascade). Kalles fra claim_membership og fra påminnelsen (service-nøkkelen), aldri fra appen.
+-- Kontoene i Supabase Auth blir stående.
+create or replace function public.purge_deleted_families()
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  fam text;
+  purged int := 0;
+begin
+  for fam in
+    select id from public.families
+    where deleted_at < now() - interval '7 days'
+    for update skip locked
+  loop
+    perform set_config('fugl.delete_family', fam, true);
+    delete from public.families where id = fam;
+    purged := purged + 1;
+  end loop;
+  perform set_config('fugl.delete_family', '', true);
+  return purged;
+end;
+$$;
+
+-- Bare delete_family og restore_family endrer deleted_at og deleted_by. En forelder som oppdaterer
+-- familien direkte, kan ikke sette en gammel dato og få familien slettet for godt med en gang.
+create or replace function public.guard_family_deletion()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(current_setting('fugl.family_deletion', true), '') is distinct from new.id then
+    new.deleted_at := old.deleted_at;
+    new.deleted_by := old.deleted_by;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_family_deletion on public.families;
+create trigger guard_family_deletion
+  before update on public.families
+  for each row execute function public.guard_family_deletion();
 
 -- Postgres lar alle (public) kalle nye funksjoner, og Supabase gir i tillegg anon rett til dem.
 -- Ingen av disse skal kunne kalles uten innlogging. Triggerfunksjonene kan ikke kalles direkte.
@@ -2636,6 +2807,9 @@ revoke execute on function public.accept_invite(text) from public, anon;
 revoke execute on function public.decline_invite(text) from public, anon;
 revoke execute on function public.delete_child(text, text) from public, anon;
 revoke execute on function public.delete_family(text, text) from public, anon;
+revoke execute on function public.restore_family(text) from public, anon;
+-- Bare påminnelsen (service-nøkkelen) og funksjonene i databasen sletter for godt.
+revoke execute on function public.purge_deleted_families() from public, anon, authenticated;
 revoke execute on function public.set_my_reminder(int, int, text) from public, anon;
 revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;
@@ -2660,12 +2834,14 @@ grant execute on function public.accept_invite(text) to authenticated;
 grant execute on function public.decline_invite(text) to authenticated;
 grant execute on function public.delete_child(text, text) to authenticated;
 grant execute on function public.delete_family(text, text) to authenticated;
--- Kodene og forsøkene er bare for funksjonene over.
-revoke all on public.join_codes, public.code_attempts from anon, authenticated;
+grant execute on function public.restore_family(text) to authenticated;
+grant execute on function public.purge_deleted_families() to service_role;
+-- Kodene og forsøkene er bare for funksjonene over. Det samme gjelder medlemskapene i slettede familier.
+revoke all on public.join_codes, public.code_attempts, public.deleted_members from anon, authenticated;
 
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
 -- notify sier om pg_net finnes, så foreldrene får beskjed hvis varslene fra databasen ikke kan sendes.
 insert into public.schema_version (id, version, notify)
-  values (true, '1.11.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
+  values (true, '1.12.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
   on conflict (id) do update set version = excluded.version, notify = excluded.notify, updated_at = now();
 

@@ -157,5 +157,8 @@ Brukeren bestemte at alle som logger inn, kan opprette en familie, og at et barn
 - Fjernes en forelder fra familielisten, eller blir en forelder barn, får de voksne et varsel med navnet og hvem som gjorde det. E-posten står ikke i varselet.
 - En forelder kan slette et barn. Alt som bare er barnets, slettes: uker, utbetalinger, anbud, sparemål, plikter, påminnelser, egne oppgaver og kontoer. Felles oppgaver blir. Har barnet tatt en felles oppgave i en uke som ikke er stengt, blir den ledig for søsknene igjen. Er uken stengt, står oppgaven der den står, uten navn på hvem som tok den.
 - Det siste barnet kan ikke slettes alene. Da slettes hele familien.
-- En forelder kan slette hele familien ved å skrive familiens navn. Alt familien har i appen, slettes. Ingen får varsel.
-- Begge deler spør først, og kan ikke angres.
+- En forelder kan slette hele familien ved å skrive familiens navn. Fra 1.12.0 kommer ingen inn i familien lenger, kodene slettes, og de voksne får varselet «Familien er slettet» med hvem som gjorde det.
+- I sju dager kan en forelder som var med i familien, trykke «Angre sletting». Da kommer alle som var med, tilbake, og alt er som før. De voksne får varsel. Et barn eller en invitert kan ikke angre, og en invitasjon til en slettet familie vises ikke.
+- Etter sju dager slettes familien for godt med alt den har. Da kan den ikke hentes tilbake.
+- En slettet familie får ingen påminnelser.
+- Begge deler spør først. Før slettingen laster telefonen ned alt familien har. Et barn som er slettet, kan ikke hentes tilbake i appen.

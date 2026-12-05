@@ -5,7 +5,7 @@
 | Dato | 5. desember 2026 |
 | Versjon | `main` på commit `3519f41` (1.5.0, «Flere familier» fase 2) |
 | Grunnlag | Hele kodebasen, appen kjørt i prøvemodus i Chromium (390 × 844 px), om lag 30 nettsøk, ukelonn.no lest direkte, funnene i `CODE_REVIEW.md` |
-| Status | Analyse og forslag, beskrevet slik appen var i 1.5.0. Tiltaksplanen er godkjent. Fase 1 er gjort i 1.6.0 (se `CHANGELOG.md`), også valget for automatisk innsending i P-10 etter at regelendringen ble godkjent. P-03 er gjort i 1.7.0: godkjenning i én transaksjon (`approve_week`), og forelderen sender bare det som er endret på uker og oppgaver (DATA-01). Første del av P-13 er også med: «Kopier beløp» og «Ubetalt i N dager». Resten av P-13 og P-12 er gjort i 1.8.0. «Åpne Vipps» kopierer beløpet og åpner Vipps, fordi Vipps ikke har en dokumentert lenke med mottaker og beløp for private overføringer. Den som betaler, får påminnelse etter 1 dag, ikke 3, etter brukerens valg. Sparemålet teller det som er tjent siden målet ble satt, også etter brukerens valg. Emoji på målet og en fast prosent som settes av, er ikke laget. Fra P-02 er nedlasting av familiens data og «Hva appen lagrer» med. I 1.11.0 kom resten av P-02 som ikke trenger nye avhengigheter: personvernerklæringen (`personvern.html`), sletting av et barn og av hele familien i appen, og en kort forklaring av appen på innloggingssiden. Fonter og supabase-js fra egen side, varsler uten navn og databehandleravtalene gjenstår. Fra P-15 har barnet fått «Det jeg har fått til». Ukesoppsummering som varsel til foreldrene gjenstår. I 1.9.0 ser barna ikke lenger emnene til de voksne, og databasen har grenser mot misbruk. P-04 er gjort i 1.10.0, uten QR: en familie kan opprettes i appen når det er slått på i Supabase, en forelder lager koder for et barn eller en voksen, et barn kan logge inn med kode uten e-post (Anonymous Sign-Ins), og den som er med i flere familier, kan bytte. Brukeren bestemte at alle som logger inn, kan opprette en familie, og at barnet kan bruke både kode og e-post. |
+| Status | Analyse og forslag, beskrevet slik appen var i 1.5.0. Tiltaksplanen er godkjent. Fase 1 er gjort i 1.6.0 (se `CHANGELOG.md`), også valget for automatisk innsending i P-10 etter at regelendringen ble godkjent. P-03 er gjort i 1.7.0: godkjenning i én transaksjon (`approve_week`), og forelderen sender bare det som er endret på uker og oppgaver (DATA-01). Første del av P-13 er også med: «Kopier beløp» og «Ubetalt i N dager». Resten av P-13 og P-12 er gjort i 1.8.0. «Åpne Vipps» kopierer beløpet og åpner Vipps, fordi Vipps ikke har en dokumentert lenke med mottaker og beløp for private overføringer. Den som betaler, får påminnelse etter 1 dag, ikke 3, etter brukerens valg. Sparemålet teller det som er tjent siden målet ble satt, også etter brukerens valg. Emoji på målet og en fast prosent som settes av, er ikke laget. Fra P-02 er nedlasting av familiens data og «Hva appen lagrer» med. I 1.11.0 kom resten av P-02 som ikke trenger nye avhengigheter: personvernerklæringen (`personvern.html`), sletting av et barn og av hele familien i appen, og en kort forklaring av appen på innloggingssiden. Fonter og supabase-js fra egen side, varsler uten navn og databehandleravtalene gjenstår. Fra P-15 har barnet fått «Det jeg har fått til». Ukesoppsummering som varsel til foreldrene gjenstår. I 1.9.0 ser barna ikke lenger emnene til de voksne, og databasen har grenser mot misbruk. P-04 er gjort i 1.10.0, uten QR: en familie kan opprettes i appen når det er slått på i Supabase, en forelder lager koder for et barn eller en voksen, et barn kan logge inn med kode uten e-post (Anonymous Sign-Ins), og den som er med i flere familier, kan bytte. Brukeren bestemte at alle som logger inn, kan opprette en familie, og at barnet kan bruke både kode og e-post. Kodegjennomgangen er gjort på nytt for 1.11.0 (`CODE_REVIEW.md`). Den peker på tre ting som må på plass før andre familier slipper til: påminnelsen kjøres for sjelden fra GitHub Actions (OPS-03), e-postkoden trenger trolig egen SMTP (OPS-04), og sletting kan ikke angres (DATA-03). I 1.12.0 kan en slettet familie hentes tilbake i sju dager, og telefonen laster ned alt før noe slettes. |
 
 **Merking av påstander**
 
@@ -35,7 +35,7 @@ Fugleappen er en liten, reklamefri PWA for ukentlige oppgaver mot kroner. Den er
 
 ### De tre viktigste stegene [Vu]
 
-1. **Gjør grunnmuren trygg.** Påminnelsen må virke, godkjenningen må være atomisk, og familier må få personvernside, sletting og eksport. Dette er fase A i `CODE_REVIEW.md`.
+1. **Gjør grunnmuren trygg.** Påminnelsen må virke, godkjenningen må være atomisk, og familier må få personvernside, sletting og eksport. Tiltakene står i handlingsplanen i `CODE_REVIEW.md`.
 2. **Fase 3 med oppstart på under tre minutter.** Opprett familie, legg til barn med ukeplan, velg oppgaver fra maler, og logg barnet inn med kode eller QR i stedet for e-post.
 3. **Tre funksjoner med stor verdi.** Sparemål per barn, en godkjenningsskjerm som er lett å forstå, og varsler som virker uten ntfy-appen.
 
@@ -828,7 +828,7 @@ P-06 (universell utforming) har lav innsats og middels effekt for de fleste bruk
 | Sikkerhet og personvern | Koder skal ha minst 40 bit tilfeldighet, gjelde i 15 minutter, kunne brukes én gang, lagres som hash og begrenses i antall forsøk. Bare foreldre kan lage koder. Barnets økt er bundet til ett barn i én familie. Service role-nøkkelen skal aldri i frontend. |
 | Estimert arbeid | 8–12 dager |
 | Prioritet | Critical |
-| Status | Gjort i 1.10.0, uten QR. Koden vises som tekst. Veiviseren for oppsett (P-05) og CAPTCHA gjenstår. |
+| Status | Gjort i 1.10.0, uten QR. Koden vises som tekst. CAPTCHA kom i 1.11.0 (Cloudflare Turnstile). Veiviseren for oppsett (P-05) gjenstår. |
 
 #### P-06 Universell utforming
 
@@ -1257,7 +1257,7 @@ P-06 (universell utforming) har lav innsats og middels effekt for de fleste bruk
 
 ## 12. Anbefalt roadmap
 
-Fasene følger planen for «flere familier». P-04 er fase 3 i den planen, og P-02 og Storage er fase 4. Tiltakene i `CODE_REVIEW.md` (fase A, B og C) går parallelt og er nevnt der de er en forutsetning.
+Fasene følger planen for «flere familier». P-04 er fase 3 i den planen, og P-02 og Storage er fase 4. Tiltakene i handlingsplanen i `CODE_REVIEW.md` går parallelt og er nevnt der de er en forutsetning.
 
 ### Fase 1: Quick wins (2–3 uker, 10–13 dager)
 

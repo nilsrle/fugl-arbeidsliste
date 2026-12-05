@@ -261,6 +261,9 @@ test("invitasjoner, sletting og innloggingen viser navn som tekst", () => {
   const invites = [{ familyId: EVIL, familyName: EVIL, role: "child", childName: EVIL }, { familyId: "f-2", familyName: EVIL, role: "parent", childName: "" }];
   assertSafe(renderApp(viewModel(state, { invites })), "invitasjon i appen");
   assertSafe(renderApp(viewModel(state, { authView: "denied", invites })), "invitasjon uten familie");
+  const deletedFamilies = [{ familyId: EVIL, familyName: EVIL, deletedBy: EVIL, purgeDay: "2026-12-12" }];
+  assertSafe(renderApp(viewModel(state, { deletedFamilies })), "slettet familie i appen");
+  assertSafe(renderApp(viewModel(state, { authView: "denied", deletedFamilies })), "slettet familie uten familie");
   const child = childrenOf(state)[0];
   assertSafe(renderApp(viewModel(state, { tab: "mer", screen: { type: "child", child } })), "slett barnet");
   assertSafe(renderApp(viewModel(state, { tab: "mer" })), "slett familien");
@@ -283,7 +286,7 @@ test("den som er invitert, svarer ja eller nei, og ingen blir med av seg selv", 
   assert.ok(!renderApp(viewModel(state, { ...quiet, invites, mode: "local" })).includes('data-action="accept-invite"'), "Ikke i prøvemodus");
 });
 
-test("en forelder sletter et barn eller hele familien, og innloggingen sier hva appen er", () => {
+test("en forelder sletter et barn eller hele familien, kan angre i sju dager, og innloggingen sier hva appen er", () => {
   const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
   const quiet = { notice: "", error: "", dbWarning: "", email: "nils@example.com", codeSent: false, pendingEmail: "", missionDraft: null };
   const [only] = childrenOf(state);
@@ -300,6 +303,18 @@ test("en forelder sletter et barn eller hele familien, og innloggingen sier hva 
   assert.ok(mer.includes('data-form="delete-family"') && mer.includes("Skriv «Familie» for å slette familien"));
   assert.ok(mer.includes('href="./personvern.html"'));
   assert.ok(!renderApp(viewModel(state, { ...quiet, tab: "mer", mode: "local" })).includes('data-form="delete-family"'), "Prøvemodus har ingen familie i skyen");
+
+  assert.ok(mer.includes("En forelder i familien kan angre i sju dager") && mer.includes(">Slett familien</button>"));
+
+  const deletedFamilies = [{ familyId: "f-2", familyName: "Berg", deletedBy: "Sol", purgeDay: "2026-12-12" }];
+  const deleted = renderApp(viewModel(state, { ...quiet, authView: "denied", deletedFamilies }));
+  assert.ok(deleted.includes("<h1>Familien er slettet</h1>") && deleted.includes("<h2>Slettet familie</h2>"));
+  assert.ok(deleted.includes("<strong>Berg</strong> er slettet av Sol. Alt slettes for godt 12. desember."));
+  assert.ok(deleted.includes('data-action="restore-family" data-family="f-2" data-name="Berg"'));
+  const nameless = renderApp(viewModel(state, { ...quiet, deletedFamilies: [{ familyId: "f-3", familyName: "", deletedBy: "", purgeDay: "" }] }));
+  assert.ok(nameless.includes("<strong>Familien</strong> er slettet. Alt slettes for godt om sju dager."), "Uten navn og dato");
+  assert.ok(!renderApp(viewModel(state, { ...quiet, deletedFamilies, mode: "local" })).includes('data-action="restore-family"'), "Ikke i prøvemodus");
+  assert.ok(!renderApp(viewModel(state, { ...quiet, deletedFamilies, preview: true, role: "parent" })).includes('data-action="restore-family"'), "Ikke i forhåndsvisningen");
 
   const login = renderApp(viewModel(state, { ...quiet, authView: "login" }));
   assert.ok(login.includes("Oppgaver hjemme som blir til lommepenger."));

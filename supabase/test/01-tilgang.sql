@@ -41,6 +41,9 @@ select test.throws($$select public.redeem_code('AAAAA-AAAAA')$$, 'anon kaller re
 select test.throws($$select public.remove_code_member('f-1', '11111111-1111-1111-1111-111111111111')$$, 'anon kaller remove_code_member');
 select test.throws($$select public.normalize_code('a')$$, 'anon kaller normalize_code');
 select test.throws($$select public.code_hash('a')$$, 'anon kaller code_hash');
+select test.throws($$select public.restore_family('f-1')$$, 'anon kaller restore_family');
+select test.throws('select public.purge_deleted_families()', 'anon kaller purge_deleted_families');
+select test.throws('select count(*) from public.deleted_members', 'anon leser medlemskapene i slettede familier');
 reset role;
 select test.logout();
 
@@ -58,6 +61,8 @@ select test.ok((select count(*) from public.members) = 0, 'Fremmed ser ingen med
 select test.throws('select public.maintain_periods()', 'Fremmed kaller maintain_periods');
 select test.throws($$select public.child_action('maintain', '{}'::jsonb)$$, 'Fremmed kaller child_action');
 select test.throws('select public.set_my_reminder(1, 18)', 'Fremmed endrer påminnelsen');
+select test.throws('select public.purge_deleted_families()', 'Fremmed kaller purge_deleted_families');
+select test.throws_with($$select public.restore_family('f-1')$$, 'fant ikke familien', 'Fremmed henter tilbake en familie');
 update public.chores set amount_kr = 1 where id = 'bad';
 reset role;
 select test.logout();
@@ -173,6 +178,7 @@ select test.ok((select count(*) from public.chore_instances) >= 1, 'Service-nøk
 insert into public.reminder_log (family_id, child_id, day) values ('f-1', 'fugl', '2000-01-01') on conflict do nothing;
 select test.ok((select count(*) from public.reminder_log where day = '2000-01-01') = 1, 'Service-nøkkelen skriver i påminnelsesloggen');
 select test.throws($$delete from public.chores where id = 'bad'$$, 'Service-nøkkelen sletter en oppgave');
+select test.ok(public.purge_deleted_families() = 0, 'Service-nøkkelen kan slette for godt det som er gammelt');
 reset role;
 select test.logout();
 delete from public.reminder_log where day = '2000-01-01';
