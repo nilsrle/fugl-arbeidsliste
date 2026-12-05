@@ -1,5 +1,36 @@
 # Endringslogg
 
+## 1.9.0 – 2026-12-05
+
+Grunnmuren før flere familier kan ta appen i bruk: barna ser ikke lenger emnene til de voksne (SEC-02), databasen har grenser mot misbruk (SEC-08), og nye familier får ikke Fugl, Mamma og Nils i tekstene (CODE-01).
+
+Varsler og emner (SEC-02):
+
+- Bare foreldrene kan lese de voksne i `adults`, med emnene deres. Før kunne et barn lese emnene og dermed følge med på varslene om søsknene, og sende falske varsler til foreldrene.
+- Varslene som starter hos barnet, sendes nå fra databasen: «Venter på godkjenning» når uken sendes inn, «Nytt anbud fra …» og svaret på et motbud. `child_action` sender dem med pg_net etter at handlingen er lagret. Teksten er den samme som før. Feiler sendingen, går barnets handling likevel gjennom. Rulles handlingen tilbake, sendes ingenting.
+- `schema.sql` slår på pg_net. Går ikke det, står det en advarsel i SQL Editor, og foreldrene får en gul stripe i appen om å slå på pg_net i Supabase → Database → Extensions. `schema_version.notify` sier om databasen kan sende.
+- De gamle emnene i `families` (`ntfy_nils` og `ntfy_mor`) tømmes når de er flyttet til de voksne. Alle i familien kan lese `families`.
+- Barnets telefon sender selv bare i prøvemodus og mot en database som ikke er oppdatert. Da ser barnet fortsatt emnene.
+- Barna kan ha sett emnene til de voksne før denne versjonen. Lag gjerne nye emner under Mer → Varsler → Avansert, og abonner på dem i ntfy-appen.
+
+Grenser (SEC-08):
+
+- Tekst har en øvre lengde i databasen: navn på oppgaver og plikter 200 tegn, forklaring 10 000, bilde 400 000, høyst 30 punkter, beskjeder og tilbakemeldinger 2 000, barnets navn 60, kontonavn 80 og e-post 254. Grensene er romslige, så det som er lagret, fortsatt passer. Er en gammel rad for stor, står det en advarsel i SQL Editor.
+- En familie kan ha høyst 12 barn, 200 oppgaver, 50 hverdagsplikter, 30 kontoer og 6 voksne (`guard_family_size`). En oppgave som finnes, kan alltid lagres.
+- Et barn kan sende høyst 20 anbud og lage høyst 20 sparemål i døgnet.
+- Appen har de samme antallene (`LIMITS` i `js/logic.js`) og lavere grenser i skjemaene: navn 80 tegn, forklaring 2 000, hvert punkt 120 og valggruppe 40. Foreldrene får en beskjed før databasen sier nei.
+
+Nøytrale tekster (CODE-01):
+
+- Hjelpeteksten om familiens navn bruker det første barnets navn. Familienavnet har ikke lenger «Mamma og Nils» som eksempel.
+- Standardoppgaven «Hjelp til med middag» sier «Spør en voksen». Det gjelder nye familier og prøvemodus.
+
+Ellers:
+
+- Nye tester: `supabase/test/10-varsler-og-grenser.sql` (varslene, at barn og foreldre ikke kan sende selv, grensene for lengde og antall, og at grensene gjelder én familie) og en test i `js/logic.test.js` som sjekker at antallene er de samme i appen og databasen. `supabase/test/supabase.sql` har en `net.http_post` som lagrer i stedet for å sende.
+- Hurtigbufferen er `fugl-v21`, og skriptene hentes som `?v=21`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor, helst før denne versjonen publiseres. Til den er kjørt, varsler barnets telefon som før.
+
 ## 1.8.0 – 2026-12-05
 
 Sparemål for barnet (P-12), og resten av betalingshjelpen: en knapp som åpner Vipps, og en påminnelse til den som skal betale (P-13).

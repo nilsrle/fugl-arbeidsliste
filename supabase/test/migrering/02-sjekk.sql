@@ -56,7 +56,8 @@ select test.ok(not exists (select 1 from public.periods where id ~ '^\d{4}-\d{2}
 -- Flere familier: alt det gamle er familien Mamma og Nils (f-1).
 select test.ok((select count(*) from public.families) = 1, 'Det ble én familie');
 select test.ok((select name from public.families where id = 'f-1') = 'Mamma og Nils', 'Familien heter Mamma og Nils');
-select test.ok((select ntfy_nils from public.families where id = 'f-1') = 'nils-emne', 'Nils sitt emne er flyttet til familien');
+select test.ok((select ntfy_topic from public.adults where family_id = 'f-1' and id = 'nils') = 'nils-emne', 'Nils sitt emne er flyttet til de voksne');
+select test.ok((select ntfy_nils || ntfy_mor from public.families where id = 'f-1') = '', 'De gamle emnene i familien er tømt');
 select test.ok((select reminder_weekday from public.families where id = 'f-1') = 2, 'Familiens påminnelsesdag er flyttet');
 select test.ok(not exists (select 1 from public.children where family_id <> 'f-1'), 'Barnet er i familien');
 select test.ok(not exists (select 1 from public.chores where family_id <> 'f-1'), 'Oppgavene er i familien');

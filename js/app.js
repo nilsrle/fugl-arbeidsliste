@@ -10,6 +10,7 @@ import {
   adultById,
   adultTopics,
   adultsOf,
+  LIMITS,
   deleteChore,
   deleteDuty,
   duplicateChore,
@@ -66,7 +67,8 @@ import {
   approveCloud,
   databaseWarning,
   missingFunction,
-  schemaVersion,
+  notifyWarning,
+  schemaInfo,
   redirectUrl,
   saveCloud,
   saveLocal,
@@ -386,6 +388,9 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Fra 1.9.0 ser et barn i skyen ikke emnene til de voksne (adultTopics gir en tom liste), og databasen
+// varsler dem i stedet (child_action). Da sender barnets telefon ingenting. I prøvemodus og mot en
+// eldre database sender telefonen selv, som før.
 function topics(...values) {
   return values.filter(Boolean);
 }
@@ -569,7 +574,12 @@ async function refreshMemberBody() {
   state = await reloadCloud();
   loadedDay = today();
   // Bare foreldrene kan kjøre schema.sql, så bare de får beskjed når databasen er eldre enn appen.
-  ui.dbWarning = data.role === "parent" ? databaseWarning(await schemaVersion(client).catch(() => null)) : "";
+  if (data.role === "parent") {
+    const info = await schemaInfo(client).catch(() => ({ version: null, notify: null }));
+    ui.dbWarning = databaseWarning(info.version) || notifyWarning(info);
+  } else {
+    ui.dbWarning = "";
+  }
   if (data.role === "parent") {
     const loaded = structuredClone(state);
     materialize(state, today());
@@ -1506,8 +1516,17 @@ async function onSubmit(form) {
         ui.error = "Legg til barnet under Barna først, og velg det her.";
         return false;
       }
+      const displayName = form.displayName.value.trim();
+      if (displayName.length > LIMITS.accountNameChars) {
+        ui.error = `Navnet kan ha ${LIMITS.accountNameChars} tegn.`;
+        return false;
+      }
+      if (!state.allowedEmails.some((item) => item.email === email) && state.allowedEmails.length >= LIMITS.accounts) {
+        ui.error = `Familien kan ha høyst ${LIMITS.accounts} kontoer.`;
+        return false;
+      }
       state.allowedEmails = state.allowedEmails.filter((item) => item.email !== email);
-      state.allowedEmails.push({ email, role, displayName: form.displayName.value.trim(), childId });
+      state.allowedEmails.push({ email, role, displayName, childId });
     });
     return;
   }

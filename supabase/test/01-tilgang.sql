@@ -118,9 +118,10 @@ select test.ok((select count(*) from public.families) = 1, 'Fugl ser familien si
 update public.families set reminder_hour = 3, ntfy_nils = 'juks' where id = 'f-1';
 select test.ok((select reminder_hour from public.families where id = 'f-1') = 18, 'Fugl kan ikke endre familiens innstillinger');
 select test.throws($$insert into public.families (id, name) values ('juks', 'Juks')$$, 'Fugl lager en familie');
-select test.ok((select count(*) from public.adults) = 2, 'Fugl ser de voksne, så telefonen kan varsle dem');
-update public.adults set name = 'Juks' where id = 'nils';
-select test.ok((select name from public.adults where id = 'nils') = 'Nils', 'Fugl kan ikke endre de voksne');
+-- SEC-02: emnene til de voksne får varsler om alle barna. Barnet ser dem ikke, heller ikke de gamle i families.
+select test.ok((select count(*) from public.adults) = 0, 'Fugl ser ikke de voksne og emnene deres');
+select test.ok((select ntfy_nils || ntfy_mor from public.families where id = 'f-1') = '', 'Fugl ser ikke de gamle emnene');
+update public.adults set name = 'Juks', ntfy_topic = 'juks' where id = 'nils';
 select test.throws($$insert into public.adults (family_id, id, name) values ('f-1', 'juks', 'Juks')$$, 'Fugl legger til en voksen');
 select test.ok((select version from public.schema_version) ~ '^\d+\.\d+\.\d+$', 'Fugl leser versjonen av databasen');
 update public.schema_version set version = '0.0.1';
@@ -136,6 +137,8 @@ select public.set_my_reminder(3, 19);
 select test.ok((select reminder_weekday from public.children where id = 'fugl') = 3, 'Fugl velger sin egen påminnelse');
 reset role;
 select test.logout();
+select test.ok((select name || '|' || ntfy_topic from public.adults where family_id = 'f-1' and id = 'nils') = 'Nils|nils-test',
+  'Fugl kunne ikke endre de voksne');
 
 -- Påminnelsesskriptet bruker service-nøkkelen. Den leser de samme tabellene som scripts/remind.mjs
 -- og skriver i påminnelsesloggen, også når Supabase ikke har gitt service_role tilgang av seg selv.

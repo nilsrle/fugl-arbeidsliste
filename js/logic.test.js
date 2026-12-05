@@ -40,6 +40,8 @@ import {
   blankState,
   deleteChore,
   duplicateChore,
+  LIMITS,
+  MAX_ADULTS,
   formatRange,
   groupsOf,
   installOffer,
@@ -84,6 +86,7 @@ import {
   upsertDuty,
   weekdayOf,
 } from "./logic.js";
+import { readFileSync } from "node:fs";
 
 const anchor = blankState().children[0];
 
@@ -1308,4 +1311,40 @@ test("sparemålet trenger et navn og et helt beløp", () => {
     assert.equal(validateGoal({ title: "Sykkel", targetKr: bad }).ok, false, bad);
   }
   assert.deepEqual(validateGoal({ title: "Sykkel", targetKr: "50 000" }).goal, { title: "Sykkel", targetKr: 50000 });
+});
+
+test("grensene mot misbruk gjelder lengde og antall, og er de samme som i databasen", () => {
+  const state = blankState();
+  const child = state.children[0].id;
+  const chore = (input) => upsertChore(state, { amountKr: 10, childId: child, ...input });
+  assert.equal(chore({ title: "a".repeat(81) }).message, "Navnet kan ha 80 tegn.");
+  assert.equal(chore({ title: "Lang", instructions: "a".repeat(2001) }).message, "Forklaringen kan ha 2000 tegn.");
+  assert.equal(chore({ title: "Punkt", doneCriteria: ["a".repeat(121)] }).message, "Hvert punkt kan ha 120 tegn.");
+  assert.equal(chore({ title: "Gruppe", choiceGroup: "a".repeat(41) }).message, "Valggruppen kan ha 40 tegn.");
+  assert.equal(chore({ title: "a".repeat(80), instructions: "a".repeat(2000) }).ok, true);
+
+  while (state.chores.length < LIMITS.chores) chore({ title: `Oppgave ${state.chores.length}` });
+  assert.equal(chore({ title: "En til" }).message, "Familien kan ha høyst 200 oppgaver.");
+  assert.equal(duplicateChore(state, state.chores[0].id).message, "Familien kan ha høyst 200 oppgaver.");
+  const first = state.chores[0];
+  assert.equal(chore({ ...first, title: "Ny tittel" }).ok, true, "En oppgave som finnes, kan lagres når grensen er nådd");
+
+  while (state.duties.length < LIMITS.duties) upsertDuty(state, { title: `Plikt ${state.duties.length}` });
+  assert.equal(upsertDuty(state, { title: "En til" }).message, "Familien kan ha høyst 50 hverdagsplikter.");
+  assert.equal(upsertDuty(state, { ...state.duties[0], title: "Ny" }).ok, true);
+  assert.equal(upsertDuty(state, { title: "a".repeat(81) }).message, "Navnet kan ha 80 tegn.");
+
+  assert.equal(upsertChild(state, { name: "a".repeat(41) }).message, "Navnet kan ha 40 tegn.");
+  while (state.children.length < LIMITS.children) upsertChild(state, { name: `Barn ${state.children.length}` });
+  assert.equal(upsertChild(state, { name: "En til" }).message, "Familien kan ha høyst 12 barn.");
+  assert.equal(upsertChild(state, { ...state.children[0], name: "Nytt navn" }).ok, true);
+
+  // guard_family_size i schema.sql har de samme antallene.
+  const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
+  const most = (table) => Number(schema.match(new RegExp(`when '${table}' then most := (\\d+)`))?.[1]);
+  assert.equal(most("children"), LIMITS.children);
+  assert.equal(most("chores"), LIMITS.chores);
+  assert.equal(most("duties"), LIMITS.duties);
+  assert.equal(most("allowed_emails"), LIMITS.accounts);
+  assert.equal(most("adults"), MAX_ADULTS);
 });
