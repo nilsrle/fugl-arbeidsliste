@@ -82,7 +82,7 @@ Status på funnene:
 | --- | --- | --- | --- | --- |
 | OPS-01 | Påminnelsen virker ikke i produksjon og feiler stille | Produksjon | **High** | Delvis rettet i 1.6.0: feiler nå synlig. 1.6.1 gir `service_role` tilgang til tabellene og tydelige feilmeldinger. Virker når `schema.sql` er kjørt på nytt. |
 | SEC-01 | Slettinger i sanntid sender e-poster og id-er til alle familier | Sikkerhet, personvern | Medium | Rettet i 1.6.0 |
-| SEC-02 | Barn kan lese de voksnes ntfy-emner og dermed søskens varsler | Tilgangskontroll | Medium | Bekreftet i kode |
+| SEC-02 | Barn kan lese de voksnes ntfy-emner og dermed søskens varsler | Tilgangskontroll | Medium | Rettet i 1.9.0: bare foreldre leser `adults`, og databasen varsler med pg_net |
 | SEC-03 | Supabase-biblioteket lastes fra esm.sh uten integritetskontroll | Leverandørkjede | Medium | Bekreftet i kode |
 | SEC-04 | Barnas navn og samværsstatus havner i offentlige Actions-logger | Personvern | Medium | Rettet i 1.6.0 |
 | DATA-01 | Forelderens lagring kan overskrive barnets avhuking | Dataintegritet | Medium | Rettet i 1.7.0: bare endrede kolonner sendes for uker og oppgaver |
@@ -96,7 +96,7 @@ Status på funnene:
 | SEC-05 | Ingen Content Security Policy og ikke noe vern mot innramming | Sikkerhet | Low | Bekreftet |
 | SEC-06 | Tilgang gis med e-post: en forelder kan legge inn og fjerne hvem som helst | Tilgangskontroll | Low | Bekreftet i kode |
 | SEC-07 | Varsler med barnas data går i klartekst via ntfy.sh | Personvern | Low | Bekreftet i kode |
-| SEC-08 | Ingen grenser mot misbruk når appen åpnes for alle | Misbruk, ressurser | Low | Bekreftet i kode |
+| SEC-08 | Ingen grenser mot misbruk når appen åpnes for alle | Misbruk, ressurser | Low | Delvis rettet i 1.9.0: grenser for lengde og antall. CAPTCHA gjenstår |
 | ARC-02 | Databaseendringer: én fil kjøres for hånd, uten versjon og med døde definisjoner | Teknisk gjeld | Low | Rettet i 1.7.0: `schema_version` og ingen døde definisjoner. Filen kjøres fortsatt for hånd. |
 | ARC-03 | Id-ene til barn, oppgaver og plikter er felles for alle familier | Datamodell | Low | Bekreftet |
 | PERF-02 | Alt lastes på nytt ved hver sanntidshendelse, og `materialize` kjører ved hver tegning | Ytelse | Low | Bekreftet i kode |
@@ -105,7 +105,7 @@ Status på funnene:
 | UX-01 | Appen åpner ikke uten nett når den er koblet til Supabase | PWA | Low | Bekreftet i kode |
 | TEST-01 | Hull i testene, og publiseringen venter ikke på databasetestene | Testing | Low | Delvis rettet: publiseringen kjører databasetestene (1.6.0), og `js/render.test.js` tester escaping (1.7.0). Tester for `app.js`, `sw.js`, nettleser og lint gjenstår. |
 | CI-01 | Actions er ikke låst til versjon, mangler `permissions`, og `main` er ikke beskyttet | Leverandørkjede, CI | Low | Delvis rettet i 1.6.0: `checkout` og `setup-node` er låst, og påminnelsen har `permissions`. Pages-handlingene og beskyttelse av `main` gjenstår. |
-| CODE-01 | Hardkodet «Fugl», Nils og Mamma som standard også for nye familier | Kodekvalitet | Low | Bekreftet |
+| CODE-01 | Hardkodet «Fugl», Nils og Mamma som standard også for nye familier | Kodekvalitet | Low | Delvis rettet i 1.9.0: tekstene. Standarddata for en ny familie kommer med «Opprett familie» |
 | CODE-02 | Små robusthetsfeil i `app.js` | Kodekvalitet | Low | Rettet i 1.6.0 |
 | INFO-01 | Gamle kolonner og tabellen `settings` har fortsatt de voksnes emner | Teknisk gjeld | Informational | Bekreftet |
 | INFO-02 | Indeksen `members_user` er overflødig | Database | Informational | Rettet i 1.6.0 |
@@ -246,7 +246,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   ```
   `loadCloud` må da velge kolonnene for `adults` uten `select("*")`. Forelderen må hente emnene med `adult_topics`.
 - **Arbeidsmengde:** M
-- **Status:** Bekreftet i kode
+- **Status:** Rettet i 1.9.0, men enklere enn forslaget. Barnets skjermer trenger ikke navnene til de voksne, så `adults_read` er bare `is_parent`, og forelderens lesing og lagring er som før. `child_action` varsler fra databasen med pg_net (`notify_adults` og `send_ntfy`). De gamle emnene i `families` tømmes. Testet i `supabase/test/01-tilgang.sql` og `10-varsler-og-grenser.sql`.
 
 ### SEC-03 · Supabase-biblioteket lastes fra esm.sh uten integritetskontroll
 
@@ -578,7 +578,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   - Begrens antall barn, oppgaver og plikter per familie med en trigger.
   - Slå på CAPTCHA i Supabase Auth før åpning.
 - **Arbeidsmengde:** S
-- **Status:** Bekreftet i kode
+- **Status:** Delvis rettet i 1.9.0. Sjekkregler på lengden (`*_size_check`, bildet høyst 400 000 tegn), `guard_family_size` på antall per familie, og høyst 20 anbud og sparemål per barn i døgnet. Appen har de samme antallene (`LIMITS`). CAPTCHA gjenstår.
 
 ### ARC-02 · Databaseendringer: én fil kjøres for hånd, uten versjon og med døde definisjoner
 
@@ -751,7 +751,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   - La `adultsOf` gi en tom liste for en familie fra databasen.
   - Lag nøytrale standarddata når en familie opprettes i fase 3.
 - **Arbeidsmengde:** S
-- **Status:** Bekreftet
+- **Status:** Delvis rettet i 1.9.0. Hjelpeteksten bruker det første barnets navn, familienavnet har et nøytralt eksempel, og standardoppgaven sier «Spør en voksen». `adultsOf` gir allerede en tom liste for en familie fra databasen uten voksne (`stateFromTables`). Mamma og Nils er fortsatt standard i prøvemodus og for `f-1`. Nøytrale standarddata for en ny familie kommer med «Opprett familie».
 
 ### CODE-02 · Små robusthetsfeil i `app.js`
 

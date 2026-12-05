@@ -358,13 +358,22 @@ export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjone
 
 // Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
 // schema.sql. js/storage.test.js sjekker at de er like.
-export const DB_VERSION = "1.8.0";
+export const DB_VERSION = "1.9.0";
 
-// Versjonen i databasen. "" betyr at tabellen mangler (eldre enn 1.7.0). null betyr at den ikke kunne leses.
+// Versjonen i databasen og om den kan sende varsler (notify, fra 1.9.0).
+// version "" betyr at tabellen mangler (eldre enn 1.7.0), og null at den ikke kunne leses.
+// notify er null når databasen er eldre enn 1.9.0 eller ikke kunne leses.
+export async function schemaInfo(client) {
+  const { data, error } = await client.from("schema_version").select("*").limit(1);
+  if (error) {
+    return { version: outdatedDatabase(error) || /schema_version/i.test(error.message || "") ? "" : null, notify: null };
+  }
+  const row = data?.[0] || {};
+  return { version: String(row.version || ""), notify: typeof row.notify === "boolean" ? row.notify : null };
+}
+
 export async function schemaVersion(client) {
-  const { data, error } = await client.from("schema_version").select("version").limit(1);
-  if (error) return outdatedDatabase(error) || /schema_version/i.test(error.message || "") ? "" : null;
-  return String(data?.[0]?.version || "");
+  return (await schemaInfo(client)).version;
 }
 
 function versionParts(version) {
@@ -388,6 +397,13 @@ export function databaseWarning(version, wanted = DB_VERSION) {
   if (version && !olderVersion(version, wanted)) return "";
   const have = version ? `på versjon ${version}` : "eldre enn 1.7.0";
   return `Databasen er ${have}, og appen trenger ${wanted}. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor. Til det er gjort, kan noe mangle.`;
+}
+
+// Fra 1.9.0 varsler databasen de voksne når barnet sender inn uken, sender et anbud eller svarer på et
+// motbud. Det krever pg_net. Uten det får foreldrene denne beskjeden. Tom når alt er i orden eller ukjent.
+export function notifyWarning(info) {
+  if (info?.notify !== false) return "";
+  return "Dere får ikke varsel når barnet sender inn uken eller et anbud. Slå på pg_net i Supabase → Database → Extensions, og kjør hele supabase/schema.sql på nytt.";
 }
 
 // Supabase gir høyst max_rows rader per svar (1000 som standard) og sier ikke fra når resten mangler.

@@ -188,13 +188,13 @@ Antall trykk, målt i prøvemodus [V]:
 | Dataminimering | God | [V] Fornavn, e-post, oppgaver, avkrysninger, beløp og anbudstekst. Ingen fødselsdato, adresse eller telefonnummer. Bilder av hjemmet kan inneholde mer enn nødvendig. |
 | Foreldrekontroll | God | [V] Foreldre ser og styrer alt. Barnet kan ikke endre beløp eller godkjenne. |
 | Alderstilpasset personvern | Mangler | [V] Ingen forklaring for barnet om hva som lagres og hvem som ser det. |
-| Autentisering og tilgang | God med hull | [V] Google og e-postkode med PKCE. Tilgang via e-postliste. Hull: barn kan lese de voksnes ntfy-emner (SEC-02). |
+| Autentisering og tilgang | God med hull | [V] Google og e-postkode med PKCE. Tilgang via e-postliste. Hull: barn kunne lese de voksnes ntfy-emner (SEC-02, rettet i 1.9.0). |
 | Isolering mellom familier | God med hull | [V] RLS per familie og testet. Hull: Realtime sender slettede nøkler til alle innloggede (SEC-01). |
 | Sletting og eksport | Mangler | [V] Ingen sletting av familie, barn eller konto i appen. Ingen eksport. |
 | Tredjeparter | Middels | [V] Supabase (data og innlogging), Google (innlogging og fonter), esm.sh (JavaScript-bibliotek uten integritetssjekk, SEC-03), ntfy.sh (varsler i klartekst på offentlige emner, SEC-07), GitHub (drift og logger, SEC-04). |
 | Sporing og analyse | Ingen | [V] Ingen analyseverktøy, informasjonskapsler for reklame eller SDK-er. Det er et reelt fortrinn. |
 | Privacy by Design | Delvis | [Vu] God tilgangsmodell, men varsler og fonter går til tredjeparter uten at det er nødvendig. |
-| Security by Design | Delvis | [Vu] Sikkerheten ligger i databasen og er testet. CSP, versjonslåste avhengigheter og begrensning på størrelse og registrering mangler (SEC-05, SEC-08, CI-01). |
+| Security by Design | Delvis | [Vu] Sikkerheten ligger i databasen og er testet. CSP, versjonslåste avhengigheter og begrensning på registrering (CAPTCHA) mangler (SEC-05, SEC-08, CI-01). Grenser for størrelse og antall kom i 1.9.0. |
 
 **Mulig personvernfortrinn** [Vu]: Ingen reklame, ingen sporing, ingen bank, data om barnet bare hos familien og en kort, ærlig personvernside på barnespråk. Ukelønn lover også reklamefrihet og GDPR [V], men App Store-oppføringen oppgir at identifikatorer og diagnosedata knyttes til brukeren [K]. Fugleappen kan gå lenger. Den kan vise barnet nøyaktig hva som er lagret, fjerne bilder automatisk etter godkjenning og sende varsler uten innhold.
 

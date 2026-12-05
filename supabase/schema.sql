@@ -216,6 +216,9 @@ create table if not exists public.schema_version (
   version text not null,
   updated_at timestamptz not null default now()
 );
+-- Fra 1.9.0: om databasen kan sende varsler med pg_net. Settes nederst i filen, sammen med versjonen.
+-- Er den false, får foreldrene beskjed i appen om å slå på pg_net.
+alter table public.schema_version add column if not exists notify boolean not null default false;
 alter table public.schema_version enable row level security;
 drop policy if exists schema_version_read on public.schema_version;
 create policy schema_version_read on public.schema_version
@@ -574,10 +577,12 @@ create policy families_write on public.families
   using (public.is_parent(id))
   with check (public.is_parent(id));
 
--- Alle i familien ser de voksne. Barnets telefon varsler dem når uken sendes inn.
+-- Bare foreldrene ser de voksne og emnene deres (fra 1.9.0). Emnene får varsler om alle barna, så et
+-- barn som kjente dem, kunne fulgt med på søskens penger og anbud og sendt falske varsler. Det barnet
+-- gjør, varsles fra databasen (notify_adults), så barnets telefon trenger ikke emnene.
 drop policy if exists adults_read on public.adults;
 create policy adults_read on public.adults
-  for select to authenticated using (public.is_member(family_id));
+  for select to authenticated using (public.is_parent(family_id));
 drop policy if exists adults_write on public.adults;
 create policy adults_write on public.adults
   for all to authenticated
@@ -695,7 +700,7 @@ begin
     ('klaer-2', 'Brett klær', 40, 5, '["Klærne er brettet","Lagt der de skal være"]'::jsonb,
       'Brett de rene klærne og legg dem i skapet eller skuffen.'),
     ('middag', 'Hjelp til med middag', 40, 6, '["Du har hjulpet med det du ble bedt om","Ryddet etter deg"]'::jsonb,
-      'Spør Mamma eller Nils hva du kan hjelpe med. Gjør det, og rydd det du har brukt.')
+      'Spør en voksen hva du kan hjelpe med. Gjør det, og rydd det du har brukt.')
   on conflict (id) do nothing;
 
   -- Bytt ut adressene med de ekte Google-kontoene.
@@ -861,6 +866,13 @@ begin
   end if;
 end $$;
 
+-- Fra 1.9.0: de gamle emnene i families tømmes når de er flyttet til de voksne. Alle i familien kan
+-- lese families, også barna.
+update public.families f
+  set ntfy_nils = '', ntfy_mor = ''
+  where (f.ntfy_nils <> '' or f.ntfy_mor <> '')
+    and exists (select 1 from public.adults a where a.family_id = f.id);
+
 alter table public.children alter column family_id set not null;
 alter table public.chores alter column family_id set not null;
 alter table public.duties alter column family_id set not null;
@@ -872,6 +884,51 @@ alter table public.reminder_log alter column family_id set not null;
 alter table public.missions alter column family_id set not null;
 alter table public.allowed_emails alter column family_id set not null;
 alter table public.members alter column family_id set not null;
+
+-- Grenser mot misbruk (fra 1.9.0). Alle familiene deler databasen, så ingen skal kunne skrive
+-- vilkårlig store rader. Grensene er romslige. Appen har lavere grenser i skjemaene (LIMITS i
+-- js/logic.js). Regelen legges på uten å sjekke gamle rader (not valid), og sjekkes etterpå.
+-- Er en gammel rad for stor, står det en advarsel i SQL Editor. Nye og endrede rader må holde seg
+-- innenfor grensen.
+do $$
+declare
+  rule record;
+begin
+  for rule in
+    select * from (values
+      ('chores', 'chores_size_check',
+        'char_length(title) <= 200 and char_length(instructions) <= 10000'
+        || ' and char_length(coalesce(instruction_image, '''')) <= 400000'
+        || ' and char_length(done_criteria::text) <= 10000'
+        || ' and (jsonb_typeof(done_criteria) <> ''array'' or jsonb_array_length(done_criteria) <= 30)'
+        || ' and char_length(coalesce(choice_group, '''')) <= 80'),
+      ('chore_instances', 'chore_instances_size_check',
+        'char_length(title) <= 200 and char_length(instructions) <= 10000'
+        || ' and char_length(coalesce(instruction_image, '''')) <= 400000'
+        || ' and char_length(done_criteria::text) <= 10000 and char_length(criteria_done::text) <= 10000'
+        || ' and char_length(coalesce(choice_group, '''')) <= 80'
+        || ' and char_length(coalesce(review_note, '''')) <= 2000'),
+      ('duties', 'duties_size_check', 'char_length(title) <= 200'),
+      ('periods', 'periods_size_check',
+        'char_length(coalesce(feedback, '''')) <= 2000 and char_length(picks::text) <= 20000'
+        || ' and char_length(requirements::text) <= 20000'),
+      ('payouts', 'payouts_size_check', 'char_length(detail::text) <= 20000 and char_length(payer) <= 80'),
+      ('children', 'children_size_check', 'char_length(name) <= 60 and char_length(ntfy_topic) <= 200'),
+      ('allowed_emails', 'allowed_emails_size_check', 'char_length(email) <= 254 and char_length(display_name) <= 80'),
+      ('members', 'members_size_check', 'char_length(email) <= 254 and char_length(display_name) <= 80'),
+      ('families', 'families_size_check', 'char_length(ntfy_nils) <= 200 and char_length(ntfy_mor) <= 200')
+    ) as r (tab, name, expr)
+  loop
+    execute format('alter table public.%I drop constraint if exists %I', rule.tab, rule.name);
+    execute format('alter table public.%I add constraint %I check (%s) not valid', rule.tab, rule.name, rule.expr);
+    begin
+      execute format('alter table public.%I validate constraint %I', rule.tab, rule.name);
+    exception when check_violation then
+      raise warning 'Noen rader i % er større enn grensen i %. De kan leses, men ikke endres før de er kortere.',
+        rule.tab, rule.name;
+    end;
+  end loop;
+end $$;
 
 -- Én rad per konto og familie. Samme e-post kan stå i familielisten til flere familier.
 do $$
@@ -1025,6 +1082,62 @@ begin
     execute format('drop trigger if exists guard_family on public.%I', tab);
     execute format(
       'create trigger guard_family before insert or update on public.%I for each row execute function public.guard_family()',
+      tab
+    );
+  end loop;
+end $$;
+
+-- Hvor mange barn, oppgaver, plikter, kontoer og voksne en familie kan ha (fra 1.9.0). Det samme
+-- står i LIMITS og MAX_ADULTS i js/logic.js. Gjelder bare nye rader: en upsert av en rad som finnes,
+-- slipper gjennom. Kjøres etter guard_family (navnene sorteres), så family_id er satt.
+create or replace function public.guard_family_size()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  most int;
+  label text;
+  have int;
+  known boolean;
+begin
+  case tg_table_name
+    when 'children' then most := 12; label := 'barn';
+    when 'chores' then most := 200; label := 'oppgaver';
+    when 'duties' then most := 50; label := 'hverdagsplikter';
+    when 'allowed_emails' then most := 30; label := 'kontoer';
+    when 'adults' then most := 6; label := 'voksne';
+  end case;
+  if tg_table_name = 'allowed_emails' then
+    select exists (select 1 from public.allowed_emails where family_id = new.family_id and email = new.email) into known;
+  elsif tg_table_name = 'adults' then
+    select exists (select 1 from public.adults where family_id = new.family_id and id = new.id) into known;
+  else
+    execute format('select exists (select 1 from public.%I where id = $1)', tg_table_name) into known using new.id;
+  end if;
+  if known then
+    return new;
+  end if;
+  -- To lagringer samtidig skal ikke gå forbi grensen.
+  perform pg_advisory_xact_lock(hashtext('fugl-size|' || tg_table_name || '|' || new.family_id));
+  execute format('select count(*) from public.%I where family_id = $1', tg_table_name) into have using new.family_id;
+  if have >= most then
+    raise exception 'familien kan ha høyst % %', most, label;
+  end if;
+  return new;
+end;
+$$;
+
+do $$
+declare
+  tab text;
+begin
+  foreach tab in array array['children', 'chores', 'duties', 'allowed_emails', 'adults']
+  loop
+    execute format('drop trigger if exists guard_family_size on public.%I', tab);
+    execute format(
+      'create trigger guard_family_size before insert on public.%I for each row execute function public.guard_family_size()',
       tab
     );
   end loop;
@@ -1421,6 +1534,98 @@ begin
 end;
 $$;
 
+-- Varsler fra databasen (fra 1.9.0). Når barnet sender inn uken, sender et anbud eller svarer på et
+-- motbud, varsles de voksne herfra. Barnets telefon kan da ikke lese emnene deres (adults_read).
+-- pg_net sender etter at handlingen er lagret. Rulles handlingen tilbake, sendes ingenting.
+-- Uten pg_net sendes ingenting, og schema_version.notify blir false, så foreldrene får beskjed.
+do $$
+begin
+  create extension if not exists pg_net with schema extensions;
+exception when others then
+  raise warning 'pg_net er ikke slått på (%). Slå det på i Supabase → Database → Extensions og kjør filen på nytt. Uten pg_net får de voksne ikke varsel når barnet sender inn uken.', sqlerrm;
+end $$;
+
+-- Sender ett varsel til hvert emne med ntfy.sh. Feiler sendingen, stopper ikke barnets handling.
+create or replace function public.send_ntfy(p_topics text[], p_title text, p_body text, p_tags text)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  topic text;
+  sent int := 0;
+begin
+  if to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then
+    return 0;
+  end if;
+  for topic in
+    select distinct btrim(t) from unnest(p_topics) t where btrim(coalesce(t, '')) <> ''
+  loop
+    execute 'select net.http_post($1, $2, ''{}''::jsonb, $3, 5000)'
+      using 'https://ntfy.sh/',
+        jsonb_build_object(
+          'topic', topic, 'title', p_title, 'message', p_body,
+          'tags', to_jsonb(string_to_array(coalesce(p_tags, ''), ','))
+        ),
+        '{"Content-Type": "application/json"}'::jsonb;
+    sent := sent + 1;
+  end loop;
+  return sent;
+exception when others then
+  raise warning 'varselet ble ikke sendt: %', sqlerrm;
+  return 0;
+end;
+$$;
+
+-- Varsler alle de voksne i barnets familie som har et emne.
+create or replace function public.notify_adults(p_child text, p_title text, p_body text, p_tags text)
+returns int
+language sql
+security definer
+set search_path = public
+as $$
+  select public.send_ntfy(
+    array(
+      select a.ntfy_topic from public.adults a
+      where a.family_id = public.child_family(p_child) and a.ntfy_topic <> ''
+      order by a.position, a.id
+    ),
+    p_title, p_body, p_tags
+  )
+$$;
+
+-- Som formatKr i js/logic.js: 1 250 kr.
+create or replace function public.format_kr(amount int)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select regexp_replace(coalesce(amount, 0)::text, '(\d)(?=(\d{3})+$)', '\1' || chr(160), 'g') || ' kr'
+$$;
+
+-- Som formatRange i js/logic.js: 27. november–4. desember.
+create or replace function public.format_range(p_start date, p_end date)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select case
+    when date_trunc('month', p_start) = date_trunc('month', p_end) then
+      extract(day from p_start)::int || '.–' || extract(day from p_end)::int || '. ' || m[extract(month from p_start)::int]
+    when extract(year from p_start) = extract(year from p_end) then
+      extract(day from p_start)::int || '. ' || m[extract(month from p_start)::int] || ' – '
+        || extract(day from p_end)::int || '. ' || m[extract(month from p_end)::int]
+    else
+      extract(day from p_start)::int || '. ' || m[extract(month from p_start)::int] || ' ' || extract(year from p_start)::int
+        || ' – ' || extract(day from p_end)::int || '. ' || m[extract(month from p_end)::int] || ' ' || extract(year from p_end)::int
+  end
+  from (select array['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august',
+    'september', 'oktober', 'november', 'desember'] as m) months
+$$;
+
 create or replace function public.child_action(action text, payload jsonb)
 returns void
 language plpgsql
@@ -1448,6 +1653,9 @@ declare
   m_price int;
   g_title text;
   g_target int;
+  n_name text;
+  n_lines text;
+  n_missed text;
 begin
   if me is null then
     if not exists (select 1 from public.members where user_id = auth.uid() and role = 'child') then
@@ -1618,6 +1826,31 @@ begin
     update public.periods
       set closed = true, requirements_frozen = true
       where id = period.id;
+    -- Samme tekst som appen sendte før 1.9.0. To oppgaver med samme navn blir (1/2) og (2/2).
+    select
+      string_agg(x.label || ' (' || public.format_kr(x.amount_kr) || ')', E'\n' order by x.sort_order, x.id)
+        filter (where x.status = 'pending'),
+      string_agg(x.label, E'\n' order by x.sort_order, x.id)
+        filter (where x.status = 'missed' and x.submitted_on is null)
+      into n_lines, n_missed
+      from (
+        select i.id, i.status, i.submitted_on, i.amount_kr, i.sort_order,
+          case when count(*) over same_title > 1
+            then i.title || ' (' || row_number() over (same_title order by coalesce(c.position, i.sort_order), i.id)
+              || '/' || count(*) over same_title || ')'
+            else i.title
+          end as label
+        from public.chore_instances i
+        left join public.chores c on c.id = i.chore_id
+        where i.period_id = period.id
+        window same_title as (partition by lower(btrim(i.title)))
+      ) x;
+    select name into n_name from public.children where id = me;
+    perform public.notify_adults(me, 'Venter på godkjenning',
+      n_name || ' har sendt inn uken ' || public.format_range(period.start_date, period.end_date) || '.'
+        || E'\n\n' || coalesce(n_lines, '')
+        || coalesce(E'\n\nIkke gjort, og gir ikke penger:\n' || n_missed, ''),
+      'hatched_chick');
   elsif action = 'set_duty' then
     if not exists (
       select 1 from public.duties
@@ -1665,8 +1898,17 @@ begin
     if (select count(*) from public.missions where child_id = me and status in ('proposed', 'countered')) >= 5 then
       raise exception 'du har allerede 5 anbud som venter på svar';
     end if;
+    -- Mot misbruk: et barn som trekker og sender på nytt, kan ikke fylle databasen eller varsle i ett.
+    if (select count(*) from public.missions where child_id = me and created_at > now() - interval '1 day') >= 20 then
+      raise exception 'du har sendt 20 anbud det siste døgnet. Prøv igjen i morgen';
+    end if;
     insert into public.missions (id, child_id, title, problem, solution, price_kr)
     values ('m-' || replace(gen_random_uuid()::text, '-', ''), me, m_title, m_problem, m_solution, m_price);
+    select name into n_name from public.children where id = me;
+    perform public.notify_adults(me, 'Nytt anbud fra ' || n_name,
+      m_title || ': ' || public.format_kr(m_price) || E'\n\nProblemet: ' || m_problem
+        || E'\nLøsningen: ' || m_solution || E'\n\nSvar under Godkjenn.',
+      'bulb');
   elsif action = 'withdraw_mission' then
     update public.missions
       set status = 'withdrawn', decided_at = now()
@@ -1693,6 +1935,14 @@ begin
     else
       update public.missions set status = 'withdrawn', decided_at = now() where id = mission.id;
     end if;
+    select name into n_name from public.children where id = me;
+    if coalesce((payload->>'accept')::boolean, false) then
+      perform public.notify_adults(me, n_name || ' sa ja til motbudet',
+        mission.title || ': ' || public.format_kr(mission.offer_kr) || '.', 'handshake');
+    else
+      perform public.notify_adults(me, n_name || ' sa nei takk til motbudet',
+        mission.title || '. Anbudet er trukket.', 'hatched_chick');
+    end if;
   elsif action = 'set_goal' then
     -- Lager et sparemål, eller endrer navnet og beløpet på målet barnet har. started_at endres ikke.
     g_title := btrim(coalesce(payload->>'title', ''));
@@ -1713,6 +1963,10 @@ begin
     perform 1 from public.children where id = me for update;
     update public.goals set title = g_title, target_kr = g_target where child_id = me and ended_at is null;
     if not found then
+      -- Mot misbruk: et nytt mål i ett kan ikke fylle databasen.
+      if (select count(*) from public.goals where child_id = me and started_at > now() - interval '1 day') >= 20 then
+        raise exception 'du har laget 20 sparemål det siste døgnet. Prøv igjen i morgen';
+      end if;
       insert into public.goals (id, family_id, child_id, title, target_kr)
         select 'g-' || replace(gen_random_uuid()::text, '-', ''), c.family_id, me, g_title, g_target
         from public.children c where c.id = me;
@@ -1889,6 +2143,11 @@ revoke execute on function public.apply_checked(text, boolean, jsonb, date) from
 revoke execute on function public.place_missions(text, text) from public, anon, authenticated;
 revoke execute on function public.child_family(text) from public, anon, authenticated;
 revoke execute on function public.my_child(text) from public, anon, authenticated;
+-- Varslene sendes bare fra child_action. Ingen innlogget bruker skal kunne sende med databasen.
+revoke execute on function public.send_ntfy(text[], text, text, text) from public, anon, authenticated;
+revoke execute on function public.notify_adults(text, text, text, text) from public, anon, authenticated;
+revoke execute on function public.format_kr(int) from public, anon, authenticated;
+revoke execute on function public.format_range(date, date) from public, anon, authenticated;
 revoke execute on function public.set_my_reminder(int, int, text) from public, anon;
 revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;
@@ -1907,6 +2166,8 @@ grant execute on function public.child_action(text, jsonb) to authenticated;
 grant execute on function public.approve_week(jsonb, text[]) to authenticated;
 
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
-insert into public.schema_version (id, version) values (true, '1.8.0')
-  on conflict (id) do update set version = excluded.version, updated_at = now();
+-- notify sier om pg_net finnes, så foreldrene får beskjed hvis varslene fra databasen ikke kan sendes.
+insert into public.schema_version (id, version, notify)
+  values (true, '1.9.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
+  on conflict (id) do update set version = excluded.version, notify = excluded.notify, updated_at = now();
 

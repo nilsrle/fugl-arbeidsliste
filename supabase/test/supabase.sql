@@ -66,6 +66,24 @@ alter default privileges in schema public grant all on sequences to anon, authen
 -- Hjelpere for testene.
 create schema if not exists test;
 
+-- I stedet for pg_net: net.http_post lagrer det som ville blitt sendt, i test.ntfy.
+create schema if not exists net;
+create table if not exists test.ntfy (
+  id bigserial primary key,
+  url text not null,
+  body jsonb not null
+);
+create or replace function net.http_post(
+  url text,
+  body jsonb default '{}'::jsonb,
+  params jsonb default '{}'::jsonb,
+  headers jsonb default '{}'::jsonb,
+  timeout_milliseconds integer default 5000
+) returns bigint
+language sql as $$
+  insert into test.ntfy (url, body) values (url, body) returning id
+$$;
+
 create or replace function test.ok(condition boolean, label text) returns void
 language plpgsql as $$
 begin

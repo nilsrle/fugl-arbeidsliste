@@ -29,6 +29,22 @@ export const DEFAULT_ADULTS = [
 export const DEFAULT_FAMILY_NAME = "Mamma og Nils";
 export const MAX_ADULTS = 6;
 
+// Grenser mot misbruk (SEC-08). Antallene er de samme som i guard_family_size i supabase/schema.sql.
+// Databasen har romsligere grenser for lengden, så en rad som allerede er lagret, ikke stopper.
+export const LIMITS = {
+  children: 12,
+  chores: 200,
+  duties: 50,
+  accounts: 30,
+  titleChars: 80,
+  childNameChars: 40,
+  instructionsChars: 2000,
+  criteria: 8,
+  criterionChars: 120,
+  groupChars: 40,
+  accountNameChars: 80,
+};
+
 const ADULT_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const PAYER_MODE = /^(alternate_)?[a-z0-9][a-z0-9-]{0,39}$/;
 const ALTERNATE = "alternate_";
@@ -187,7 +203,7 @@ export const SEED_CHORES = [
     position: 6,
     active: true,
     doneCriteria: ["Du har hjulpet med det du ble bedt om", "Ryddet etter deg"],
-    instructions: "Spør Mamma eller Nils hva du kan hjelpe med. Gjør det, og rydd det du har brukt.",
+    instructions: "Spør en voksen hva du kan hjelpe med. Gjør det, og rydd det du har brukt.",
     instructionImage: null,
     egetOmrade: false,
     choiceGroup: null,
@@ -1172,11 +1188,25 @@ export function parseAmountKr(value) {
 export function upsertChore(state, input) {
   const title = String(input.title || "").trim();
   if (!title) return { ok: false, message: "Oppgaven trenger et navn." };
+  if (title.length > LIMITS.titleChars) return { ok: false, message: `Navnet kan ha ${LIMITS.titleChars} tegn.` };
   const amountKr = parseAmountKr(input.amountKr);
   if (amountKr == null) return { ok: false, message: "Skriv beløpet som et helt tall, for eksempel 80." };
   const childId = input.childId && childById(state, input.childId) ? input.childId : null;
   if (!childId && (input.egetOmrade || String(input.choiceGroup || "").trim())) {
     return { ok: false, message: "En felles oppgave kan ikke være eget område eller ligge i en valggruppe." };
+  }
+  if (String(input.instructions || "").trim().length > LIMITS.instructionsChars) {
+    return { ok: false, message: `Forklaringen kan ha ${LIMITS.instructionsChars} tegn.` };
+  }
+  if ((input.doneCriteria || []).some((item) => String(item).trim().length > LIMITS.criterionChars)) {
+    return { ok: false, message: `Hvert punkt kan ha ${LIMITS.criterionChars} tegn.` };
+  }
+  if (!input.egetOmrade && String(input.choiceGroup || "").trim().length > LIMITS.groupChars) {
+    return { ok: false, message: `Valggruppen kan ha ${LIMITS.groupChars} tegn.` };
+  }
+  const isNew = !input.id || !state.chores.some((item) => item.id === input.id);
+  if (isNew && state.chores.length >= LIMITS.chores) {
+    return { ok: false, message: `Familien kan ha høyst ${LIMITS.chores} oppgaver.` };
   }
   const chore = {
     id: input.id || `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1185,7 +1215,7 @@ export function upsertChore(state, input) {
     amountKr,
     position: Number.isFinite(Number(input.position)) ? Number(input.position) : state.chores.length,
     active: input.active !== false,
-    doneCriteria: (input.doneCriteria || []).map((item) => String(item).trim()).filter(Boolean).slice(0, 8),
+    doneCriteria: (input.doneCriteria || []).map((item) => String(item).trim()).filter(Boolean).slice(0, LIMITS.criteria),
     instructions: String(input.instructions || "").trim(),
     instructionImage: input.instructionImage || null,
     egetOmrade: !!input.egetOmrade,
@@ -1238,6 +1268,7 @@ function rememberPick(state, chore) {
 export function duplicateChore(state, id) {
   const source = state.chores.find((chore) => chore.id === id);
   if (!source) return { ok: false, message: "Fant ikke oppgaven." };
+  if (state.chores.length >= LIMITS.chores) return { ok: false, message: `Familien kan ha høyst ${LIMITS.chores} oppgaver.` };
   const copy = {
     ...source,
     id: `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1288,6 +1319,10 @@ export function reorderChore(state, id, direction, childId = null) {
 export function upsertDuty(state, input) {
   const title = String(input.title || "").trim();
   if (!title) return { ok: false, message: "Plikten trenger et navn." };
+  if (title.length > LIMITS.titleChars) return { ok: false, message: `Navnet kan ha ${LIMITS.titleChars} tegn.` };
+  if ((!input.id || !state.duties.some((item) => item.id === input.id)) && state.duties.length >= LIMITS.duties) {
+    return { ok: false, message: `Familien kan ha høyst ${LIMITS.duties} hverdagsplikter.` };
+  }
   const duty = {
     id: input.id || `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     childId: input.childId && childById(state, input.childId) ? input.childId : null,
@@ -1413,11 +1448,15 @@ function newChildId(state) {
 export function upsertChild(state, input) {
   const name = String(input.name || "").trim();
   if (!name) return { ok: false, message: "Barnet trenger et navn." };
+  if (name.length > LIMITS.childNameChars) return { ok: false, message: `Navnet kan ha ${LIMITS.childNameChars} tegn.` };
   if (input.anchorDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.anchorDate)) {
     return { ok: false, message: "Velg datoen den første uken starter." };
   }
   const existing = input.id ? childById(state, input.id) : null;
   const children = state.children || [];
+  if (!existing && children.length >= LIMITS.children) {
+    return { ok: false, message: `Familien kan ha høyst ${LIMITS.children} barn.` };
+  }
   const child = normalizeChild(
     { ...(existing || {}), ...input, id: existing?.id || (input.id && !childById(state, input.id) ? input.id : newChildId(state)), name },
     existing ? existing.position : children.length,

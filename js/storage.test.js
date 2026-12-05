@@ -3,7 +3,7 @@ import test from "node:test";
 import { approveMission, approvePending, blankState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
 import { EXPORT_FORMAT, exportFamily, payoutsCsv, stateFromTables, tablesFromState } from "./map.js";
 import { readFileSync } from "node:fs";
-import { DB_VERSION, approveCloud, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, olderVersion, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaVersion, selectAll } from "./storage.js";
+import { DB_VERSION, approveCloud, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll } from "./storage.js";
 
 // En familie i skyen. Alt appen lagrer, hører til den.
 function familyState(day = "2026-12-02") {
@@ -164,7 +164,7 @@ test("godkjenningen sendes samlet til approve_week med oppgavene forelderen så"
 
 test("versjonen i databasen er den samme som appen trenger, og en eldre gir beskjed", async () => {
   const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
-  const set = schema.match(/insert into public\.schema_version \(id, version\) values \(true, '([^']+)'\)/);
+  const set = schema.match(/insert into public\.schema_version \(id, version, notify\)\s+values \(true, '([^']+)'/);
   assert.ok(set, "schema.sql setter versjonen");
   assert.equal(set[1], DB_VERSION);
 
@@ -172,17 +172,26 @@ test("versjonen i databasen er den samme som appen trenger, og en eldre gir besk
   assert.equal(olderVersion("1.7.0", "1.7.0"), false);
   assert.equal(olderVersion("1.10.0", "1.7.0"), false);
   assert.equal(olderVersion("2.0", "1.7.0"), false);
-  assert.equal(databaseWarning("1.8.0"), "");
   assert.equal(databaseWarning("1.9.0"), "");
+  assert.equal(databaseWarning("1.10.0"), "");
   assert.equal(databaseWarning(null), "");
-  assert.match(databaseWarning("1.7.0"), /på versjon 1\.7\.0.*trenger 1\.8\.0.*schema\.sql/);
-  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.8\.0/);
+  assert.match(databaseWarning("1.8.0"), /på versjon 1\.8\.0.*trenger 1\.9\.0.*schema\.sql/);
+  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.9\.0/);
   assert.match(databaseWarning(""), /eldre enn 1\.7\.0/);
 
   const answer = (result) => ({ from: () => ({ select: () => ({ limit: async () => result }) }) });
   assert.equal(await schemaVersion(answer({ data: [{ version: "1.7.0" }], error: null })), "1.7.0");
   assert.equal(await schemaVersion(answer({ data: null, error: { code: "PGRST205", message: "Could not find the table 'public.schema_version' in the schema cache" } })), "");
   assert.equal(await schemaVersion(answer({ data: null, error: { message: "Failed to fetch" } })), null);
+
+  // Fra 1.9.0 sier databasen om den kan sende varsler (pg_net). Bare false gir beskjed.
+  assert.deepEqual(await schemaInfo(answer({ data: [{ version: "1.9.0", notify: false }], error: null })), { version: "1.9.0", notify: false });
+  assert.deepEqual(await schemaInfo(answer({ data: [{ version: "1.8.0" }], error: null })), { version: "1.8.0", notify: null });
+  assert.deepEqual(await schemaInfo(answer({ data: null, error: { message: "Failed to fetch" } })), { version: null, notify: null });
+  assert.match(notifyWarning({ version: "1.9.0", notify: false }), /pg_net.*schema\.sql/);
+  assert.equal(notifyWarning({ version: "1.9.0", notify: true }), "");
+  assert.equal(notifyWarning({ version: "1.8.0", notify: null }), "");
+  assert.equal(notifyWarning(null), "");
 });
 
 test("nedlastingen har familiens tabeller, og CSV-en kan ikke bli formler i et regneark", () => {

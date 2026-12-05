@@ -133,15 +133,16 @@ Alt brukeren ser, er statiske filer: `index.html`, `css/app.css` og `js/`. Det e
 Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google eller en engangskode på e-post, via Supabase Auth. Bare e-postadresser i `allowed_emails` får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
 
 - hver familie bare ser og endrer sitt eget. Databasen kan ha flere familier, og en konto kan være med i flere
-- foreldre kan lese alt i familien, og et barn kan bare lese sine egne oppgaver, uker, plikter og penger, pluss de felles oppgavene og pliktene
+- foreldre kan lese alt i familien, og et barn kan bare lese sine egne oppgaver, uker, plikter og penger, pluss de felles oppgavene og pliktene. Barnet ser ikke de voksne og emnene deres
 - barnet kan huke av, velge rekkefølge, velge i valggrupper, huke av hverdagsplikter, sende inn uken, sette sin egen påminnelse og sende, trekke og svare på sine egne anbud
 - barnet ikke kan godkjenne, endre beløp, betale eller endre oppgavelisten
 - foreldre kan alt det
 - ingenting kan leses eller kalles uten innlogging, heller ikke vedlikeholdet av ukene
+- ingen familie kan fylle databasen: tekst har en øvre lengde, og en familie kan ha høyst 12 barn, 200 oppgaver, 50 hverdagsplikter, 30 kontoer og 6 voksne. Et barn kan sende høyst 20 anbud og lage høyst 20 sparemål i døgnet
 
 Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter med hvert barn og Forelder, så alle visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
 
-Varsler sendes til [ntfy.sh](https://ntfy.sh) rett fra telefonen når en uke sendes inn, godkjennes eller sendes tilbake, og når et anbud kommer eller blir besvart. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Den som skal betale, får en påminnelse dagen etter en godkjenning som ikke er markert som betalt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen. Har familien valgt det, sender det samtidig inn det som er huket av.
+Varsler sendes til [ntfy.sh](https://ntfy.sh). Det en forelder gjør (godkjenner, sender tilbake, svarer på et anbud), varsles fra forelderens telefon. Det barnet gjør (sender inn uken, sender et anbud, svarer på et motbud), varsles fra databasen med pg_net, så barnets telefon aldri trenger emnene til de voksne. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Den som skal betale, får en påminnelse dagen etter en godkjenning som ikke er markert som betalt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen. Har familien valgt det, sender det samtidig inn det som er huket av.
 
 ## Kjøre lokalt
 
@@ -207,6 +208,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
    Fra versjon 1.6.0 kan en utbetaling ha en takk fra forelderen (`payouts.thanks`), og familien kan velge innsending ved ukeslutt (`families.auto_submit`, av som standard).
    Fra versjon 1.7.0 lagres en godkjenning samlet av databasefunksjonen `approve_week`. Til `schema.sql` er kjørt på nytt, lagrer appen godkjenningen som før. Databasen har også en versjon. Er den eldre enn appen, får foreldrene en gul stripe øverst om å kjøre `schema.sql` på nytt.
    Fra versjon 1.8.0 har barna sparemål (`goals`), og påminnelsen husker hvilke utbetalinger den har minnet om (`pay_reminders`). Til `schema.sql` er kjørt på nytt, mangler sparemålet, og den som betaler, får ingen påminnelse. Resten virker.
+   Fra versjon 1.9.0 ser barna ikke emnene til de voksne, og databasen sender varslene som starter hos barnet. `schema.sql` slår på utvidelsen pg_net. Kan den ikke det, står det en advarsel i SQL Editor, og foreldrene får en gul stripe. Slå da på pg_net i Supabase → Database → Extensions, og kjør filen på nytt. Barna kan ha sett emnene før, så lag gjerne nye emner for de voksne under Mer → Varsler → Avansert, og abonner på dem i ntfy. Til `schema.sql` er kjørt, varsler barnets telefon som før.
    ```sql
    -- En ny familie med ett barn og en forelder. Id-ene må være nye: små bokstaver, tall og bindestrek.
    insert into public.families (id, name) values ('f-2', 'Familien Berg');
@@ -267,8 +269,8 @@ E-postadressen må stå i familielisten, og den må være bekreftet. En ubekreft
 
 1. Installer appen ntfy på telefonene som skal få beskjed.
 2. I Fugleappen, under Mer → Varsler → «Avansert: emner i ntfy», trykk Lag ved emnet til hver voksen, og trykk Lagre varsler. Det lager et langt, tilfeldig navn. Barnas emner står på hvert barn under Mer → Barna.
-3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, hvert barn på sitt.
-4. Trykk «Send testvarsel». Det går til alle emnene.
+3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, hvert barn på sitt. Barna ser ikke emnene til de voksne.
+4. Trykk «Send testvarsel». Det går til alle emnene. Varslene når barnet sender inn uken eller et anbud, kommer fra databasen og krever pg_net (se over). Står det en gul stripe om pg_net, kommer de ikke.
 5. Standard påminnelse er tirsdag klokken 18, norsk tid. En forelder kan gi et barn en annen tid under Mer → Barna, og barnet kan velge selv under Meg. Beskjeden går til barnet og de voksne, hvis emnene er fylt inn, og bare når barnet fortsatt har åpne oppgaver i en uke det er hos Mamma og Nils. Hvert barn får sin egen påminnelse.
 6. Den som skal betale, får en påminnelse dagen etter at noe er godkjent og ikke markert som betalt. Den kommer på familiens tid for påminnelser (standard klokken 18), hvilken som helst ukedag, og bare én gang per utbetaling. Den går bare til den voksne som skal betale, og bare hvis den voksne har et emne. Har flere barn noe til gode, står alt i én melding.
 

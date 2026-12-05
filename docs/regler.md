@@ -122,3 +122,17 @@ Appen viser hvem som er innlogget, og om rollen er Forelder eller hvilket barn: 
 ## Hverdagsplikter
 
 Egen liste. Ingen lønn. Teller ikke på Fullfør uke og ikke i uker på rad. Avhuking gjelder den dagen, og hvert barn huker av sine egne.
+
+## Grenser
+
+Appen kan brukes av flere familier i samme database. Derfor har hver familie en øvre grense:
+
+- høyst 12 barn, 200 oppgaver, 50 hverdagsplikter, 30 kontoer og 6 voksne
+- et barn kan sende høyst 20 anbud og lage høyst 20 sparemål i døgnet
+- navn på oppgaver og plikter kan ha 80 tegn, barnets navn 40, forklaringen 2 000 og hvert punkt 120
+
+En oppgave, plikt eller et barn som finnes, kan alltid endres, også når grensen er nådd. Appen sier fra før databasen gjør det.
+
+## Varsler og emner
+
+Barna ser ikke emnene til de voksne. De får varsler om alle barna, så et barn kunne ellers fulgt med på søsknene sine. Når barnet sender inn uken, sender et anbud eller svarer på et motbud, sender databasen varselet til de voksne. Det en forelder gjør, varsles fra forelderens telefon.

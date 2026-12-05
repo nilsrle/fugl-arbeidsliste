@@ -26,6 +26,7 @@ import {
   weeksAchieved,
   goalProgress,
   GOAL_TITLE_MAX,
+  LIMITS,
   adultsOf,
   approvalPreview,
   homeName,
@@ -890,11 +891,11 @@ function choreEditor(chore, vm) {
       <details class="advanced" ${advanced ? "open" : ""}>
         <summary>Flere valg: ikon, forklaring, bilde, eget område og valggruppe</summary>
         ${iconField(chore)}
-        <label class="field"><span>Slik gjør du det</span><textarea name="instructions" rows="4">${e(chore?.instructions || "")}</textarea></label>
+        <label class="field"><span>Slik gjør du det</span><textarea name="instructions" rows="4" maxlength="${LIMITS.instructionsChars}">${e(chore?.instructions || "")}</textarea></label>
         ${imageField(chore)}
         <label class="checkline"><input name="eget" type="checkbox" ${chore?.egetOmrade ? "checked" : ""}> Eget område, samme hver uke</label>
         <div class="group-fields">
-          <label class="field"><span>Valggruppe</span><input name="group" value="${e(chore?.choiceGroup || "")}" placeholder="La stå tom hvis den alltid skal med"></label>
+          <label class="field"><span>Valggruppe</span><input name="group" maxlength="${LIMITS.groupChars}" value="${e(chore?.choiceGroup || "")}" placeholder="La stå tom hvis den alltid skal med"></label>
           <label class="field"><span>Hvor mange skal barnet velge i gruppen? Tallet gjelder alle oppgavene i gruppen.</span><input name="pick" inputmode="numeric" value="${chore?.choicePick || 1}"></label>
         </div>
         ${(vm.children || []).length > 1 ? `<p class="tiny">En felles oppgave kan ikke være eget område eller ligge i en valggruppe.</p>` : ""}
@@ -1149,8 +1150,8 @@ function settingsTab(vm) {
   return `
     <form class="card stack" data-form="save-settings">
       ${helpTitle("Familien", "familien", vm)}
-      ${helpBox("familien", vm, [`Navnet står i barnas uke, for eksempel «Fugl er hos ${homeName(vm.state)} denne uken».`, "De voksne betaler ukeslønnen og får varsler. Hvem som betaler for hvert barn, velger du på barnet."])}
-      <label class="field"><span>Navn</span><input name="familyName" required maxlength="60" value="${e(vm.state.familyName || "")}" placeholder="Mamma og Nils"></label>
+      ${helpBox("familien", vm, [`Navnet står i barnas uke, for eksempel «${vm.children?.[0]?.name || "Barnet"} er hos ${homeName(vm.state)} denne uken».`, "De voksne betaler ukeslønnen og får varsler. Hvem som betaler for hvert barn, velger du på barnet."])}
+      <label class="field"><span>Navn</span><input name="familyName" required maxlength="60" value="${e(vm.state.familyName || "")}" placeholder="For eksempel Mamma og Per"></label>
       <h3>Voksne</h3>
       ${adults.map((adult) => `
         <div class="adult stack">
@@ -1186,7 +1187,7 @@ function settingsTab(vm) {
       </label>
       <details class="advanced">
         <summary>Avansert: emner i ntfy</summary>
-        <p class="tiny">Lag et langt, hemmelig emne. Den som har emnet, kan lese varslene. Installer ntfy-appen og abonner på emnet. Barnas emner står på hvert barn.</p>
+        <p class="tiny">Lag et langt, hemmelig emne. Den som har emnet, kan lese varslene. Installer ntfy-appen og abonner på emnet. Barnas emner står på hvert barn. Barna ser ikke emnene til de voksne.</p>
         ${adults.map((adult) => topicField(`adultTopic-${adult.id}`, `Emne for ${adult.name}`, adult.ntfyTopic)).join("")}
       </details>
       <button class="primary" type="submit">Lagre varsler</button>
@@ -1201,7 +1202,7 @@ function settingsTab(vm) {
         ${emails.map((person) => `<div class="row"><span>${e(person.displayName || person.email)} · ${e(who(person))}<br><span class="tiny">${e(person.email)}</span></span><button class="tiny-btn" type="button" data-action="delete-email" data-email="${e(person.email)}">Fjern</button></div>`).join("")}
         <form class="stack" data-form="add-email">
           <input name="email" type="email" required placeholder="navn@gmail.com" aria-label="E-post">
-          <input name="displayName" placeholder="Navn" aria-label="Navn">
+          <input name="displayName" maxlength="${LIMITS.accountNameChars}" placeholder="Navn" aria-label="Navn">
           <select name="role" aria-label="Rolle"><option value="parent">Forelder</option><option value="child">Barn</option></select>
           <label class="field"><span>Hvilket barn? Gjelder bare barnekontoer.</span>
             <select name="childId">${children.map((child) => `<option value="${e(child.id)}">${e(child.name)}</option>`).join("")}</select>
@@ -1238,7 +1239,7 @@ function privacyDetails(vm) {
         <li>Sparemålene barna har laget: navnet, beløpet og når målet ble satt og avsluttet.</li>
         <li>Utbetalingene, med takken og om de er betalt, og når den som betaler, fikk påminnelse.</li>
       </ul>
-      <p class="tiny">Alt ligger i Supabase. Varslene går som tekst gjennom ntfy.sh, med navn og beløp. Søsken ser ikke hverandres oppgaver, penger, anbud eller sparemål. Kontoer fjernes over. Et barn eller hele familien slettes foreløpig i Supabase → SQL Editor.</p>
+      <p class="tiny">Alt ligger i Supabase. Varslene går som tekst gjennom ntfy.sh, med navn og beløp. Søsken ser ikke hverandres oppgaver, penger, anbud eller sparemål, og barna ser ikke emnene til de voksne. Kontoer fjernes over. Et barn eller hele familien slettes foreløpig i Supabase → SQL Editor.</p>
     </details>`;
 }
 

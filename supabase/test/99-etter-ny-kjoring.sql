@@ -70,6 +70,15 @@ select test.ok((select auto_submit from public.families where id = 'f-1'), 'Valg
 select test.ok(not (select auto_submit from public.families where id = 'f-4'), 'Valget er fortsatt av der det var av');
 select test.ok((select status from public.chore_instances where child_id = 'lise' and chore_id = 'ferdig') = 'pending',
   'Innsendingen ved ukeslutt venter fortsatt');
-select test.ok((select count(*) from public.goals) = 3 and (select count(*) from public.goals where ended_at is null) = 2,
+select test.ok((select count(*) from public.goals where family_id <> 'f-6') = 3
+    and (select count(*) from public.goals where family_id <> 'f-6' and ended_at is null) = 2,
   'Sparemålene er beholdt');
 select test.ok((select count(*) from public.pay_reminders) = 1, 'Loggen for betaling er beholdt');
+
+-- Varsler og grenser fra 10-varsler-og-grenser.sql.
+select test.ok((select array_agg(ntfy_topic order by position) from public.adults where family_id = 'f-6') = array['vik-mor', 'vik-far', ''],
+  'Emnene til de voksne er beholdt');
+select test.ok((select notify from public.schema_version), 'Databasen kan fortsatt sende varsler');
+select test.ok((select count(*) from pg_constraint where conname like '%\_size\_check' and convalidated) = 9,
+  'Grensene for størrelse er sjekket mot alle radene');
+select test.ok((select count(*) from pg_trigger where tgname = 'guard_family_size') = 5, 'Grensene for antall er på plass');
