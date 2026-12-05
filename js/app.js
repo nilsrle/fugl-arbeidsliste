@@ -59,6 +59,8 @@ import {
   loadLocal,
   missingChoreAmount,
   outdatedDatabase,
+  approveCloud,
+  missingFunction,
   redirectUrl,
   saveCloud,
   saveLocal,
@@ -307,7 +309,8 @@ function changed(result) {
 }
 
 // after kjøres når endringen er lagret, for eksempel et varsel som ikke skal sendes hvis lagringen feiler.
-async function commit(work, after = null) {
+// save lagrer i stedet for persist, for eksempel godkjenningen, som databasen lagrer samlet.
+async function commit(work, after = null, save = null) {
   if (ui.busy) return;
   ui.busy = true;
   ui.notice = "";
@@ -318,7 +321,7 @@ async function commit(work, after = null) {
       render();
       return;
     }
-    await persist(before);
+    await (save ? save(before) : persist(before));
     if (after) await after();
     render();
   } catch (error) {
@@ -1107,12 +1110,43 @@ async function onAction(button) {
   }
 }
 
+// I skyen lagrer approve_week oppgavene, bonusen, uken og utbetalingen i én transaksjon.
+// Før schema.sql er kjørt på nytt, finnes ikke funksjonen. Da lagres det som før.
+async function saveApproval(before, approval) {
+  if (mode !== "cloud" || role() !== "parent" || !approval) return persist(before);
+  quietUntil = Date.now() + 4000;
+  const { error } = await approveCloud(client, approval.payout, approval.instances.map((item) => item.id));
+  if (error && missingFunction(error)) return persist(before);
+  if (error) {
+    quietUntil = 0;
+    // Ingenting er lagret. Uken lastes på nytt, så forelderen ser det som gjelder nå.
+    try {
+      state = await reloadCloud();
+      loadedDay = today();
+      remember();
+    } catch {
+      // commit viser uken slik den var før godkjenningen.
+    }
+    const text = outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message);
+    throw new Error(`${text} ${identityLine()}`);
+  }
+  try {
+    state = await reloadCloud();
+    loadedDay = today();
+  } catch {
+    // Godkjenningen er lagret. Den lokale kopien er den samme, så den blir stående.
+  }
+  remember();
+}
+
 // Varslene sendes først når godkjenningen er lagret.
 async function approveWeek(periodId, thanks) {
   let messages = [];
+  let approval = null;
   await commit(async () => {
     const result = approvePending(state, periodId, today(), new Date().toISOString(), thanks);
     if (!changed(result)) return false;
+    approval = result;
     const payout = result.payout;
     const period = state.periods[payout.periodId];
     const child = planFor(state, period);
@@ -1135,7 +1169,7 @@ async function approveWeek(periodId, thanks) {
     ];
   }, async () => {
     for (const [list, message] of messages) await tell(list, message);
-  });
+  }, (before) => saveApproval(before, approval));
 }
 
 async function sendBackItems(periodId, ids, note) {

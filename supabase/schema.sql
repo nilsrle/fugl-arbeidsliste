@@ -1676,6 +1676,79 @@ begin
 end;
 $$;
 
+-- Forelderen godkjenner uken i én transaksjon: oppgavene, bonusen, uken og utbetalingen lagres
+-- sammen eller ikke i det hele tatt. Reglene er de samme som i approvePending i js/logic.js.
+-- p_ids er oppgavene forelderen så. Har barnet sendt inn mer, eller er noe sendt tilbake imens,
+-- stopper funksjonen, så forelderen ikke godkjenner noe annet enn det skjermen viste.
+-- Beløpene regnes ut her. Stemmer de ikke med det appen viste, stopper funksjonen også.
+create or replace function public.approve_week(p_payout jsonb, p_ids text[])
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  per public.periods%rowtype;
+  kid public.children%rowtype;
+  waiting text[];
+  wanted text[];
+  chore_sum int;
+  approved_count int;
+  bonus int := 0;
+  who text := p_payout->>'payer';
+  note text := nullif(btrim(coalesce(p_payout->>'thanks', '')), '');
+  lines jsonb := p_payout->'detail';
+begin
+  select * into per from public.periods where id = p_payout->>'period_id' for update;
+  if not found or not public.is_parent(per.family_id) then
+    raise exception 'bare en forelder kan godkjenne uken';
+  end if;
+
+  select coalesce(array_agg(id order by id), '{}'), coalesce(sum(amount_kr), 0)::int into waiting, chore_sum
+    from public.chore_instances where period_id = per.id and status = 'pending';
+  if cardinality(waiting) = 0 then
+    raise exception 'ingenting venter';
+  end if;
+  select coalesce(array_agg(distinct x order by x), '{}') into wanted from unnest(coalesce(p_ids, '{}')) x;
+  if waiting is distinct from wanted then
+    raise exception 'uken er endret siden du åpnet den. Se over og godkjenn på nytt';
+  end if;
+
+  update public.chore_instances set status = 'approved', review_note = null where id = any(waiting);
+
+  -- Bonusen gis én gang per uke, når nok oppgaver er godkjent (bonusFor).
+  select count(*) into approved_count from public.chore_instances where period_id = per.id and status = 'approved';
+  select * into kid from public.children where id = per.child_id;
+  if not per.bonus_awarded and kid.bonus_chores > 0 and kid.bonus_amount > 0 and approved_count >= kid.bonus_chores then
+    bonus := kid.bonus_amount;
+  end if;
+  if (p_payout->>'chore_kr') is distinct from chore_sum::text
+    or (p_payout->>'bonus_kr') is distinct from bonus::text
+    or (p_payout->>'amount_kr') is distinct from (chore_sum + bonus)::text then
+    raise exception 'beløpet er endret siden du åpnet uken. Se over og godkjenn på nytt';
+  end if;
+  if exists (select 1 from public.adults where family_id = per.family_id)
+    and not exists (select 1 from public.adults where family_id = per.family_id and id = who) then
+    raise exception 'den som skal betale, finnes ikke i familien';
+  end if;
+  if jsonb_typeof(lines) is distinct from 'array' then
+    lines := '[]'::jsonb;
+  end if;
+
+  update public.periods
+    set bonus_awarded = bonus_awarded or bonus > 0, feedback = null
+    where id = per.id;
+  -- Id-en er laget av oppgavene som godkjennes, slik som før. Finnes raden, lages ingen ny.
+  insert into public.payouts (
+    id, family_id, period_id, child_id, amount_kr, bonus_kr, chore_kr, payer, detail, paid, paid_at, created_at, thanks
+  ) values (
+    p_payout->>'id', per.family_id, per.id, per.child_id, chore_sum + bonus, bonus, chore_sum, who, lines,
+    false, null, now(), left(note, 200)
+  )
+  on conflict (id) do nothing;
+end;
+$$;
+
 create or replace function public.guard_instance()
 returns trigger
 language plpgsql
@@ -1851,6 +1924,7 @@ revoke execute on function public.set_my_reminder(int, int, text) from public, a
 revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;
 revoke execute on function public.child_action(text, jsonb) from public, anon;
+revoke execute on function public.approve_week(jsonb, text[]) from public, anon;
 grant execute on function public.member_role() to authenticated, service_role;
 grant execute on function public.my_child_id() to authenticated, service_role;
 grant execute on function public.sees_child(text) to authenticated, service_role;
@@ -1861,4 +1935,5 @@ grant execute on function public.set_my_reminder(int, int, text) to authenticate
 grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.maintain_periods() to authenticated, service_role;
 grant execute on function public.child_action(text, jsonb) to authenticated;
+grant execute on function public.approve_week(jsonb, text[]) to authenticated;
 

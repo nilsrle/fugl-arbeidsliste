@@ -1,5 +1,19 @@
 # Endringslogg
 
+## 1.7.0 – 2026-12-05
+
+Godkjenningen lagres samlet i databasen (P-03, DATA-02).
+
+- Ny databasefunksjon `approve_week`. Når en forelder trykker «Godkjenn», lagres oppgavene, bonusen, uken og utbetalingen i én transaksjon. Feiler noe, er ingenting lagret. Før var det tre lagringer etter hverandre, og nettet kunne falle mellom dem.
+- Har barnet sendt inn mer, eller er noe sendt tilbake, siden forelderen åpnet Godkjenn, godkjennes ingenting. Forelderen får beskjed om å se over og godkjenne på nytt, og listen lastes på nytt. Det samme skjer hvis beløpet eller bonusen er endret imens.
+- Beløpene regnes ut i databasen med de samme reglene som i appen (`approvePending`). Utbetalingen får tidspunktet fra databasen.
+- Funksjonen sjekker at den som godkjenner, er forelder i familien, og at den som skal betale, er en av familiens voksne. `anon` kan ikke kalle den.
+- Prøvemodus lagrer som før. Er `schema.sql` ikke kjørt ennå, lagrer appen også som før, så godkjenning virker hele tiden.
+- Nye databasetester i `supabase/test/08-godkjenning.sql`: tilgang, uke som er endret, feil beløp, manglende bonus, betaler fra en annen familie, at alt rulles tilbake når utbetalingen avvises, ny godkjenning av samme uke, og at bonusen gis én gang.
+- Nye tester i `js/storage.test.js` for det appen sender til `approve_week`.
+- Hurtigbufferen er `fugl-v19`, og skriptene hentes som `?v=19`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor. Filen virker også med 1.6.1.
+
 ## 1.6.1 – 2026-12-05
 
 Påminnelsen i GitHub Actions virker i nyere Supabase-prosjekter.

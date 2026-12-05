@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { approveMission, approvePending, blankState, counterMission, deleteChore, materialize, proposeMission, removeAdult, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
 import { stateFromTables, tablesFromState } from "./map.js";
-import { explainSaveError, hydrate, loadCloud, missingChoreAmount, outdatedDatabase, planCloudSave, readAllPages, saveCloud, selectAll } from "./storage.js";
+import { approveCloud, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, outdatedDatabase, planCloudSave, readAllPages, saveCloud, selectAll } from "./storage.js";
 
 // En familie i skyen. Alt appen lagrer, hører til den.
 function familyState(day = "2026-12-02") {
@@ -110,6 +110,39 @@ test("endring på et frosset øyeblikksbilde sendes, samme objekt gjør ikke det
   assert.equal(missingChoreAmount(state, state, gang), null);
   const wanted = { ...before.chores.find((item) => item.id === "gang"), amountKr: 15 };
   assert.equal(missingChoreAmount(before, before, wanted).title, "Vask og rydd skogangen");
+});
+
+test("godkjenningen sendes samlet til approve_week med oppgavene forelderen så", async () => {
+  const state = familyState("2026-12-15");
+  const period = state.periods["fugl_2026-12-11"];
+  for (const instance of state.instances.filter((item) => item.periodId === period.id).slice(0, 2)) {
+    toggleInstance(state, instance.id);
+  }
+  assert.equal(submitWeek(state, period.id, "2026-12-15").ok, true);
+  const result = approvePending(state, period.id, "2026-12-15", "2026-12-15T18:00:00Z", " Takk! ");
+  const calls = [];
+  const client = {
+    rpc(name, args) {
+      calls.push({ name, args });
+      return Promise.resolve({ data: null, error: null });
+    },
+  };
+  const ids = result.instances.map((item) => item.id);
+  assert.deepEqual(await approveCloud(client, result.payout, ids), { error: null });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "approve_week");
+  assert.deepEqual(calls[0].args.p_ids, ids);
+  assert.equal(calls[0].args.p_payout.period_id, period.id);
+  assert.equal(calls[0].args.p_payout.chore_kr, result.payout.choreKr);
+  assert.equal(calls[0].args.p_payout.bonus_kr, result.payout.bonusKr);
+  assert.equal(calls[0].args.p_payout.amount_kr, result.payout.amountKr);
+  assert.equal(calls[0].args.p_payout.thanks, "Takk!");
+
+  const refused = { code: "P0001", message: "uken er endret siden du åpnet den. Se over og godkjenn på nytt" };
+  const failing = { rpc: () => Promise.resolve({ data: null, error: refused }) };
+  assert.deepEqual(await approveCloud(failing, result.payout, ids), { error: refused });
+  assert.equal(missingFunction(refused), false);
+  assert.equal(missingFunction({ code: "PGRST202", message: "Could not find the function public.approve_week(p_ids, p_payout) in the schema cache" }), true);
 });
 
 function clientWithDeletes({ left = [], role = "parent", writes = [] } = {}) {

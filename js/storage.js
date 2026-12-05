@@ -6,6 +6,7 @@ import {
   instanceFromRow,
   missionFromRow,
   payoutFromRow,
+  payoutToRow,
   periodFromRow,
   settingsFromRow,
   tablesFromState,
@@ -410,6 +411,19 @@ export async function saveCloud(client, beforeState, afterState) {
     const result = await client.from("families").update(row).eq("id", id).select();
     await expectWrite(result, "familiens innstillinger", [plan.settings]);
   }
+}
+
+// Godkjenningen lagres samlet av approve_week i databasen: oppgavene, bonusen, uken og utbetalingen.
+// ids er oppgavene forelderen så. Svarer databasen med feil, er ingenting lagret.
+export async function approveCloud(client, payout, ids) {
+  const { error } = await client.rpc("approve_week", { p_payout: payoutToRow(payout), p_ids: [...ids] });
+  return { error: error || null };
+}
+
+// Funksjonen finnes ikke før schema.sql er kjørt på nytt.
+export function missingFunction(error) {
+  const text = [error?.code, error?.message, error?.details, error?.hint].filter(Boolean).join(" ");
+  return /PGRST202|42883|Could not find the function/i.test(text);
 }
 
 export function redirectUrl() {

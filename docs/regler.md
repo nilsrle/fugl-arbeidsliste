@@ -68,6 +68,8 @@ En forelder godkjenner eller avviser dem som vanlig. Uken er over, så en avvist
 
 En forelder godkjenner det som venter. Da skrives beløpet, og eventuell uke-bonus, som en utbetaling. Den som skal betale, varsles. Barnet varsles om at det ble godkjent. Alt som venter, er godkjent som standard. Knappen sier hvor mange og hvor mye, med bonusen.
 
+Forelderen godkjenner det knappen viste, ikke mer. Har barnet sendt inn noe mer, er noe sendt tilbake, eller er beløpet eller bonusen endret siden forelderen åpnet Godkjenn, godkjennes ingenting. Forelderen får beskjed om å se over og godkjenne på nytt. Oppgavene, bonusen og utbetalingen lagres sammen eller ikke i det hele tatt.
+
 Forelderen kan skrive en kort takk når uken godkjennes, høyst 200 tegn. Neste gang barnet åpner appen, innen en uke, feirer fuglen med beløpet og takken. Takken står ikke i varselet.
 
 En forelder sender én oppgave tilbake om gangen, med en beskjed til akkurat den oppgaven. Sender forelderen tilbake mens uken fortsatt pågår, åpnes bare den oppgaven. Hun kan rette den og sende inn på nytt. Beskjeden er én konkret tekst.

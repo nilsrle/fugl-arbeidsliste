@@ -86,7 +86,7 @@ Status på funnene:
 | SEC-03 | Supabase-biblioteket lastes fra esm.sh uten integritetskontroll | Leverandørkjede | Medium | Bekreftet i kode |
 | SEC-04 | Barnas navn og samværsstatus havner i offentlige Actions-logger | Personvern | Medium | Rettet i 1.6.0 |
 | DATA-01 | Forelderens lagring kan overskrive barnets avhuking | Dataintegritet | Medium | Bekreftet i kode |
-| DATA-02 | Godkjenning lagres ikke samlet, så utbetalingen kan mangle | Dataintegritet | Medium | Delvis rettet i 1.6.0: utbetalingen lagres først. En samlet RPC (P-03) gjenstår. |
+| DATA-02 | Godkjenning lagres ikke samlet, så utbetalingen kan mangle | Dataintegritet | Medium | Rettet i 1.7.0: `approve_week` lagrer alt i én transaksjon. |
 | ARC-01 | Reglene for uker og oppgaver finnes både i JavaScript og SQL | Arkitektur | Medium | Bekreftet i kode |
 | PERF-01 | Bilder kopieres inn i hver ukeoppgave, og all historikk lastes hver gang | Ytelse | Medium | Bekreftet i kode |
 | A11Y-01 | Fokus forsvinner ved hver handling | Universell utforming | Medium | Rettet i 1.6.0 |
@@ -362,7 +362,7 @@ Dette er ikke funn, men det påvirker vurderingen:
 - **Arbeidsmengde:**
   - XS: rekkefølgen.
   - M: RPC-en.
-- **Status:** Bekreftet i kode
+- **Status:** Rettet i 1.7.0 med `approve_week`, testet i `supabase/test/08-godkjenning.sql`.
 
 ### ARC-01 · Reglene for uker og oppgaver finnes både i JavaScript og SQL
 

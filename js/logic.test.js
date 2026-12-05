@@ -112,6 +112,8 @@ test("hun tjener per godkjent oppgave, selv om listen ikke er full", () => {
   assert.equal(bath.status, "pending");
   const approved = approvePending(state, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z");
   assert.equal(approved.ok, true);
+  // approve_week i databasen får oppgavene som ble godkjent, og stopper hvis andre venter.
+  assert.deepEqual(approved.instances.map((item) => item.id), [bath.id]);
   assert.equal(approved.payout.choreKr, 80);
   assert.equal(approved.payout.bonusKr, 0);
   assert.equal(stats(state).earned, 80);

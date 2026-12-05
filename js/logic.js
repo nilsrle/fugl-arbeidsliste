@@ -1047,6 +1047,7 @@ export function approvalPreview(state, periodId) {
 
 export const THANKS_MAX = 200;
 
+// Reglene står også i approve_week i supabase/schema.sql. Endres de her, må de endres der.
 export function approvePending(state, periodId, today, nowIso = new Date().toISOString(), thanks = "") {
   const period = state.periods[periodId];
   if (!period) return { ok: false, message: "Uken finnes ikke." };
@@ -1083,7 +1084,8 @@ export function approvePending(state, periodId, today, nowIso = new Date().toISO
   };
   if (!state.payouts.some((item) => item.id === payout.id)) state.payouts.push(payout);
   period.feedback = null;
-  return { ok: true, payout, today };
+  // I skyen lagrer approve_week i databasen det samme i én transaksjon. Den får oppgavene og utbetalingen herfra.
+  return { ok: true, payout, instances: pending, today };
 }
 
 export function sendBack(state, periodId, ids, note, today) {
