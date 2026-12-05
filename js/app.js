@@ -108,7 +108,6 @@ const ui = {
   memberName: "",
   codeSent: false,
   pendingEmail: "",
-  birdHello: false,
   // Det barnet har skrevet i et anbud, så teksten ikke forsvinner hvis sendingen feiler.
   missionDraft: null,
   // Innlogget med kode, uten e-post (Anonymous Sign-Ins i Supabase).
@@ -161,7 +160,6 @@ const reloads = createReloadQueue({
   reload: () => queueRefresh(),
 });
 let celebrateTimer = null;
-let birdTimer = null;
 let baseline = null;
 let bootstrapping = false;
 let refreshLock = Promise.resolve();
@@ -230,7 +228,6 @@ function viewModel() {
     memberName: ui.memberName,
     codeSent: ui.codeSent,
     pendingEmail: ui.pendingEmail,
-    birdHello: ui.birdHello,
     missionDraft: ui.missionDraft,
     codeLogin: window.KRYSSAV_CONFIG?.codeLogin === true,
     codeOpen: ui.codeOpen,
@@ -802,7 +799,7 @@ function readChildForm(form) {
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
-  const openActions = ["login", "logout", "send-code", "verify-code", "bird-hello", "install", "accept-invite", "decline-invite", "restore-family"];
+  const openActions = ["login", "logout", "send-code", "verify-code", "install", "accept-invite", "decline-invite", "restore-family"];
   if (!state && !openActions.includes(button.dataset.action)) return;
   onAction(button);
 });
@@ -851,19 +848,6 @@ function showImageButtons(form, hasImage) {
 
 async function onAction(button) {
   const action = button.dataset.action;
-  if (action === "bird-hello") {
-    const where = button.classList.contains("bird-hit-mascot") ? "mascot" : "logo";
-    clearTimeout(birdTimer);
-    ui.birdHello = ui.birdHello === where ? false : where;
-    if (ui.birdHello) {
-      birdTimer = setTimeout(() => {
-        ui.birdHello = false;
-        render();
-      }, 3200);
-    }
-    render();
-    return;
-  }
   if (action === "install") {
     const prompt = installPrompt;
     if (!prompt) return;

@@ -1,5 +1,22 @@
 # Endringslogg
 
+## 1.17.0 – 2026-12-05
+
+Ny designprofil. Målet er at barnet raskt finner neste oppgave og krysser den av, og at en forelder raskt ser hva som gjenstår. Alt står i `docs/designprofil.md`.
+
+- Farger, skrift, avstander og hjørner er designtokens i `:root` i `css/app.css`: petrol `#073F3C` til knapper, aktive valg og avkrysning, oransje `#F5A623` til små fremhevinger, krem `#FAF8F2` som bakgrunn og blekk `#172E2D` til tekst, med egne tokens for sekundærtekst, skillelinjer, fokus, feil og fullført. All tekst har minst 4,5:1 i kontrast.
+- Skriften er DM Sans fra Google Fonts, med systemfonten som reserve. Fredoka og Nunito er borte.
+- Logoene: den liggende øverst hos forelderen og i personvernerklæringen, den stående på innloggingen. Logoen hos forelderen heter «KryssAv» for skjermlesere. Ikonene på hjemskjermen og i fanen er fuglen fra logoen på krem, sjekket med rund og avrundet beskjæring. Fuglen i appen er tegnet på nytt som logo-fuglen, med de samme antrekkene.
+- Oppgaveraden: avkrysningen er en egen knapp på 48 x 48 px til venstre. En åpen oppgave har en tydelig petrol ramme. En fullført har hvit hake på petrol og lys grønn rad. Beløpet står under navnet, så navnet får plass. Den første som ikke er huket av, er merket «Neste». Innsendt og godkjent har samme hake, uten å være en knapp. Skjermlesere hører «Ferdig» eller «Ikke ferdig» og om knappen er trykket.
+- Forelderen ser «Denne uken» under Oppgaver: barnets oppgaver denne uken, med det som gjenstår først og status med ord. Linjen «har huket av n av m» i katalogen er flyttet dit.
+- En uke uten oppgaver sier «Ingen oppgaver denne uken» hos barnet og forelderen.
+- Nettbrett, fra 760 px: uken til venstre og oppgavene til høyre, hos barnet og under Oppgaver, Penger og Uker hos forelderen. Radene er høyst 600 px brede. «Send inn» står nederst i oppgavekolonnen.
+- Knapper, merkelapper, felt, faner, beskjeder, dialoger og prøvemodus bruker de nye fargene. «Venter» er lys oransje, ikke blå. Med 200 % tekst ruller ingen side sidelengs. I Windows med høy kontrast får haken systemfargene.
+- Snakkeboblen «Du er en fugl!» er fjernet. Logoene og fuglen i toppen er ikke lenger knapper.
+- Statuslinjen og bakgrunnen når appen starter, er krem (`theme-color` og manifestet).
+- Nye tester: avkrysningen og raden (navn, `aria-pressed`, `checked`, én «Neste», to adskilte knapper), tomme uker, «Denne uken», logoene, og at fargene, skriften og logoene står der designprofilen sier.
+- Hurtigbufferen heter `kryssav-v29`, og skriptene hentes som `?v=29`. Databasen er uendret.
+
 ## 1.16.0 – 2026-12-05
 
 Appen heter KryssAv. Den skal flytte til kryssav.no når domenet er på plass.
