@@ -7,5 +7,5 @@
 window.FUGL_CONFIG = {
   supabaseUrl: "https://qjkeohhskmhglyeozoxo.supabase.co",
   supabaseAnonKey: "sb_publishable_UveDfzoDHSjepCYntsyW5w_WRDCAaHd",
-  codeLogin: false,
+  codeLogin: true,
 };
