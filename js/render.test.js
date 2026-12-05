@@ -64,6 +64,7 @@ function viewModel(state, overrides = {}) {
     notice: EVIL,
     error: EVIL,
     dbWarning: EVIL,
+    reminderRanAt: EVIL,
     celebrate: null,
     preview: false,
     expandedId: null,
@@ -151,6 +152,16 @@ test("foreldrene kan laste ned og se hva appen lagrer, og barnet ser hva appen v
   const child = renderApp(viewModel(state, { role: "child", tab: "meg", notice: "", error: "", dbWarning: "" }));
   assert.ok(child.includes("Dette vet appen om meg"));
   assert.ok(!child.includes('data-action="export-data"'));
+});
+
+test("foreldrene ser under Varsler når påminnelsen kjørte sist (OPS-03)", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const quiet = { tab: "mer", notice: "", error: "", dbWarning: "" };
+  const ran = renderApp(viewModel(state, { ...quiet, reminderRanAt: "2026-12-05T13:08:00Z" }));
+  assert.ok(ran.includes("Påminnelsen kjørte sist 5. desember kl. 14.08."));
+  for (const unknown of [null, "", "tull"]) {
+    assert.ok(!renderApp(viewModel(state, { ...quiet, reminderRanAt: unknown })).includes("Påminnelsen kjørte sist"));
+  }
 });
 
 test("innlogging og avvist konto viser e-post og feil som tekst", () => {

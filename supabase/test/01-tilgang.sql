@@ -44,6 +44,7 @@ select test.throws($$select public.code_hash('a')$$, 'anon kaller code_hash');
 select test.throws($$select public.restore_family('f-1')$$, 'anon kaller restore_family');
 select test.throws($$select public.send_back('x', array['y'], 'Gjør det igjen')$$, 'anon kaller send_back');
 select test.throws('select public.purge_deleted_families()', 'anon kaller purge_deleted_families');
+select test.throws('select public.reminder_ran()', 'anon kaller reminder_ran');
 select test.throws('select count(*) from public.deleted_members', 'anon leser medlemskapene i slettede familier');
 reset role;
 select test.logout();
@@ -63,6 +64,7 @@ select test.throws('select public.maintain_periods()', 'Fremmed kaller maintain_
 select test.throws($$select public.child_action('maintain', '{}'::jsonb)$$, 'Fremmed kaller child_action');
 select test.throws('select public.set_my_reminder(1, 18)', 'Fremmed endrer påminnelsen');
 select test.throws('select public.purge_deleted_families()', 'Fremmed kaller purge_deleted_families');
+select test.throws('select public.reminder_ran()', 'Fremmed kaller reminder_ran');
 select test.throws_with($$select public.restore_family('f-1')$$, 'fant ikke familien', 'Fremmed henter tilbake en familie');
 update public.chores set amount_kr = 1 where id = 'bad';
 reset role;
@@ -151,6 +153,10 @@ select test.throws($$insert into public.adults (family_id, id, name) values ('f-
 select test.ok((select version from public.schema_version) ~ '^\d+\.\d+\.\d+$', 'Fugl leser versjonen av databasen');
 update public.schema_version set version = '0.0.1';
 select test.ok((select version from public.schema_version) <> '0.0.1', 'Fugl kan ikke endre versjonen');
+-- OPS-03: bare påminnelsen sier når den kjørte. Ingen innlogget kan late som den har kjørt.
+select test.throws('select public.reminder_ran()', 'Fugl kaller reminder_ran');
+update public.schema_version set reminder_ran_at = now();
+select test.ok((select reminder_ran_at is null from public.schema_version), 'Fugl kan ikke sette når påminnelsen kjørte');
 update public.chore_instances set status = 'approved' where status <> 'approved';
 select test.ok((select count(*) from public.chore_instances where status = 'approved') = 0, 'Fugl kan ikke godkjenne selv');
 select test.throws($$insert into public.chores (id, title, amount_kr) values ('juks', 'Juks', 999)$$, 'Fugl lager en oppgave');
@@ -180,8 +186,10 @@ insert into public.reminder_log (family_id, child_id, day) values ('f-1', 'fugl'
 select test.ok((select count(*) from public.reminder_log where day = '2000-01-01') = 1, 'Service-nøkkelen skriver i påminnelsesloggen');
 select test.throws($$delete from public.chores where id = 'bad'$$, 'Service-nøkkelen sletter en oppgave');
 select test.ok(public.purge_deleted_families() = 0, 'Service-nøkkelen kan slette for godt det som er gammelt');
+select public.reminder_ran();
 reset role;
 select test.logout();
+select test.ok((select reminder_ran_at > now() - interval '1 minute' from public.schema_version), 'Påminnelsen lagrer når den kjørte');
 delete from public.reminder_log where day = '2000-01-01';
 
 -- SQL Editor i Supabase har ingen innlogging, men skal kunne kjøre vedlikeholdet.

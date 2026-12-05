@@ -13,9 +13,12 @@ const KEY = "sb_secret_fiktiv_nokkel_123";
 const SECRETS = ["Ola Nordmann", "ola@eksempel.no", "hemmelig-verdi-123", "permission denied", "Could not find", KEY];
 
 // routes: tabell eller rpc → [status, body, headers]. Det som ikke står der, svarer tomt og ok.
-async function runRemind(routes) {
+// calls er tabellene og funksjonene påminnelsen spurte etter, i rekkefølge.
+async function runRemind(routes, extraEnv = {}) {
+  const calls = [];
   const server = createServer((req, res) => {
     const name = new URL(req.url, "http://x").pathname.replace(/^\/rest\/v1\//, "");
+    calls.push(name);
     const [status, body, headers] = routes[name] || [200, "[]", { "content-range": "*/0" }];
     res.writeHead(status, { "content-type": "application/json", ...(headers || {}) });
     res.end(typeof body === "string" ? body : JSON.stringify(body));
@@ -26,11 +29,12 @@ async function runRemind(routes) {
     SUPABASE_URL: `http://127.0.0.1:${server.address().port}`,
     SUPABASE_SERVICE_ROLE_KEY: KEY,
     FORCE: "0",
+    ...extraEnv,
   };
   try {
     return await new Promise((done) => {
       execFile(process.execPath, [script], { env, timeout: 15000 }, (error, stdout, stderr) => {
-        done({ code: error ? error.code : 0, stdout, stderr, log: `${stdout}\n${stderr}` });
+        done({ code: error ? error.code : 0, stdout, stderr, log: `${stdout}\n${stderr}`, calls });
       });
     });
   } finally {
@@ -52,6 +56,7 @@ test("en avvist tabell gir kode og hint, men ikke svarteksten", async () => {
     }],
   });
   assert.equal(result.code, 1, "Kjøringen blir rød");
+  assert.ok(!result.calls.includes("rpc/reminder_ran"), "En kjøring som stoppet, lagrer ikke at den kjørte");
   assert.match(result.stdout, /::error::Påminnelsen stoppet: rpc\/maintain_periods → 403 \(42501\)/);
   assert.match(result.stdout, /::error::Service-nøkkelen får ikke lese tabellene/);
   assertNoSecrets(result.log);
@@ -94,4 +99,45 @@ test("mangler tabellen for betaling, blir det en advarsel med hint, og resten g�
   assert.match(result.stdout, /::warning::Slettede familier er ikke slettet for godt\. Databasen er ikke oppdatert/);
   assert.match(result.stdout, /Ingen familier i databasen/);
   assertNoSecrets(result.log);
+});
+
+// OPS-03: hver kjøring som har lest tabellene, lagrer når den kjørte. Foreldrene ser det i appen.
+test("en kjøring lagrer når den kjørte, også uten familier", async () => {
+  const empty = await runRemind({});
+  assert.equal(empty.code, 0, empty.log);
+  assert.equal(empty.calls.at(-1), "rpc/reminder_ran");
+
+  const family = await runRemind({
+    families: [200, [{ id: "f-berg", name: "Familien Berg" }], { "content-range": "0-0/1" }],
+  });
+  assert.equal(family.code, 0, family.log);
+  assert.equal(family.calls.at(-1), "rpc/reminder_ran", "Tidspunktet lagres etter at familiene er sjekket");
+  assert.match(family.stdout, /Påminnelser: 0 sendt.*1 familie, 0 barn/);
+  assert.doesNotMatch(family.stdout, /::warning::|::error::/);
+});
+
+test("med en eldre database blir det en advarsel om tidspunktet, og kjøringen er grønn", async () => {
+  const result = await runRemind({
+    families: [200, [{ id: "f-berg", name: "Ola Nordmann" }], { "content-range": "0-0/1" }],
+    "rpc/reminder_ran": [404, { code: "PGRST202", message: "Could not find the function public.reminder_ran, hemmelig-verdi-123" }],
+  });
+  assert.equal(result.code, 0, result.log);
+  assert.match(result.stdout, /::warning::Tidspunktet for siste kjøring er ikke lagret\. Databasen er ikke oppdatert/);
+  assertNoSecrets(result.log);
+});
+
+test("uten hemmeligheter blir en vanlig kjøring i Actions rød, også når workeren startet den", async () => {
+  const missing = { SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "" };
+  for (const event of ["schedule", "workflow_dispatch"]) {
+    const result = await runRemind({}, { ...missing, GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: event });
+    assert.equal(result.code, 1, `${event}: ${result.log}`);
+    assert.match(result.stdout, /::error::SUPABASE_URL eller SUPABASE_SERVICE_ROLE_KEY mangler/);
+  }
+  // Et testvarsel startet for hånd, eller en kjøring lokalt, gir bare en advarsel.
+  const test = await runRemind({}, { ...missing, GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "workflow_dispatch", FORCE: "1" });
+  assert.equal(test.code, 0, test.log);
+  assert.match(test.stdout, /::warning::SUPABASE_URL/);
+  const local = await runRemind({}, missing);
+  assert.equal(local.code, 0, local.log);
+  assert.match(local.stdout, /::warning::SUPABASE_URL/);
 });

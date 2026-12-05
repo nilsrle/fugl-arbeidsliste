@@ -1,4 +1,4 @@
-const CACHE = "fugl-v25";
+const CACHE = "fugl-v26";
 // Alle Fugleappens cacher har hett fugl-v og et tall. Andre apper på samme adresse (for eksempel
 // andre GitHub Pages-sider på nilsrle.github.io) har sine egne cacher, og dem rører vi ikke (FUGL-05).
 const OWN_CACHE = /^fugl-v\d+$/;

@@ -1,0 +1,14 @@
+// Oppsett for den som bruker Wrangler i stedet for dashbordet (npx wrangler deploy i denne mappen).
+// Tokenet legges inn med «npx wrangler secret put GITHUB_TOKEN», aldri i denne filen.
+{
+  "name": "fugleappen-paminnelse",
+  "main": "remind.js",
+  "compatibility_date": "2026-12-01",
+  // Workeren har ingen side, så den får ingen offentlig adresse.
+  "workers_dev": false,
+  "preview_urls": false,
+  // To ganger i timen, på andre minutter enn GitHubs reserveplan (17 og 47).
+  "triggers": { "crons": ["8,38 * * * *"] },
+  "vars": { "GITHUB_REPO": "nilsrle/fugl-arbeidsliste" },
+  "observability": { "enabled": true }
+}

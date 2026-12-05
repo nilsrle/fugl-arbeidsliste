@@ -145,7 +145,7 @@ Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familie
 
 Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter med hvert barn og Forelder, så alle visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
 
-Varsler sendes til [ntfy.sh](https://ntfy.sh). Det en forelder gjør (godkjenner, sender tilbake, svarer på et anbud), varsles fra forelderens telefon. Det barnet gjør (sender inn uken, sender et anbud, svarer på et motbud), varsles fra databasen med pg_net, så barnets telefon aldri trenger emnene til de voksne. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Den som skal betale, får en påminnelse dagen etter en godkjenning som ikke er markert som betalt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen. Har familien valgt det, sender det samtidig inn det som er huket av. En familie som er slettet, får ingen påminnelser, og etter sju dager sletter oppdraget den for godt.
+Varsler sendes til [ntfy.sh](https://ntfy.sh). Det en forelder gjør (godkjenner, sender tilbake, svarer på et anbud), varsles fra forelderens telefon. Det barnet gjør (sender inn uken, sender et anbud, svarer på et motbud), varsles fra databasen med pg_net, så barnets telefon aldri trenger emnene til de voksne. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag (`scripts/remind.mjs`), som en liten Cloudflare Worker starter to ganger i timen (`worker/remind.js`). Foreldrene ser når det kjørte sist. Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Den som skal betale, får en påminnelse dagen etter en godkjenning som ikke er markert som betalt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen. Har familien valgt det, sender det samtidig inn det som er huket av. En familie som er slettet, får ingen påminnelser, og etter sju dager sletter oppdraget den for godt.
 
 ## Kjøre lokalt
 
@@ -172,7 +172,7 @@ På localhost kan du legge `?dato=2027-01-06` etter adressen for å se appen som
 
 Workflow-filen `.github/workflows/pages.yml` publiserer appen når noe pushes til `main`. Den har to jobber: `build` tester, bygger og laster opp filene, og `deploy` publiserer dem.
 
-Bare filene appen trenger, publiseres: de to sidene, skriptene, stilarket, manifestet, service workeren og ikonene. `scripts/build-site.mjs` kopierer dem til mappen `_site`, og det er den som lastes opp. README, `supabase/`, `docs/`, testene, skriptene og `package.json` ligger bare i repoet. Bygget stopper hvis en side, manifestet, `sw.js` eller et skript peker på en fil som ikke er med. Lager du en ny fil som appen laster, skriv den inn i `SITE_FILES` i `scripts/build-site.mjs`. Du kan bygge selv med `node scripts/build-site.mjs` og se hva som er med i `_site`.
+Bare filene appen trenger, publiseres: de to sidene, skriptene, stilarket, manifestet, service workeren og ikonene. `scripts/build-site.mjs` kopierer dem til mappen `_site`, og det er den som lastes opp. README, `supabase/`, `docs/`, `worker/`, testene, skriptene og `package.json` ligger bare i repoet. Bygget stopper hvis en side, manifestet, `sw.js` eller et skript peker på en fil som ikke er med. Lager du en ny fil som appen laster, skriv den inn i `SITE_FILES` i `scripts/build-site.mjs`. Du kan bygge selv med `node scripts/build-site.mjs` og se hva som er med i `_site`.
 
 Før 1.13.0 ble hele repoet publisert. Filene er borte fra nettstedet etter neste publisering, men de ligger fortsatt i Git-historikken.
 
@@ -198,7 +198,7 @@ Appen kan ikke opprette Google- eller Supabase-prosjektet for deg.
 3. Lim inn Project URL og den offentlige nøkkelen i `js/config.js`, og push til `main`. Både ny publishable-nøkkel (`sb_publishable_...`) og eldre anon-nøkkel (`eyJ...`) virker. Secret- og service_role-nøkkelen skal aldri ligge der.
 4. Lag en Google OAuth-klient og slå på Google-innlogging i Supabase. Legg inn adressene under.
 5. Installer ntfy, lag et hemmelig emne for hver voksen og hvert barn, og lim dem inn under Mer.
-6. Legg inn `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY` som hemmeligheter i GitHub, hvis påminnelsen skal gå av seg selv.
+6. Legg inn `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY` som hemmeligheter i GitHub, hvis påminnelsen skal gå av seg selv. Sett opp workeren i Cloudflare som starter den. Se [Start påminnelsen fra Cloudflare](#start-påminnelsen-fra-cloudflare).
 7. Valgfritt: slå på innlogging med kode for barn uten e-post, og la andre familier opprette seg selv. Se [Nye familier og koder](#nye-familier-og-koder).
 8. Før andre familier slipper til: slå på sjekken mot roboter. Se [CAPTCHA med Cloudflare Turnstile](#captcha-med-cloudflare-turnstile).
 
@@ -221,6 +221,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
    Fra versjon 1.11.0 må den som står i familielisten, svare ja før kontoen blir med. Kontoer som allerede er med, merker ingen forskjell. En forelder kan slette et barn eller hele familien i appen. Til `schema.sql` er kjørt, sier appen at databasen ikke er oppdatert når noen prøver.
    Fra versjon 1.12.0 kan en slettet familie hentes tilbake i sju dager. Kjør `schema.sql` før appen publiseres. Databasen virker også med 1.11.0 av appen, men 1.12.0 av appen sier at slettingen kan angres, og det stemmer ikke før `schema.sql` er kjørt.
    Fra versjon 1.13.0 lagres «Send tilbake» av databasefunksjonen `send_back`, og en godkjent oppgave kan ikke endres med vanlig lagring. Kjør `schema.sql` **før** appen publiseres. 1.12.0 av appen virker med den nye databasen. Med en eldre database sier 1.13.0 av appen at databasen ikke er oppdatert når en forelder sender tilbake, og ingenting lagres. Godkjenning virker.
+   Fra versjon 1.14.0 lagrer påminnelsen når den kjørte (`reminder_ran`). Foreldrene ser tidspunktet under Mer → Varsler, og får en gul stripe når det er mer enn tre timer siden. Kjør `schema.sql`. 1.13.0 av appen virker med den nye databasen. Med en eldre database går påminnelsen som før, og loggen får en gul advarsel om at tidspunktet ikke er lagret.
    Fra versjon 1.9.0 ser barna ikke emnene til de voksne, og databasen sender varslene som starter hos barnet. `schema.sql` slår på utvidelsen pg_net. Kan den ikke det, står det en advarsel i SQL Editor, og foreldrene får en gul stripe. Slå da på pg_net i Supabase → Database → Extensions, og kjør filen på nytt. Barna kan ha sett emnene før, så lag gjerne nye emner for de voksne under Mer → Varsler → Avansert, og abonner på dem i ntfy. Til `schema.sql` er kjørt, varsler barnets telefon som før.
    ```sql
    -- En ny familie med ett barn og en forelder, laget for hånd. Fra 1.10.0 kan forelderen gjøre dette i appen.
@@ -346,9 +347,12 @@ For at påminnelsen skal gå uten at noen har appen åpen:
 1. GitHub-repoet → Settings → Secrets and variables → Actions.
 2. Legg inn `SUPABASE_URL`. Det er Project URL, den samme som i `js/config.js`, for eksempel `https://xxxx.supabase.co`. Står det `/rest/v1/` til slutt, virker den også.
 3. Legg inn `SUPABASE_SERVICE_ROLE_KEY` fra Supabase → Project Settings → API Keys. Det er den eldre `service_role`-nøkkelen eller en secret-nøkkel (`sb_secret_...`). Dette er den hemmelige nøkkelen. Den skal bare ligge her, aldri i `js/config.js`.
-4. Oppdraget «Påminnelse» kjører to ganger i timen, 17 og 47 minutter over. GitHub kan starte det sent eller hoppe over en kjøring. Derfor sendes påminnelsen fra timen som er valgt og inntil to timer etter. Du kan også kjøre det manuelt med Run workflow. Da sendes et testvarsel hvis det finnes åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag. Påminnelsen om betaling følger alltid den vanlige regelen, også når oppdraget kjøres manuelt.
+4. Sett opp workeren i Cloudflare som starter oppdraget «Påminnelse» to ganger i timen. Se [Start påminnelsen fra Cloudflare](#start-påminnelsen-fra-cloudflare). GitHub har også en plan, 17 og 47 minutter over hver time, men GitHub starter planlagte oppdrag når det passer GitHub. I desember 2026 ble det bare én eller to kjøringer i døgnet. Planen er derfor bare en reserve. Påminnelsen sendes fra timen som er valgt og inntil to timer etter, så en kjøring som kommer litt sent, når den likevel.
+5. Du kan også kjøre oppdraget manuelt med Run workflow. Kryss av for «Send testvarsel nå …» for å sende et testvarsel til hvert barn med åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag. Uten krysset er det en vanlig kjøring som bare sender når det er tid. Fra 1.14.0 er det ikke krysset av når du åpner Run workflow. Før det var hver manuelle kjøring et testvarsel. Påminnelsen om betaling følger alltid den vanlige regelen.
 
-Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen. Den planlagte kjøringen feiler da med rødt under Actions, så det synes. En manuell kjøring får bare et gult varsel. Loggen viser antall varsler som er sendt, ikke barnas navn. Er repoet offentlig, kan alle lese loggen. Feiler et kall til Supabase, står bare tabellen eller funksjonen, HTTP-statusen og feilkoden der, for eksempel `children → 403 (42501)`, aldri svaret fra Supabase.
+Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen. En vanlig kjøring, fra workeren, planen eller Run workflow uten kryss, feiler da med rødt under Actions, så det synes. Et testvarsel startet for hånd får bare et gult varsel. Loggen viser antall varsler som er sendt, ikke barnas navn. Er repoet offentlig, kan alle lese loggen. Feiler et kall til Supabase, står bare tabellen eller funksjonen, HTTP-statusen og feilkoden der, for eksempel `children → 403 (42501)`, aldri svaret fra Supabase.
+
+Fra 1.14.0 lagrer hver kjøring når den kjørte. Under Mer → Varsler står «Påminnelsen kjørte sist 5. desember kl. 14.08» (for eksempel). Er det mer enn tre timer siden, får foreldrene en gul stripe øverst. Da kan en påminnelse ha falt bort. Se under Actions i GitHub og under workerens cron-kjøringer i Cloudflare. Et utløpt token er en mulig grunn.
 
 Feiler kjøringen, står årsaken i loggen på linjen med rødt merke:
 
@@ -356,6 +360,33 @@ Feiler kjøringen, står årsaken i loggen på linjen med rødt merke:
 - «Supabase avviste nøkkelen»: `SUPABASE_SERVICE_ROLE_KEY` er den offentlige nøkkelen eller skrevet feil.
 - «Service-nøkkelen får ikke lese tabellene» eller «Databasen er ikke oppdatert»: kjør hele `supabase/schema.sql` på nytt i Supabase → SQL Editor.
 
+### Start påminnelsen fra Cloudflare
+
+GitHub starter planlagte oppdrag sent eller ikke i det hele tatt (OPS-03 i [CODE_REVIEW.md](CODE_REVIEW.md)). En liten Cloudflare Worker starter derfor oppdraget «Påminnelse» 8 og 38 minutter over hver time. Workeren ber bare GitHub kjøre oppdraget. Påminnelsen kjører fortsatt i GitHub Actions, og nøkkelen til Supabase ligger bare der. Cloudflares gratisplan holder, og kontoen fra Turnstile kan brukes.
+
+Sett den opp når 1.14.0 er på `main`. Før det tar ikke oppdraget imot starten fra workeren.
+
+1. Lag et token i GitHub: profilbildet → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
+   - Gi det et navn, for eksempel «Fugleappen påminnelse», og en utløpsdato. Skriv datoen i kalenderen. Når tokenet er utløpt, stopper påminnelsen, og foreldrene får den gule stripen etter tre timer.
+   - Repository access: «Only select repositories», og velg bare dette repoet.
+   - Repository permissions: «Actions: Read and write». Ingenting annet. «Metadata: Read-only» kommer med av seg selv.
+   - Kopier tokenet. Det vises bare én gang.
+2. Cloudflare → Workers & Pages → Create → Worker. Kall den `fugleappen-paminnelse`, og trykk Deploy.
+3. Trykk Edit code. Erstatt alt med innholdet i [`worker/remind.js`](worker/remind.js), og trykk Deploy.
+4. I workeren: Settings → Variables and Secrets → Add. Velg typen Secret, skriv navnet `GITHUB_TOKEN`, og lim inn tokenet. Lagre. Heter repoet noe annet enn `nilsrle/fugl-arbeidsliste`, legg også inn `GITHUB_REPO` som tekst, for eksempel `eier/repo`.
+5. Under Settings, legg til en Cron Trigger med `8,38 * * * *`. Det er 8 og 38 minutter over hver time.
+6. Under Settings → Domains & Routes, skru av workers.dev og Preview URLs. Workeren trenger ingen adresse.
+7. Vent til neste halvtime. Under Actions i GitHub skal det komme en kjøring av «Påminnelse» med «workflow_dispatch». I appen står det under Mer → Varsler når påminnelsen kjørte sist.
+
+Menyene i Cloudflare kan hete litt annerledes enn her. Bruker du Wrangler, ligger oppsettet i [`worker/wrangler.jsonc`](worker/wrangler.jsonc): kjør `npx wrangler deploy` og `npx wrangler secret put GITHUB_TOKEN` i mappen `worker`.
+
+Svarer GitHub med en feil, blir cron-kjøringen rød i Cloudflare, og feilen står i workerens logg med HTTP-statusen og hva som er galt:
+
+- 401: tokenet er feil eller utløpt. Lag et nytt, og lagre det som `GITHUB_TOKEN`.
+- 403 eller 404: tokenet mangler «Actions: Read and write» på repoet, eller `GITHUB_REPO` er feil.
+- 422: `main` har ikke `reminder.yml` fra 1.14.0 eller nyere.
+
+Tokenet kan starte, avbryte og slette kjøringer i dette repoet, men ikke lese hemmelighetene eller endre koden. Workeren starter aldri et testvarsel, men den som har tokenet, kan gjøre det. Lekker tokenet, slett det i GitHub og lag et nytt.
 ## Endre oppgaver, beløp og ukeplan
 
 Alt gjøres i appen, på en telefon som er logget inn som forelder. Endrer noen noe på en annen telefon mens du skriver i et skjema eller lagrer, lastes endringen inn når du er ferdig. Det du har skrevet, blir stående. Under Mer → Konto og personvern står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Prøvemodus · lagres bare her» i en gul stripe øverst. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase. Etter en ny versjon: lukk hjemskjerm-appen helt og åpne den igjen, så telefonen ikke bruker et gammelt eksemplar.

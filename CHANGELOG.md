@@ -1,5 +1,17 @@
 # Endringslogg
 
+## 1.14.0 – 2026-12-05
+
+Påminnelsen startes fra Cloudflare, og foreldrene ser når den kjørte sist (OPS-03 i `CODE_REVIEW.md`).
+
+- GitHub kjørte den planlagte påminnelsen bare én eller to ganger i døgnet, ikke to ganger i timen. De fleste påminnelsene falt bort, og kjøringene var grønne. Nå starter en Cloudflare Worker (`worker/remind.js`) jobben 8 og 38 minutter over hver time. Workeren ber bare GitHub kjøre `reminder.yml` (`workflow_dispatch`). Påminnelsen kjører fortsatt i GitHub Actions, og nøkkelen til Supabase ligger bare der. Workeren trenger et fine-grained token med «Actions: Read and write» på repoet. Planen i GitHub er beholdt som reserve. Se README, «Start påminnelsen fra Cloudflare».
+- Hver kjøring som har lest tabellene og sjekket familiene, lagrer når den kjørte, med den nye databasefunksjonen `reminder_ran`. Bare service-nøkkelen kan kalle den. Under Mer → Varsler står «Påminnelsen kjørte sist …». Er det mer enn tre timer siden, får foreldrene en gul stripe øverst. Barnet ser ingen av delene.
+- Run workflow har et valg, «Send testvarsel nå …». Det er ikke krysset av som standard. Før var hver manuelle kjøring et testvarsel. Workeren sender aldri testvarsel.
+- Mangler hemmelighetene i GitHub, blir en vanlig kjøring rød også når workeren startet den. Før gjaldt det bare kjøringer fra planen.
+- `schema.sql` må kjøres i Supabase → SQL Editor. Rekkefølgen er fri: 1.13.0 av appen virker med den nye databasen, og med den gamle databasen går påminnelsen som før, med en gul advarsel i loggen om at tidspunktet ikke er lagret. Sett opp workeren når 1.14.0 er på `main`.
+- Nye tester: tilgangen til `reminder_ran` og at tidspunktet beholdes når `schema.sql` kjøres på nytt (`01-tilgang.sql`, `99-etter-ny-kjoring.sql`), at påminnelsen lagrer tidspunktet og tåler en eldre database (`scripts/remind.test.mjs`), workeren med en falsk `fetch` (`worker/remind.test.mjs`), den gule stripen (`reminderWarning`), tidspunktet i norsk tid (`formatMoment`) og linjen under Varsler.
+- Service workeren bruker `fugl-v26`.
+
 ## 1.13.0 – 2026-12-05
 
 Rettelser etter kodegjennomgangen av 1.11.0 fra 5. desember (FUGL-01 til FUGL-05). Gjennomgangen står uendret i `docs/kodegjennomgang-2026-12-05.md`.

@@ -42,6 +42,7 @@ import {
   duplicateChore,
   LIMITS,
   MAX_ADULTS,
+  formatMoment,
   formatRange,
   groupsOf,
   installOffer,
@@ -118,6 +119,15 @@ test("fredag til fredag annenhver uke", () => {
   assert.equal(nextPeriodStart("2026-12-20", anchor), "2026-12-25");
   assert.equal(formatRange("2026-11-27", "2026-12-04"), "27. november – 4. desember");
   assert.equal(formatRange("2026-12-11", "2026-12-18"), "11.–18. desember");
+});
+
+test("et tidspunkt vises i norsk tid, også over midnatt og om sommeren", () => {
+  assert.equal(formatMoment("2026-12-05T13:08:00Z"), "5. desember kl. 14.08");
+  assert.equal(formatMoment("2026-12-05T23:30:00+00:00"), "6. desember kl. 00.30");
+  assert.equal(formatMoment("2027-07-01T06:05:00Z"), "1. juli kl. 08.05");
+  assert.equal(formatMoment(""), "");
+  assert.equal(formatMoment(null), "");
+  assert.equal(formatMoment("ikke et tidspunkt"), "");
 });
 
 test("hun tjener per godkjent oppgave, selv om listen ikke er full", () => {

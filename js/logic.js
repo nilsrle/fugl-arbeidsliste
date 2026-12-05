@@ -296,6 +296,20 @@ export function osloHour(now = new Date()) {
   return Number(value);
 }
 
+// Et tidspunkt i norsk tid, for eksempel «5. desember kl. 14.08». Tom når verdien ikke er et tidspunkt.
+export function formatMoment(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Oslo",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date).replace(":", ".");
+  return `${formatShortDate(osloToday(date))} kl. ${time}`;
+}
+
 export function formatKr(amount) {
   const value = Math.round(Number(amount) || 0);
   return `${new Intl.NumberFormat("nb-NO").format(value)} kr`;

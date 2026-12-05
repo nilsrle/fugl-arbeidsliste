@@ -12,6 +12,7 @@ select test.ok((select child_id from public.members where family_id = 'f-1' and 
 select test.ok((select count(*) from public.allowed_emails where family_id = 'f-1' and email like '%@test.no') = 5, 'Familielisten er beholdt');
 
 select test.ok((select count(*) from public.schema_version) = 1, 'Versjonen står i én rad');
+select test.ok((select reminder_ran_at is not null from public.schema_version), 'Tidspunktet for siste påminnelse er beholdt');
 
 -- Tilgangene skal også være riktige etter en ny kjøring.
 set role anon;

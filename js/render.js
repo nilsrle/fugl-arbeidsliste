@@ -14,6 +14,7 @@ import {
   formatDate,
   formatShortDate,
   formatKr,
+  formatMoment,
   formatRange,
   groupsOf,
   guessIcon,
@@ -1298,6 +1299,8 @@ function settingsTab(vm) {
     return person.childId ? `barn · ${childName(vm.state, person.childId)}` : "barn · ikke koblet til et barn";
   };
   const notified = [...adults, ...children].filter((person) => String(person.ntfyTopic || "").trim()).map((person) => person.name);
+  // Når påminnelsen kjørte sist (OPS-03). Bare foreldrene får tidspunktet, og bare med Supabase.
+  const reminderRan = formatMoment(vm.reminderRanAt);
   return `
     ${familySwitcher(vm)}
     <form class="card stack" data-form="save-settings">
@@ -1331,6 +1334,7 @@ function settingsTab(vm) {
       ${helpTitle("Varsler", "varsler", vm)}
       ${helpBox("varsler", vm, ["Påminnelsen går til barnet og de voksne når barnet har åpne oppgaver i en uke det er hos dere. Hvert barn kan få sin egen tid under Barna."])}
       <p class="${notified.length ? "" : "warn"}">${notified.length ? `Varsler er på for ${e(listNames(notified))}.` : "Ingen får varsler ennå. Fyll inn et emne under Avansert."}</p>
+      ${reminderRan ? `<p class="tiny">Påminnelsen kjørte sist ${e(reminderRan)}.</p>` : ""}
       <label class="field"><span>Standard påminnelse</span>
         <span class="add-row">
           <select name="reminderWeekday" aria-label="Dag">${dayOptions(settings.reminderWeekday)}</select>

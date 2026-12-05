@@ -67,7 +67,7 @@ Samlet: et lite prosjekt med uvanlig god tilgangskontroll, tester og dokumentasj
 
 ### OPS-03 · Påminnelsene blir nesten aldri sendt
 
-- **Status:** Bekreftet
+- **Status:** Bekreftet. Rettet i koden i 1.14.0, men ikke i drift før workeren er satt opp i Cloudflare (README, «Start påminnelsen fra Cloudflare»). En Cloudflare Worker (`worker/remind.js`) starter `reminder.yml` med `workflow_dispatch` 8 og 38 minutter over hver time. Databasen lagrer når påminnelsen kjørte (`reminder_ran`), foreldrene ser tidspunktet under Mer → Varsler og får en gul stripe når det er mer enn tre timer siden. Avvik fra forslaget under: workeren kjører ikke påminnelsen selv, men ber GitHub starte jobben. Da ligger service-nøkkelen fortsatt bare i GitHub, workeren bruker nesten ingen CPU, og skriptet, loggen og testene er de samme. Workeren trenger bare et token som kan starte kjøringer i repoet. Planen i GitHub er beholdt som reserve. En manuell kjøring er ikke lenger et testvarsel med mindre det krysses av. Må sjekkes etter oppsettet: at Actions får en kjøring hver halvtime.
 - **Filer:** `.github/workflows/reminder.yml:65`, `js/logic.js:1685-1697` (`reminderPlan`), `js/logic.js:1582-1584` (`payerReminders`)
 - **Problem:**
   - Planen `17,47 * * * *` skal gi 48 kjøringer i døgnet.
@@ -347,7 +347,7 @@ Erstatter CI-01.
 
 De fem viktigste tiltakene, i rekkefølge:
 
-- [ ] **1. Få påminnelsen til å gå (OPS-03).** Flytt den til en Cron Trigger i Cloudflare i samme PR som flyttingen av nettsiden. Legg inn sjekken for siste kjøring med gul stripe til foreldrene.
+- [ ] **1. Få påminnelsen til å gå (OPS-03).** Flytt den til en Cron Trigger i Cloudflare i samme PR som flyttingen av nettsiden. Legg inn sjekken for siste kjøring med gul stripe til foreldrene. *Workeren, sjekken for siste kjøring og den gule stripen kom i 1.14.0. Workeren må settes opp i Cloudflare.*
 - [ ] **2. Sett opp egen SMTP og sjekk e-postkoden utenfor teamet (OPS-04).** Gjøres i Supabase. Rett feilmeldingen i `signIn`, og legg leverandøren inn i `personvern.html`. Gjør dette før `open_families` slås på.
 - [ ] **3. Myk sletting med angrefrist og nedlasting før sletting (DATA-03).** Ta også en sikkerhetskopi automatisk, ikke for hånd. *Myk sletting av familien og nedlasting før sletting kom i 1.12.0. Automatisk sikkerhetskopi gjenstår.*
 - [ ] **4. CSP og eget Supabase-bibliotek (SEC-09).** I `_headers` når siden flyttes til Cloudflare. Skriftene inn i repoet samtidig (PRIV-03).

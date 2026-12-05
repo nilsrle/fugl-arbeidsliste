@@ -9,9 +9,10 @@ const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const force = process.env.FORCE === "1";
 
 if (!url || !key) {
-  // En planlagt kjøring uten hemmeligheter skal bli rød, så ingen tror at påminnelsen virker.
-  // Startet for hånd (eller lokalt) er det bare en advarsel.
-  const scheduled = process.env.GITHUB_EVENT_NAME === "schedule";
+  // En vanlig kjøring i Actions uten hemmeligheter skal bli rød, så ingen tror at påminnelsen virker.
+  // Fra 1.14.0 starter workeren i Cloudflare jobben med workflow_dispatch, ikke schedule, så det er
+  // FORCE som skiller. Et testvarsel startet for hånd, eller en kjøring lokalt, gir bare en advarsel.
+  const scheduled = process.env.GITHUB_ACTIONS === "true" && !force;
   console.log(`::${scheduled ? "error" : "warning"}::SUPABASE_URL eller SUPABASE_SERVICE_ROLE_KEY mangler under Settings → Secrets and variables → Actions. Ingen påminnelse er sendt.`);
   process.exit(scheduled ? 1 : 0);
 }
@@ -111,8 +112,19 @@ try {
   console.log(`::warning::Påminnelsen om betaling er ikke sendt. ${restErrorHint(error) || publicError(error)}`);
 }
 
+// OPS-03: databasen lagrer når påminnelsen kjørte sist (fra 1.14.0). Foreldrene ser tidspunktet i appen,
+// og får en gul stripe når det er mer enn tre timer siden. Det lagres når tabellene er lest og hver familie
+// er sjekket, også når et varsel feilet. Stripen skal vise at påminnelsen ikke kjører, ikke at ntfy svarte
+// feil (det gjør den røde kjøringen). Med en eldre database blir det bare en advarsel.
+async function markRan() {
+  await rest("rpc/reminder_ran", { method: "POST", body: "{}" }).catch((error) => {
+    console.log(`::warning::Tidspunktet for siste kjøring er ikke lagret. ${restErrorHint(error) || publicError(error)}`);
+  });
+}
+
 if (!allFamilies.length) {
   console.log("Ingen familier i databasen. Kjør supabase/schema.sql.");
+  await markRan();
   process.exit(0);
 }
 
@@ -191,6 +203,8 @@ for (const family of families) {
     counts.paySent += 1;
   }
 }
+
+await markRan();
 
 console.log(`Påminnelser: ${counts.sent} sendt, ${counts.tests} testvarsler, ${counts.skipped} ikke nå, ${counts.failed} feilet. ${families.length} ${families.length === 1 ? "familie" : "familier"}, ${childCount} barn.`);
 if (canRemindPayers) {

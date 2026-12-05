@@ -73,6 +73,7 @@ import {
   missingFunction,
   OUTDATED_CODES,
   notifyWarning,
+  reminderWarning,
   schemaInfo,
   redirectUrl,
   saveCloud,
@@ -85,6 +86,8 @@ const ui = {
   screen: null,
   notice: "",
   dbWarning: "",
+  // Når påminnelsen kjørte sist (OPS-03). Bare foreldrene ser det.
+  reminderRanAt: null,
   error: "",
   celebrate: null,
   preview: false,
@@ -199,6 +202,7 @@ function viewModel() {
     notice: ui.notice,
     error: ui.error,
     dbWarning: mode === "cloud" && role() === "parent" ? ui.dbWarning || "" : "",
+    reminderRanAt: mode === "cloud" && role() === "parent" ? ui.reminderRanAt : null,
     celebrate: ui.celebrate,
     preview: ui.preview,
     expandedId: ui.expandedId,
@@ -632,11 +636,13 @@ async function refreshMemberBody() {
   loadedDay = today();
   // Bare foreldrene kan kjøre schema.sql, så bare de får beskjed når databasen er eldre enn appen.
   if (data.role === "parent") {
-    const info = await schemaInfo(client).catch(() => ({ version: null, notify: null }));
-    ui.dbWarning = databaseWarning(info.version) || notifyWarning(info);
+    const info = await schemaInfo(client).catch(() => ({ version: null, notify: null, reminderRanAt: null }));
+    ui.dbWarning = databaseWarning(info.version) || notifyWarning(info) || reminderWarning(info);
+    ui.reminderRanAt = info.reminderRanAt;
     await loadCodeMembers();
   } else {
     ui.dbWarning = "";
+    ui.reminderRanAt = null;
     ui.codeMembers = [];
   }
   if (data.role === "parent") {

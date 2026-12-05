@@ -210,7 +210,7 @@ create table if not exists public.adults (
 
 -- Versjonen av denne filen, én rad. Den settes nederst i filen. Appen sammenligner den med DB_VERSION
 -- i js/storage.js og sier fra til foreldrene når filen ikke er kjørt etter en oppdatering.
--- Alle innloggede kan lese den. Bare SQL Editor kan endre den.
+-- Alle innloggede kan lese den. Bare SQL Editor kan endre versjonen.
 create table if not exists public.schema_version (
   id boolean primary key default true check (id),
   version text not null,
@@ -219,6 +219,9 @@ create table if not exists public.schema_version (
 -- Fra 1.9.0: om databasen kan sende varsler med pg_net. Settes nederst i filen, sammen med versjonen.
 -- Er den false, får foreldrene beskjed i appen om å slå på pg_net.
 alter table public.schema_version add column if not exists notify boolean not null default false;
+-- Fra 1.14.0 (OPS-03): når påminnelsen sist kjørte. Bare reminder_ran() setter den, og bare påminnelsen
+-- (service_role) kan kalle den. Foreldrene får en gul stripe når den er mer enn tre timer gammel.
+alter table public.schema_version add column if not exists reminder_ran_at timestamptz;
 alter table public.schema_version enable row level security;
 drop policy if exists schema_version_read on public.schema_version;
 create policy schema_version_read on public.schema_version
@@ -2820,6 +2823,16 @@ begin
 end;
 $$;
 
+-- Påminnelsen kaller denne når den har kjørt (fra 1.14.0, OPS-03). Bare service-nøkkelen kan kalle den.
+create or replace function public.reminder_ran()
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.schema_version set reminder_ran_at = now() where id;
+$$;
+
 -- Sletter for godt familiene som ble slettet for mer enn sju dager siden, med alt som har family_id
 -- (on delete cascade). Kalles fra claim_membership og fra påminnelsen (service-nøkkelen), aldri fra appen.
 -- Kontoene i Supabase Auth blir stående.
@@ -2901,6 +2914,7 @@ revoke execute on function public.delete_family(text, text) from public, anon;
 revoke execute on function public.restore_family(text) from public, anon;
 -- Bare påminnelsen (service-nøkkelen) og funksjonene i databasen sletter for godt.
 revoke execute on function public.purge_deleted_families() from public, anon, authenticated;
+revoke execute on function public.reminder_ran() from public, anon, authenticated;
 revoke execute on function public.set_my_reminder(int, int, text) from public, anon;
 revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;
@@ -2929,12 +2943,13 @@ grant execute on function public.delete_child(text, text) to authenticated;
 grant execute on function public.delete_family(text, text) to authenticated;
 grant execute on function public.restore_family(text) to authenticated;
 grant execute on function public.purge_deleted_families() to service_role;
+grant execute on function public.reminder_ran() to service_role;
 -- Kodene og forsøkene er bare for funksjonene over. Det samme gjelder medlemskapene i slettede familier.
 revoke all on public.join_codes, public.code_attempts, public.deleted_members from anon, authenticated;
 
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
 -- notify sier om pg_net finnes, så foreldrene får beskjed hvis varslene fra databasen ikke kan sendes.
 insert into public.schema_version (id, version, notify)
-  values (true, '1.13.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
+  values (true, '1.14.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
   on conflict (id) do update set version = excluded.version, notify = excluded.notify, updated_at = now();
 
