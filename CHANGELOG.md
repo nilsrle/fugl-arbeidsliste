@@ -2,7 +2,7 @@
 
 ## 1.13.0 – 2026-12-05
 
-Rettelser etter kodegjennomgangen av 1.11.0 fra 5. desember (FUGL-01 til FUGL-05).
+Rettelser etter kodegjennomgangen av 1.11.0 fra 5. desember (FUGL-01 til FUGL-05). Gjennomgangen står uendret i `docs/kodegjennomgang-2026-12-05.md`.
 
 GitHub Pages publiserer bare appen (FUGL-01):
 

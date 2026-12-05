@@ -8,6 +8,7 @@
 | Metode | Lest koden og fulgt dataflyten fra klikk til database og tilbake. Lest alle databasefunksjoner og RLS-regler. Kjørt testene. Søkt etter hemmeligheter i hele git-historikken. Hentet kjøringene av påminnelsen og innstillingene for `main` fra GitHub. |
 | Ikke gjort | Ingen tester mot produksjonsdatabasen eller den publiserte siden. Ingen endringer i koden. |
 | Forrige gjennomgang | 1.5.0. Den ligger i git-historikken (`git show 9dd5072:CODE_REVIEW.md`). Funnene derfra står med ny status i [vedlegg A](#vedlegg-a-funn-fra-150-og-status). ID-ene er de samme, så henvisninger i andre filer (for eksempel «SEC-02») fortsatt stemmer. |
+| Gjennomgang av 5. desember | En egen gjennomgang av samme commit har funnene FUGL-01 til FUGL-05 i [`docs/kodegjennomgang-2026-12-05.md`](docs/kodegjennomgang-2026-12-05.md). Alle fem er rettet i 1.13.0. Se `CHANGELOG.md`. |
 
 Status på funnene:
 
