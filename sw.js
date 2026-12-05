@@ -1,4 +1,4 @@
-const CACHE = "kryssav-v28";
+const CACHE = "kryssav-v29";
 // Appens cacher heter kryssav-v og et tall. Før 1.16.0 het de fugl-v og et tall, og de slettes også.
 // Andre apper på samme adresse (for eksempel andre GitHub Pages-sider på nilsrle.github.io) har
 // sine egne cacher, og dem rører vi ikke (FUGL-05).
@@ -21,6 +21,8 @@ const ASSETS = [
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/apple-touch-icon.png",
+  "./icons/logo-liggende.png",
+  "./icons/logo-staende.png",
 ];
 
 function isAppFile(url) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approvePending, blankState, childrenOf, materialize, proposeMission, setGoal, submitWeek, toggleInstance } from "./logic.js";
+import { approvePending, blankState, childrenOf, instanceSort, materialize, proposeMission, setGoal, submitWeek, toggleDuty, toggleInstance } from "./logic.js";
 import { escapeHtml, renderApp } from "./render.js";
 
 // Fritekst fra databasen kan inneholde hva som helst en forelder eller et barn har skrevet.
@@ -334,4 +334,89 @@ test("en forelder sletter et barn eller hele familien, kan angre i sju dager, og
   const login = renderApp(viewModel(state, { ...quiet, authView: "login" }));
   assert.ok(login.includes("Oppgaver hjemme som blir til lommepenger."));
   assert.ok(login.includes('href="./personvern.html"'));
+});
+
+// Designprofilen (1.17.0): oppgaveraden er referansen. Se docs/designprofil.md.
+function rowOf(html, id) {
+  return html.split("<article").find((part) => part.includes(`data-id="${id}"`)) || "";
+}
+
+test("barnet ser hva som er neste, hva som er huket av og hva som er sendt inn", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const period = Object.values(state.periods).find((item) => item.start <= DAY && item.end >= DAY);
+  const open = state.instances.filter((item) => item.periodId === period.id && item.status === "open").sort(instanceSort);
+  toggleInstance(state, open[0].id);
+  state.duties = [{ id: "seng", title: "Re opp sengen", childId: "fugl", position: 0, active: true }];
+  toggleDuty(state, "seng", DAY, "fugl");
+  const quiet = { notice: "", error: "", dbWarning: "", missionDraft: null };
+  const html = renderApp(viewModel(state, { ...quiet, role: "child" }));
+
+  const done = rowOf(html, open[0].id);
+  assert.match(done, /class="chore row-item open checked/, "Raden er grønn");
+  assert.match(done, /aria-pressed="true"/);
+  assert.ok(done.includes(`aria-label="Ferdig: ${open[0].title}"`), "Skjermleseren hører at den er ferdig");
+  const next = rowOf(html, open[1].id);
+  assert.match(next, /aria-pressed="false"/);
+  assert.ok(next.includes(`aria-label="Ikke ferdig: ${open[1].title}"`));
+  assert.ok(next.includes('<span class="next-tag">Neste</span>'), "Den første som ikke er huket av, er neste");
+  assert.equal(html.split('class="next-tag"').length - 1, 1, "Bare én er neste");
+  // Avkrysningen og detaljene er to knapper ved siden av hverandre.
+  assert.match(next, /data-action="toggle"[\s\S]*<\/button>\s*<button class="row-main" type="button" data-action="expand"/);
+  assert.ok(html.includes('<article class="duty done">'), "En fullført plikt er grønn");
+  assert.ok(!renderApp(viewModel(state, { ...quiet, role: "child", reorder: true })).includes('class="next-tag"'), "Ingen «Neste» mens rekkefølgen endres");
+
+  // På nettbrett står uken til venstre og listen til høyre. På mobil er det samme rekkefølge.
+  assert.ok(html.includes('<div class="split two">'));
+  assert.ok(html.indexOf('class="split-side"') < html.indexOf("<progress") && html.indexOf("<progress") < html.indexOf('class="split-main"'));
+
+  assert.equal(submitWeek(state, period.id, DAY).ok, true);
+  const sent = renderApp(viewModel(state, { ...quiet, role: "child" }));
+  const sentRow = rowOf(sent, open[0].id);
+  assert.ok(sentRow.includes('<span class="check is-static" aria-hidden="true">') && !sentRow.includes('data-action="toggle"'), "Innsendt har haken, men ikke som knapp");
+  assert.ok(sentRow.includes('<span class="pill wait">Venter</span>'), "Merkelappen sier det med ord");
+});
+
+test("tom uke gir en tom tilstand hos barnet og forelderen", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const period = Object.values(state.periods).find((item) => item.start <= DAY && item.end >= DAY);
+  state.instances = state.instances.filter((item) => item.periodId !== period.id);
+  state.chores = [];
+  const quiet = { notice: "", error: "", dbWarning: "", missionDraft: null };
+  assert.ok(renderApp(viewModel(state, { ...quiet, role: "child" })).includes("<strong>Ingen oppgaver denne uken</strong>"));
+  assert.ok(renderApp(viewModel(state, { ...quiet })).includes('<p class="empty">Ingen oppgaver denne uken.</p>'));
+});
+
+test("forelderen ser «Denne uken» med det som gjenstår først", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const period = Object.values(state.periods).find((item) => item.start <= DAY && item.end >= DAY);
+  const open = state.instances.filter((item) => item.periodId === period.id && item.status === "open").sort(instanceSort);
+  toggleInstance(state, open[0].id);
+  const quiet = { notice: "", error: "", dbWarning: "", missionDraft: null };
+  const html = renderApp(viewModel(state, { ...quiet }));
+  assert.ok(html.includes("<h3>Denne uken</h3>"));
+  const left = open.length - 1;
+  assert.ok(html.includes(`<p class="week-left">${left} oppgaver gjenstår</p>`));
+  assert.ok(html.includes(`<span class="tiny">1 av ${open.length} gjort</span>`));
+  const items = html.split('<li class="week-item').slice(1);
+  assert.equal(items.length, open.length);
+  assert.ok(items.slice(0, left).every((item) => item.includes('<span class="week-status">Gjenstår</span>')), "Det som gjenstår, står først");
+  assert.ok(items[left].startsWith(' done"') && items[left].includes(">Huket av<") && items[left].includes(open[0].title));
+  assert.ok(html.indexOf("Denne uken") < html.indexOf('data-form="add-chore"'), "Oversikten står før katalogen");
+  for (const tab of ["godkjenning", "penger", "uker", "mer"]) {
+    assert.ok(!renderApp(viewModel(state, { ...quiet, tab })).includes("<h3>Denne uken</h3>"), `Ikke under ${tab}`);
+  }
+});
+
+test("logoene har tilgjengelig navn der de er knapper, og er pynt ellers", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const quiet = { notice: "", error: "", dbWarning: "", missionDraft: null, codeSent: false, pendingEmail: "" };
+  const login = renderApp(viewModel(state, { ...quiet, authView: "login" }));
+  assert.ok(login.includes('aria-label="KryssAv, si hei til fuglen"><img class="login-logo" src="./icons/logo-staende.png" alt=""'));
+  assert.ok(login.includes('<h1 class="sr">KryssAv</h1>'));
+  const parent = renderApp(viewModel(state, { ...quiet }));
+  assert.ok(parent.includes('aria-label="KryssAv, si hei til fuglen"><img class="logo-wide" src="./icons/logo-liggende.png" alt=""'));
+  assert.ok(parent.includes("<h1>Familie</h1>"));
+  const child = renderApp(viewModel(state, { ...quiet, role: "child" }));
+  assert.ok(!child.includes("logo-"), "Barnet har fuglen ved hilsenen, ikke en logo i tillegg");
+  assert.ok(child.includes('<svg class="bird calm" viewBox="0 0 220 200" aria-hidden="true">'), "Fuglen i toppen er pynt inni en knapp med navn");
 });

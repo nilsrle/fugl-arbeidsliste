@@ -1,78 +1,141 @@
+/* KryssAv. Designprofilen med farger, kontrast og bruk står i docs/designprofil.md.
+   Juster farger, skrift, avstander og hjørner her i :root. Resten av filen bruker bare tokenene. */
 :root {
-  --bg: #fff1d8;
-  --bg-deep: #ffd7a8;
-  --ink: #4a3024;
-  --muted: #7d5b48;
-  --card: #fffaf3;
-  --line: #f0d3b4;
-  --yellow: #ffc83d;
-  --coral: #ff7455;
-  --coral-deep: #e85a3c;
-  /* Mørkere korall der teksten er hvit: 5,21:1 med hvit og 4,67:1 mot bakgrunnen. */
-  --coral-strong: #c23f26;
-  --pink: #ffb3c0;
-  --green: #2faf6a;
-  --green-soft: #e5f7ec;
-  --shadow: 0 12px 30px rgba(120, 62, 24, 0.08);
-  --radius: 22px;
-  font-family: Nunito, "Avenir Next", "Trebuchet MS", sans-serif;
-  color: var(--ink);
-  background: var(--bg);
+  /* Merkefargene. Endre dem her, og sjekk kontrasten i docs/designprofil.md. */
+  --kv-petrol: #073f3c;
+  --kv-petrol-hover: #0e5c57;
+  --kv-orange: #f5a623;
+  --kv-orange-deep: #c97f0a;
+  --kv-cream: #faf8f2;
+  --kv-ink: #172e2d;
+
+  /* Semantiske farger. Komponentene bruker disse, ikke merkefargene direkte. */
+  --color-bg: var(--kv-cream);
+  --color-surface: #ffffff;
+  --color-surface-muted: #f1eee4;
+  --color-text: var(--kv-ink);
+  --color-text-muted: #4d615f;          /* 6,2:1 på krem, 6,6:1 på hvitt */
+  --color-border: #e6e2d6;              /* skillelinjer og kanter på kort, pynt */
+  --color-border-strong: #7b8b88;       /* kanten på felt man skriver i, 3,4:1 på krem */
+  --color-primary: var(--kv-petrol);    /* primærknapper, aktive valg og avkrysning */
+  --color-primary-hover: var(--kv-petrol-hover);
+  --color-on-primary: #ffffff;          /* 11,8:1 på petrol */
+  --color-primary-soft: #e2ece9;        /* sekundærknapper og valgt flate, petrol tekst 9,5:1 */
+  --color-accent: var(--kv-orange);     /* små fremhevinger, brukes sparsomt */
+  --color-on-accent: var(--kv-ink);     /* tekst på oransje, 7,1:1 */
+  --color-accent-soft: #fce9c4;         /* venter, prøvemodus og beskjeder, blekk 12:1 */
+  --color-focus: var(--kv-petrol);      /* fokusrammen, 11:1 på krem */
+  --color-danger: #b3261e;              /* feil og «Send tilbake», 6,5:1 på hvitt */
+  --color-danger-bg: #fbe9e6;           /* 5,6:1 med feilfargen */
+  --color-done-bg: #e4efdb;             /* fullført oppgave, blekk 12:1 */
+  --color-done-border: #c9dcbb;
+  --color-check-border: var(--kv-petrol); /* kanten på en åpen avkrysning, 11:1 */
+  --color-overlay: rgba(23, 46, 45, 0.45);
+
+  /* Skrift. DM Sans lastes i index.html. Systemfonten tar over uten nett. */
+  --font-sans: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --text-xs: 0.82rem;
+  --text-sm: 0.92rem;
+  --text-md: 1rem;
+  --text-lg: 1.08rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.6rem;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-bold: 700;
+
+  /* Avstander i trinn av 4 px. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Lett avrundede hjørner. */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(23, 46, 45, 0.06);
+  --shadow-md: 0 6px 20px rgba(23, 46, 45, 0.08);
+  --tap: 44px;                          /* minste treffområde */
+  --content-max: 600px;                 /* bredeste oppgaverad på nettbrett */
+
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  background: var(--color-bg);
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
 body {
-  background:
-    radial-gradient(circle at 10% -10%, #ffe7a8 0, transparent 42%),
-    radial-gradient(circle at 110% 0%, #ffd0c2 0, transparent 36%),
-    var(--bg);
+  background: var(--color-bg);
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
-/* Tydelig fokusramme for tastatur og bryter. Kontrast 4,67:1 mot bakgrunnen. */
-:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 3px solid var(--coral-strong); outline-offset: 2px; }
+/* Tydelig fokusramme for tastatur og bryter. Petrol på krem er 11:1. */
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
 img { max-width: 100%; }
+a { color: var(--color-primary); text-underline-offset: 2px; }
 
 .app {
   width: min(480px, 100%);
   min-height: 100dvh;
   margin: 0 auto;
   padding:
-    calc(16px + env(safe-area-inset-top))
-    16px
-    calc(24px + env(safe-area-inset-bottom));
+    calc(var(--space-4) + env(safe-area-inset-top))
+    var(--space-4)
+    calc(var(--space-5) + env(safe-area-inset-bottom));
 }
 
+/* Overskrifter. Ett tydelig nivå per ting: uke, dag og oppgave. */
+h1, h2, h3 { font-weight: var(--weight-bold); line-height: 1.15; overflow-wrap: anywhere; hyphens: auto; }
+h1 { font-size: var(--text-2xl); margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: var(--text-xl); }
+h3 { font-size: var(--text-lg); }
+.num, .streak b { font-weight: var(--weight-bold); }
+.lede { margin: 2px 0 0; color: var(--color-text-muted); font-weight: var(--weight-medium); }
+.muted { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-sm); }
+.tiny { color: var(--color-text-muted); font-size: var(--text-xs); margin: var(--space-1) 0 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; padding: 0; }
+
+/* Toppen. Forelderen har den liggende logoen, barnet har fuglen ved hilsenen. */
 .top {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
   align-items: center;
-  margin-bottom: 14px;
+  margin-bottom: var(--space-3);
 }
-.top.compact { margin-bottom: 8px; }
-.top.compact h1 { font-size: 1.45rem; }
-.banner.compact { padding: 10px 12px; margin-bottom: 8px; }
-.banner.compact strong { font-size: 1rem; }
-.banner.compact p { margin-top: 2px; }
-.logo {
-  width: 64px;
-  height: 64px;
-  border-radius: 20px;
-  background: white;
-  box-shadow: var(--shadow);
-  object-fit: cover;
-}
-.top .bird { width: 72px; }
+.top.compact { margin-bottom: var(--space-2); }
+.top.compact h1 { font-size: var(--text-2xl); }
+.top .bird { width: 64px; }
+.app-bar { justify-content: space-between; }
+.app-bar .who { min-width: 0; text-align: right; }
+.app-bar h1 { font-size: var(--text-lg); line-height: 1.2; }
+.app-bar .lede { font-size: var(--text-xs); }
+.logo-wide { display: block; width: auto; height: 28px; }
 .bird-hit {
   position: relative;
+  flex: none;
   border: 0;
   padding: 0;
   background: transparent;
   line-height: 0;
+  border-radius: var(--radius-md);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+/* Logoen er lav, men treffområdet er minst 44 px høyt. */
+.app-bar .bird-hit { padding: var(--space-2) 0; margin: calc(-1 * var(--space-2)) 0; }
 .bird-hit-mascot { margin-left: auto; }
 .speech {
   position: absolute;
@@ -80,15 +143,15 @@ img { max-width: 100%; }
   top: 50%;
   left: calc(100% + 10px);
   transform: translateY(-50%);
-  background: #fffaf3;
-  color: var(--ink);
-  border: 3px solid #ff7a59;
-  border-radius: 16px;
-  padding: 8px 12px;
-  font-weight: 800;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  font-weight: var(--weight-bold);
   white-space: nowrap;
   line-height: 1.25;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-md);
   pointer-events: none;
 }
 .speech::before {
@@ -98,20 +161,20 @@ img { max-width: 100%; }
   top: 50%;
   transform: translateY(-50%);
   border: 7px solid transparent;
-  border-right-color: #ff7a59;
+  border-left-width: 0;
+  border-right-color: var(--color-primary);
 }
-.bird-hit-mascot .speech {
-  left: auto;
-  right: calc(100% + 10px);
-}
+.bird-hit-mascot .speech { left: auto; right: calc(100% + 10px); }
 .bird-hit-mascot .speech::before {
   left: auto;
   right: -9px;
+  border-right-width: 0;
+  border-left-width: 7px;
   border-right-color: transparent;
-  border-left-color: #ff7a59;
+  border-left-color: var(--color-primary);
 }
-.login .bird-hit { display: inline-block; margin: 0 auto 8px; }
-.login .speech { top: auto; bottom: calc(100% - 22px); left: 50%; right: auto; transform: translateX(-50%); }
+.login .bird-hit { display: inline-block; margin: 0 auto var(--space-2); }
+.login .speech { top: auto; bottom: calc(100% + 2px); left: 50%; right: auto; transform: translateX(-50%); }
 .login .speech::before {
   left: 50%;
   right: auto;
@@ -119,75 +182,74 @@ img { max-width: 100%; }
   bottom: -9px;
   transform: translateX(-50%);
   border: 7px solid transparent;
-  border-top-color: #ff7a59;
-  border-left-color: transparent;
-  border-right-color: transparent;
+  border-bottom-width: 0;
+  border-top-color: var(--color-primary);
 }
-h1, h2, h3, .num, .streak b { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; }
-h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
-.lede { margin: 2px 0 0; color: var(--muted); font-weight: 700; }
 
-.banner, .card, .chore, .duty, .note, .login {
-  background: var(--card);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+/* Flater. Hvite kort samler det som hører sammen. Små opplysninger står rett på bakgrunnen. */
+.card, .login {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
-.banner {
-  padding: 14px 16px;
-  margin-bottom: 14px;
-  background: linear-gradient(135deg, #fff7e8, #ffe7c4);
+.card { padding: var(--space-4); margin-bottom: var(--space-3); }
+.card h3 { margin: 0 0 var(--space-2); }
+
+/* Uken: overskrift og datoer rett på bakgrunnen. Borte-uker får en lys oransje flate. */
+.banner { padding: 0 var(--space-1); margin-bottom: var(--space-3); }
+.banner.away {
+  background: var(--color-accent-soft);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4);
 }
-.banner.away { background: linear-gradient(135deg, #fff4f1, #ffe0d6); }
-.banner strong { display: block; font-size: 1.05rem; }
-.banner p { margin: 4px 0 0; color: var(--muted); }
+.banner strong { display: block; font-size: var(--text-xl); line-height: 1.2; overflow-wrap: anywhere; }
+.banner p { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-weight: var(--weight-medium); }
+.banner.compact { margin-bottom: var(--space-2); }
+.banner.compact strong { font-size: var(--text-lg); }
+.banner.compact p { margin-top: 2px; }
 
 .hero {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
 }
 .hero.single { grid-template-columns: 1fr; }
 .stat {
-  background: white;
-  border-radius: 24px;
-  padding: 14px;
-  box-shadow: var(--shadow);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3);
 }
-.streak { display: flex; gap: 8px; align-items: center; }
+.streak { display: flex; gap: var(--space-2); align-items: center; }
 .streak .badge {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 30%, #ffe08a, #ff8a3d);
+  background: var(--color-accent-soft);
   display: grid;
   place-items: center;
   position: relative;
   flex: none;
 }
-.streak .badge b {
-  position: absolute;
-  font-size: 1.4rem;
-  bottom: 8px;
-}
+.streak .badge b { position: absolute; font-size: 1.4rem; bottom: 8px; color: var(--color-text); }
 .flame { width: 42px; height: 42px; }
 .num { font-size: 1.8rem; line-height: 1; margin: 0; }
-.muted { color: var(--muted); font-weight: 700; font-size: 0.92rem; }
-.tiny { color: var(--muted); font-size: 0.82rem; margin: 4px 0 0; }
 
 .mascot {
   display: grid;
   grid-template-columns: 140px 1fr;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
-  margin: 6px 0 14px;
+  margin: var(--space-2) 0 var(--space-4);
 }
 .bird { width: 140px; height: auto; }
 .nest { width: 100%; height: auto; }
 .nest-card { text-align: center; }
 .nest-card .nest { max-width: 160px; }
 .progress-count { display: block; margin: 0; }
-.mascot .streak { margin-top: 8px; padding: 8px 10px; }
+.mascot .streak { margin-top: var(--space-2); padding: var(--space-2) 10px; }
 .mascot .streak .badge { width: 48px; height: 48px; }
 .mascot .streak .badge b { font-size: 1.1rem; bottom: 5px; }
 .mascot .streak .flame { width: 32px; height: 32px; }
@@ -199,234 +261,206 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
 }
 
 .section-title {
-  margin: 16px 4px 8px;
-  font-size: 1rem;
+  margin: var(--space-5) var(--space-1) var(--space-2);
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
 }
+
+/* Oppgaveraden er referansen for resten av appen.
+   Avkrysningen til venstre er en egen knapp på 48 x 48. Resten av raden åpner detaljene. */
 .chore, .duty {
   display: flex;
-  gap: 10px;
-  padding: 12px;
-  margin-bottom: 10px;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 64px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  margin-bottom: var(--space-2);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
-.chore.missed, .chore.approved { opacity: 0.85; }
+.chore.checked, .chore.pending, .chore.approved, .duty.done {
+  background: var(--color-done-bg);
+  border-color: var(--color-done-border);
+  box-shadow: none;
+}
+.chore.missed { background: var(--color-surface-muted); box-shadow: none; }
+.chore.static { padding-left: var(--space-3); }
 .check {
-  width: 50px;
-  height: 50px;
-  border: 0;
-  border-radius: 18px;
-  background: #fff4e4;
+  width: 48px;
+  height: 48px;
   flex: none;
   display: grid;
   place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 .check .box {
-  width: 26px;
-  height: 26px;
-  border-radius: 9px;
-  border: 3px solid #e7b089;
-  background: white;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--color-check-border);
+  background: var(--color-surface);
+  transition: background-color 0.12s ease;
 }
-.check[aria-pressed="true"] { background: var(--green-soft); }
-.check[aria-pressed="true"] .box {
-  background: var(--green);
-  border-color: var(--green);
-  box-shadow: inset 0 0 0 4px white;
+.check:not(:disabled):hover .box { background: var(--color-primary-soft); }
+.check[aria-pressed="true"] .box, .check.is-static .box {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
 }
-.check:disabled { opacity: 0.7; }
+/* Hvit hake på petrol. */
+.check[aria-pressed="true"] .box::after, .check.is-static .box::after {
+  content: "";
+  width: 7px;
+  height: 13px;
+  border: solid var(--color-on-primary);
+  border-width: 0 3px 3px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.check.is-static { width: 36px; }
+.check:disabled { cursor: default; }
+.check:disabled .box { opacity: 0.75; }
 .chore-body, .duty-body { flex: 1; min-width: 0; }
 .chore-top, .row {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: flex-start;
 }
-.chore h2, .duty h2 { font-size: 1.12rem; margin: 0; }
-.price, .pill {
-  background: #fff1c4;
-  border-radius: 999px;
-  padding: 4px 8px;
-  font-weight: 800;
-  white-space: nowrap;
-  font-size: 0.92rem;
-}
-.pill.green { background: var(--green-soft); color: #1e7a46; }
-.pill.coral { background: #ffe4dc; color: #a83a26; }
-/* Venter er ikke en feil. Rødt brukes bare for «Ikke gjort» og «Send tilbake». */
-.pill.wait { background: #e3efff; color: #23508f; }
-.pill.grey { background: #f3e6d8; color: var(--muted); }
-.moves, .inline { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.ghost, .tiny-btn, .text-btn {
-  border: 0;
-  background: #fff1e2;
-  border-radius: 999px;
-  padding: 8px 12px;
-  font-weight: 800;
-}
-.criteria { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.criteria button {
-  text-align: left;
-  border: 0;
-  background: #fff6ea;
-  border-radius: 12px;
-  padding: 8px 10px;
-  font-weight: 700;
-}
-.criteria button.on { background: var(--green-soft); }
-.howto {
-  margin-top: 8px;
-  background: #fff8ee;
-  border-radius: 14px;
-  padding: 10px;
-}
-.howto img { border-radius: 12px; margin-top: 8px; }
+.chore h2, .duty h2 { font-size: var(--text-lg); margin: 0; }
+.duty h2 { line-height: 1.25; }
 
-/* Én rad per oppgave. Punktene og «Slik gjør du det» folder seg ut under. */
-.duty { align-items: center; }
-.row-item { flex-wrap: wrap; align-items: center; row-gap: 8px; }
+.row-item { flex-wrap: wrap; row-gap: var(--space-2); }
 .row-main {
   flex: 1;
   min-width: 0;
+  min-height: var(--tap);
   display: flex;
   align-items: center;
   gap: 10px;
   border: 0;
+  border-radius: var(--radius-md);
   background: none;
-  padding: 0;
+  padding: var(--space-1);
   text-align: left;
   color: inherit;
   font: inherit;
 }
+button.row-main:hover { background: rgba(23, 46, 45, 0.04); }
 .chore-icon {
-  width: 42px;
-  height: 42px;
+  width: 36px;
+  height: 36px;
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 14px;
-  background: #fff4e4;
-  font-size: 1.5rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  /* Ikonet er pynt og holder seg inne i boksen også når teksten er forstørret. */
+  font-size: 20px;
   line-height: 1;
-}
-.chore-icon.small { width: 30px; height: 30px; font-size: 1.1rem; border-radius: 10px; }
-.row-text { display: flex; flex-direction: column; min-width: 0; }
-.row-title { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 1.08rem; line-height: 1.15; }
-.row-sub { color: var(--muted); font-size: 0.82rem; font-weight: 700; margin-top: 2px; }
-.chevron { margin-left: auto; color: var(--muted); font-size: 0.9rem; }
-.row-item .moves { margin-top: 0; flex-wrap: nowrap; }
-.row-item .moves .tiny-btn { min-width: 44px; min-height: 44px; }
-.row-wide { flex-basis: 100%; margin: 0; }
-.row-more { display: grid; gap: 8px; justify-items: start; }
-.row-more .criteria, .row-more .howto { margin-top: 0; width: 100%; }
-.edit-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-
-.progress { margin: 2px 2px 12px; }
-.progress-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
-.text-btn[aria-pressed="true"] { background: var(--green-soft); }
-.progress progress {
-  width: 100%;
-  height: 12px;
-  border: 0;
-  border-radius: 999px;
-  background: #f3e6d8;
   overflow: hidden;
-  appearance: none;
 }
-.progress progress::-webkit-progress-bar { background: #f3e6d8; border-radius: 999px; }
-.progress progress::-webkit-progress-value { background: var(--green); border-radius: 999px; }
-.progress progress::-moz-progress-bar { background: var(--green); border-radius: 999px; }
-
-/* «?» ved en overskrift, og forklaringen den viser. */
-.help-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
-.help-head h3, .card .help-head h3 { margin: 0; }
-.help-btn {
+.chore.checked .chore-icon, .chore.pending .chore-icon, .chore.approved .chore-icon { background: rgba(255, 255, 255, 0.7); }
+.chore-icon.small { width: 30px; height: 30px; font-size: 17px; border-radius: var(--radius-sm); }
+.row-text { display: flex; flex-direction: column; min-width: 0; }
+.row-title { font-weight: var(--weight-bold); font-size: var(--text-lg); line-height: 1.25; overflow-wrap: anywhere; hyphens: auto; }
+.row-sub { color: var(--color-text-muted); font-size: var(--text-xs); font-weight: var(--weight-medium); margin-top: 2px; }
+.row-kr { color: var(--color-text); font-weight: var(--weight-bold); }
+/* «Neste»: den første oppgaven som ikke er huket av. Liten oransje merkelapp. */
+.next-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: var(--weight-bold);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+.chevron {
+  margin-left: auto;
   flex: none;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 50%;
-  background: #fff1e2;
-  color: var(--ink);
-  font-weight: 800;
-  font-size: 1rem;
-  line-height: 1;
-}
-.help-btn[aria-expanded="true"] { background: var(--coral-strong); color: white; }
-.help-box { background: #fff8ee; border-radius: 14px; padding: 8px 12px; margin: 0 0 8px; }
-.help-box[hidden] { display: none; }
-.help-box p { color: var(--muted); font-size: 0.86rem; margin: 4px 0; }
-
-/* «Velg bilde» i stedet for nettleserens filvelger. */
-.image-field .inline { margin-top: 8px; align-items: center; }
-.file-btn { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
-.file-btn input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; }
-.field .file-btn span { display: inline; margin: 0; }
-.file-btn:focus-within { outline: 3px solid var(--coral-strong); outline-offset: 2px; }
-
-/* Lommeboken under Meg og Penger. */
-.wallet-num { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 2.6rem; line-height: 1; margin: 0; }
-.wallet-label { font-weight: 800; font-size: 0.86rem; margin: 12px 0 6px; }
-.wallet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
-.wallet-grid div { display: flex; flex-direction: column-reverse; justify-content: flex-end; background: #fff6ea; border-radius: 14px; padding: 8px; }
-.wallet-grid dt { color: var(--muted); font-size: 0.78rem; font-weight: 700; }
-.wallet-grid dd { margin: 0; font-weight: 800; font-size: 1.05rem; }
-.pay-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.pay-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.pay-list li > span:first-child { display: flex; flex-direction: column; }
-
-/* Ikonvalget i skjemaet for en oppgave. */
-.field.icons { border: 0; padding: 0; margin: 0 0 10px; min-width: 0; }
-.field.icons legend { font-weight: 800; margin-bottom: 4px; padding: 0; }
-.icon-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-.icon-choice { position: relative; }
-.icon-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
-.icon-choice span[aria-hidden] {
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
-  min-width: 44px;
-  height: 44px;
-  padding: 0 8px;
-  margin: 0;
-  border-radius: 14px;
-  border: 2px solid var(--line);
-  background: white;
-  font-size: 1.3rem;
+  border-radius: 50%;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: 0.8rem;
 }
-.icon-choice:first-child span[aria-hidden] { font-size: 0.9rem; font-weight: 800; }
-.icon-choice input:checked + span { border-color: var(--coral); background: #fff1e2; }
-.icon-choice input:focus-visible + span { outline: 3px solid var(--coral-strong); outline-offset: 2px; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
-.install {
-  margin: 12px 0;
-  background: #fff8ee;
-  border-radius: 14px;
-  padding: 10px 12px;
-  text-align: left;
-}
-.install.card { background: var(--card); padding: 14px; }
-.install .tiny { margin: 0 0 8px; }
-.install summary { font-weight: 800; cursor: pointer; }
-.install ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; }
-.install ol + .tiny { margin-top: 8px; }
-.note {
-  padding: 12px 14px;
-  margin-bottom: 12px;
-  background: #fff0ea;
-}
-.note.ok { background: var(--green-soft); }
-.warn { color: #9a4332; font-weight: 800; }
+.row-item .moves { margin-top: 0; flex-wrap: nowrap; }
+.row-item .moves .tiny-btn { min-width: var(--tap); min-height: var(--tap); }
+.row-wide { flex-basis: 100%; margin: 0; }
+.row-more { display: grid; gap: var(--space-2); justify-items: start; padding: 0 var(--space-1) var(--space-1); }
+.row-more .criteria, .row-more .howto { margin-top: 0; width: 100%; }
+.edit-title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 
+.price, .pill {
+  display: inline-block;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  border-radius: var(--radius-pill);
+  padding: 3px 10px;
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+  font-size: var(--text-sm);
+}
+.chore.checked .price { background: rgba(255, 255, 255, 0.75); }
+.pill.green { background: var(--color-done-bg); color: var(--color-primary); }
+.pill.coral { background: var(--color-danger-bg); color: var(--color-danger); }
+/* Venter er ikke en feil. Rødt brukes bare for «Ikke gjort» og «Send tilbake». */
+.pill.wait { background: var(--color-accent-soft); color: var(--color-text); }
+.pill.grey { background: var(--color-surface-muted); color: var(--color-text-muted); }
+
+/* Knapper. Petrol er hovedhandlingen. Lys petrol er det andre valget. */
+.moves, .inline { display: flex; gap: 6px; flex-wrap: wrap; margin-top: var(--space-2); }
+.ghost, .tiny-btn {
+  min-height: var(--tap);
+  border: 0;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  font-weight: var(--weight-bold);
+}
+.tiny-btn { padding: 8px 12px; }
+.ghost:hover, .tiny-btn:hover { background: #d3e3df; }
+.text-btn {
+  min-height: var(--tap);
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  border-radius: var(--radius-md);
+  padding: 10px var(--space-1);
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.text-btn[aria-pressed="true"] { background: var(--color-primary-soft); text-decoration: none; padding-inline: 12px; }
 .primary, .dock button.primary {
   width: 100%;
+  min-height: 52px;
   border: 0;
-  border-radius: 18px;
-  background: var(--coral-strong);
-  color: white;
-  font-weight: 800;
-  font-size: 1.15rem;
-  padding: 16px;
-  box-shadow: 0 8px 0 #9a3220;
+  border-radius: var(--radius-lg);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-lg);
+  padding: 14px var(--space-4);
+  box-shadow: var(--shadow-md);
 }
-.primary:disabled { background: #f3e3d6; color: var(--muted); box-shadow: none; }
+.primary:hover:not(:disabled) { background: var(--color-primary-hover); }
+.primary:disabled { background: var(--color-surface-muted); color: var(--color-text-muted); box-shadow: none; cursor: default; }
 .primary.sticky {
   position: fixed;
   left: 50%;
@@ -435,40 +469,171 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 4;
 }
-.primary.above-dock { bottom: calc(108px + env(safe-area-inset-bottom)); }
+.primary.above-dock { bottom: calc(100px + env(safe-area-inset-bottom)); }
 /* Andre linje på «Send inn»: hva som blir stengt. */
-.btn-note { display: block; font-size: 0.9rem; font-weight: 700; margin-top: 2px; }
+.btn-note { display: block; font-size: var(--text-sm); font-weight: var(--weight-medium); margin-top: 2px; }
+.danger { background: var(--color-danger-bg); color: var(--color-danger); }
+.ghost.danger:hover { background: #f6d6d1; }
+
+.criteria { display: flex; flex-direction: column; gap: 6px; margin-top: var(--space-2); }
+.criteria button {
+  min-height: var(--tap);
+  text-align: left;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) 10px;
+  font-weight: var(--weight-medium);
+}
+.criteria button.on { background: var(--color-done-bg); border-color: var(--color-done-border); font-weight: var(--weight-bold); }
+.howto {
+  margin-top: var(--space-2);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-md);
+  padding: 10px var(--space-3);
+}
+.howto p { margin: var(--space-1) 0 0; }
+.howto img { border-radius: var(--radius-md); margin-top: var(--space-2); }
+
+.progress { margin: var(--space-1) var(--space-1) var(--space-3); }
+.progress-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: 6px; }
+.progress-top strong { font-size: var(--text-lg); }
+.progress progress {
+  width: 100%;
+  height: 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+  appearance: none;
+}
+.progress progress::-webkit-progress-bar { background: #e6e2d6; border-radius: var(--radius-pill); }
+.progress progress::-webkit-progress-value { background: var(--color-primary); border-radius: var(--radius-pill); }
+.progress progress::-moz-progress-bar { background: var(--color-primary); border-radius: var(--radius-pill); }
+
+/* «?» ved en overskrift, og forklaringen den viser. */
+.help-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.help-head h3, .card .help-head h3 { margin: 0; }
+.help-btn {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-md);
+  line-height: 1;
+}
+.help-btn[aria-expanded="true"] { background: var(--color-primary); color: var(--color-on-primary); }
+.help-box { background: var(--color-surface-muted); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-2); }
+.help-box[hidden] { display: none; }
+.help-box p { color: var(--color-text-muted); font-size: 0.86rem; margin: var(--space-1) 0; }
+
+/* «Velg bilde» i stedet for nettleserens filvelger. */
+.image-field .inline { margin-top: var(--space-2); align-items: center; }
+.file-btn { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.file-btn input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; }
+.field .file-btn span { display: inline; margin: 0; }
+.file-btn:focus-within { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+/* Lommeboken under Meg og Penger. */
+.wallet-num { font-weight: var(--weight-bold); font-size: 2.5rem; line-height: 1; margin: 0; letter-spacing: -0.01em; }
+.wallet-label { font-weight: var(--weight-bold); font-size: 0.86rem; margin: var(--space-3) 0 6px; }
+.wallet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin: 0; }
+.wallet-grid div { display: flex; flex-direction: column-reverse; justify-content: flex-end; background: var(--color-surface-muted); border-radius: var(--radius-md); padding: var(--space-2); }
+.wallet-grid dt { color: var(--color-text-muted); font-size: 0.78rem; font-weight: var(--weight-medium); }
+.wallet-grid dd { margin: 0; font-weight: var(--weight-bold); font-size: 1.05rem; }
+.pay-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.pay-list li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.pay-list li > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+
+/* Ikonvalget i skjemaet for en oppgave. */
+.field.icons { border: 0; padding: 0; margin: 0 0 10px; min-width: 0; }
+.field.icons legend { font-weight: var(--weight-bold); margin-bottom: var(--space-1); padding: 0; }
+.icon-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.icon-choice { position: relative; }
+.icon-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.icon-choice span[aria-hidden] {
+  display: grid;
+  place-items: center;
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0 var(--space-2);
+  margin: 0;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--color-border);
+  background: var(--color-surface);
+  font-size: 1.3rem;
+}
+.icon-choice:first-child span[aria-hidden] { font-size: 0.9rem; font-weight: var(--weight-bold); }
+.icon-choice input:checked + span { border-color: var(--color-primary); background: var(--color-primary-soft); }
+.icon-choice input:focus-visible + span { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.install {
+  margin: var(--space-3) 0;
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-md);
+  padding: 10px var(--space-3);
+  text-align: left;
+}
+.install.card { background: var(--color-surface); padding: var(--space-4); }
+.install .tiny { margin: 0 0 var(--space-2); }
+.install summary { font-weight: var(--weight-bold); cursor: pointer; }
+.install ol { margin: var(--space-2) 0 0; padding-left: 20px; display: grid; gap: var(--space-1); }
+.install ol + .tiny { margin-top: var(--space-2); }
+
+/* Beskjeder. En feil er rød. Det som gikk bra, er grønt. Resten er lys oransje. */
+.note {
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
+  background: var(--color-accent-soft);
+  border-radius: var(--radius-md);
+  border-left: 4px solid var(--color-accent);
+}
+.note p { margin: var(--space-1) 0 0; }
+.note[role="alert"] { background: var(--color-danger-bg); border-left-color: var(--color-danger); color: var(--color-text); }
+.note.ok { background: var(--color-done-bg); border-left-color: var(--color-primary); }
+.warn { color: var(--color-danger); font-weight: var(--weight-bold); }
+
 .app.child-tabs { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
-.app.child-tabs:has(.primary.above-dock) { padding-bottom: calc(204px + env(safe-area-inset-bottom)); }
-.app.child-tabs:has(.primary.above-dock .btn-note) { padding-bottom: calc(228px + env(safe-area-inset-bottom)); }
+.app.child-tabs:has(.primary.above-dock) { padding-bottom: calc(196px + env(safe-area-inset-bottom)); }
+.app.child-tabs:has(.primary.above-dock .btn-note) { padding-bottom: calc(220px + env(safe-area-inset-bottom)); }
 .app { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
 /* Barnet leser større: hjelpetekst og undertekst er minst 16 px på barnets sider. */
-.app.child-tabs :is(.tiny, .muted, .help-box p, .row-sub, .wallet-label) { font-size: 1rem; }
-.help { margin: 8px 4px 0; }
+.app.child-tabs :is(.tiny, .muted, .help-box p, .row-sub, .wallet-label) { font-size: var(--text-md); }
+.help { margin: var(--space-2) var(--space-1) 0; }
 
+/* Fanene nederst. Den aktive fanen er petrol med hvit tekst. */
 .dock {
   position: sticky;
   bottom: 0;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-  background: rgba(255, 250, 243, 0.94);
-  backdrop-filter: blur(8px);
-  border-radius: 18px 18px 0 0;
-  padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
-  margin: 16px -16px -24px;
-  box-shadow: 0 -8px 24px rgba(120, 62, 24, 0.06);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-1);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  margin: var(--space-4) calc(-1 * var(--space-4)) calc(-1 * var(--space-5));
+  box-shadow: 0 -4px 16px rgba(23, 46, 45, 0.06);
 }
 .dock button {
+  min-height: 48px;
   border: 0;
   background: transparent;
-  border-radius: 12px;
-  padding: 8px 2px;
-  font-weight: 800;
-  font-size: 0.72rem;
-  color: var(--muted);
+  border-radius: var(--radius-md);
+  padding: 6px 2px;
+  font-weight: var(--weight-bold);
+  font-size: 0.78rem;
+  line-height: 1.15;
+  color: var(--color-text-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
-.dock button.on { background: #ffe7c2; color: var(--ink); }
+.dock button:hover:not(.on) { background: var(--color-surface-muted); }
+.dock button.on { background: var(--color-primary); color: var(--color-on-primary); }
 .dock.two {
   position: fixed;
   z-index: 6;
@@ -477,78 +642,88 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   transform: translateX(-50%);
   width: min(480px, 100%);
   margin: 0;
-  grid-template-columns: 1fr 1fr;
-  background: #fffaf3;
-  backdrop-filter: none;
-  padding: 8px 6px calc(12px + env(safe-area-inset-bottom));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 6px 6px calc(10px + env(safe-area-inset-bottom));
 }
-.dock.two button { font-size: 1.05rem; min-height: 56px; padding: 12px 8px; }
-.dock.three { grid-template-columns: repeat(3, 1fr); }
-.dock.three button { font-size: 1rem; padding: 12px 4px; }
+.dock.two button { font-size: 1.05rem; min-height: 56px; padding: 10px 8px; }
+.dock.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dock.three button { font-size: var(--text-md); padding: 10px 4px; }
 .mission h3 { margin: 0; }
-.examples { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.examples { margin: 0; padding-left: 18px; display: grid; gap: var(--space-1); }
 .mission p { margin: 0; }
+/* Tellere på fanene: en liten oransje prikk med mørk tekst. */
 .dot {
   display: inline-block;
-  min-width: 1.1rem;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--coral-strong);
-  color: white;
+  min-width: 1.25rem;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   margin-left: 2px;
+  line-height: 1.35;
 }
 
+/* Skjemaer. */
 .edit-row, .add-row, .field { margin-bottom: 10px; }
-.add-row, .edit-row, .field .add-row { display: flex; gap: 8px; align-items: center; }
+.add-row, .edit-row, .field .add-row { display: flex; gap: var(--space-2); align-items: center; }
 .add-row button { flex: none; white-space: nowrap; }
 .add-row input, .add-row select, .field input, .field textarea, .field select, .stack input, .stack textarea, .stack select {
   width: 100%;
-  border: 2px solid var(--line);
-  background: white;
-  border-radius: 14px;
-  padding: 12px;
+  min-height: var(--tap);
+  border: 1.5px solid var(--color-border-strong);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  padding: 10px var(--space-3);
 }
-.stack { display: grid; gap: 8px; }
-label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; }
-.checkline { display: flex; gap: 10px; align-items: center; font-weight: 800; text-align: left; }
-.checkline input[type="checkbox"] { width: 22px; height: 22px; flex: none; margin: 0; padding: 0; accent-color: var(--coral); }
-.card { padding: 14px; margin-bottom: 12px; }
-.card h3 { margin: 0 0 8px; }
+:is(input, textarea, select):focus-visible { border-color: var(--color-primary); }
+::placeholder { color: #5e6e6b; opacity: 1; } /* 5,4:1 på hvitt */
+.stack { display: grid; gap: var(--space-2); }
+label span, .field span { display: block; font-weight: var(--weight-bold); margin-bottom: var(--space-1); }
+.checkline { display: flex; gap: 10px; align-items: center; font-weight: var(--weight-bold); text-align: left; min-height: var(--tap); }
+.checkline input[type="checkbox"] { width: 22px; height: 22px; flex: none; margin: 0; padding: 0; accent-color: var(--color-primary); }
 /* «Flere valg» og «Avansert»: det som trengs sjelden, ligger samlet. */
-details.advanced { border-top: 1px solid var(--line); padding-top: 8px; }
-details.advanced summary { font-weight: 800; cursor: pointer; padding: 4px 0; }
-details.advanced[open] summary { margin-bottom: 8px; }
-details.advanced > * + * { margin-top: 8px; }
+details.advanced { border-top: 1px solid var(--color-border); padding-top: var(--space-2); }
+details.advanced summary { font-weight: var(--weight-bold); cursor: pointer; padding: 10px 0; }
+details.advanced[open] summary { margin-bottom: var(--space-2); }
+details.advanced > * + * { margin-top: var(--space-2); }
 .edit-main .row-text { display: grid; gap: 2px; }
 .edit-main {
   flex: 1;
+  min-width: 0;
+  min-height: 56px;
   text-align: left;
-  border: 0;
-  background: white;
-  border-radius: 16px;
-  padding: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  padding: 10px var(--space-3);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  box-shadow: var(--shadow);
+  gap: var(--space-2);
 }
-.danger { background: #ffe4dc; color: #9a3020; }
-.invites { border: 2px solid var(--line); }
-.invites h2 { margin: 0; font-size: 1.15rem; }
-.invite p { margin: 0 0 8px; }
+.edit-main:hover { background: var(--color-surface-muted); }
+.card .edit-main { background: var(--color-bg); }
+.edit-main .edit-title { flex: 1; }
+.edit-main .chevron { margin-left: 0; }
+.card .edit-main:hover { background: var(--color-surface-muted); }
+.invites { border: 2px solid var(--color-accent); }
+.invites h2 { margin: 0; font-size: var(--text-lg); }
+.invite p { margin: 0 0 var(--space-2); }
 .privacy-link { margin-top: 18px; }
 .privacy-link a, .privacy a { color: inherit; }
+
 /* personvern.html: en vanlig side med tekst, uten appen rundt. */
-.app.doc { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
-.doc h1 { margin: 10px 0 4px; }
+.app.doc { padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); }
+.doc .logo-wide { height: 32px; margin: var(--space-3) 0 var(--space-4); }
+.doc h1 { margin: 10px 0 var(--space-1); }
 .doc .card { margin: 14px 0; }
-.doc h2 { font-size: 1.2rem; margin: 0 0 8px; }
-.doc p, .doc li { line-height: 1.5; }
-.doc p { margin: 8px 0 0; }
+.doc h2 { font-size: var(--text-xl); margin: 0 0 var(--space-2); }
+.doc p, .doc li { line-height: 1.55; }
+.doc p { margin: var(--space-2) 0 0; }
 .doc ul { margin: 6px 0 0; padding-left: 20px; }
-.doc li { margin: 4px 0; }
-.doc a { color: var(--coral-strong); }
+.doc li { margin: var(--space-1) 0; }
+.doc a { color: var(--color-primary); }
+
 /* Turnstile ligger utenfor #app, så den overlever at skjermen tegnes på nytt.
    Den vises bare når Cloudflare vil at personen trykker. */
 #captcha {
@@ -561,8 +736,8 @@ details.advanced > * + * { margin-top: 8px; }
   justify-content: center;
 }
 #captcha:empty { display: none; }
-.roles { display: flex; gap: 6px; margin-top: 8px; }
-.roles button.on { background: var(--ink); color: white; }
+.roles { display: flex; gap: 6px; margin-top: var(--space-2); }
+.roles button.on { background: var(--color-primary); color: var(--color-on-primary); }
 /* Prøvemodus er en smal stripe, så den ikke tar plassen fra appen. */
 .local-banner {
   display: flex;
@@ -570,65 +745,118 @@ details.advanced > * + * { margin-top: 8px; }
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  background: #fff4c8;
-  border: 2px solid #e2a400;
-  border-radius: 12px;
+  background: var(--color-accent-soft);
+  border: 1.5px solid var(--color-accent);
+  border-radius: var(--radius-md);
   padding: 6px 10px;
   margin-bottom: 10px;
-  font-weight: 700;
-  font-size: 0.92rem;
+  font-weight: var(--weight-medium);
+  font-size: var(--text-sm);
 }
-.local-banner .roles { margin-top: 0; }
-.local-banner .roles button { padding: 4px 10px; border-radius: 999px; border: 1px solid #c99a2e; background: white; font-weight: 800; }
-.local-banner .roles button.on { background: var(--ink); color: white; border-color: var(--ink); }
+.local-banner .roles { margin-top: 0; flex-wrap: wrap; }
+.local-banner .roles button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--kv-orange-deep);
+  background: var(--color-surface);
+  font-weight: var(--weight-bold);
+}
+.local-banner .roles button.on { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
 
 /* Ett kort per barn øverst hos forelderen. */
-.kid-cards { display: grid; gap: 8px; margin: 0 0 8px; }
+.kid-cards { display: grid; gap: var(--space-2); margin: 0 0 var(--space-2); }
 .kid-card {
   display: grid;
   gap: 2px;
   text-align: left;
-  border: 2px solid transparent;
-  background: var(--card);
-  border-radius: 18px;
-  padding: 10px 12px;
-  box-shadow: var(--shadow);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  padding: 10px var(--space-3);
+  box-shadow: var(--shadow-sm);
 }
-button.kid-card.on { border-color: var(--ink); }
+button.kid-card.on { border-color: var(--color-primary); box-shadow: inset 0 0 0 1px var(--color-primary); }
 .kid-card .tiny { margin: 0; }
-.kid-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-.kid-owed { font-weight: 800; color: #1e7a46; }
-.account { margin: 0 0 10px; font-weight: 800; }
+.kid-top { display: flex; justify-content: space-between; gap: var(--space-2); align-items: baseline; }
+.kid-top strong { font-size: var(--text-lg); }
+.kid-owed { font-weight: var(--weight-bold); color: var(--color-primary); }
+
+/* «Denne uken» hos forelderen: det som gjenstår først, så det som er gjort. Bare til å lese. */
+.week-overview .row { align-items: baseline; }
+.week-overview h3 { margin: 0; }
+.week-left { margin: var(--space-1) 0 var(--space-2); font-weight: var(--weight-bold); }
+.week-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.week-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+.week-item.done { background: var(--color-done-bg); }
+.week-item.missed { background: var(--color-surface-muted); }
+.mini-box {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 2px solid var(--color-check-border);
+  background: var(--color-surface);
+}
+.week-item.done .mini-box { background: var(--color-primary); border-color: var(--color-primary); }
+.week-item.done .mini-box::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  border: solid var(--color-on-primary);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.week-item.missed .mini-box { border-color: var(--color-border-strong); background: transparent; }
+.week-title { flex: 1; min-width: 0; font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.week-status { flex: none; color: var(--color-text-muted); font-size: var(--text-xs); font-weight: var(--weight-bold); }
+.empty { color: var(--color-text-muted); }
+.empty-card { text-align: center; padding: var(--space-5) var(--space-4); }
+.empty-card p { margin: 0; }
+.empty-card .tiny { margin-top: var(--space-1); }
+.account { margin: 0 0 10px; font-weight: var(--weight-bold); }
+
+/* Innloggingen: den stående logoen øverst. */
 .login {
-  padding: 22px 18px 28px;
+  padding: var(--space-5) 20px 28px;
   text-align: center;
 }
-.login .bird { width: 180px; }
+.login .bird { width: 160px; }
 .login h1 { margin-bottom: 6px; }
 .login-intro { margin: 0 0 18px; }
-.login-intro .login-lead { margin: 0 0 8px; font-weight: 800; }
+.login-intro .login-lead { margin: 0 0 var(--space-2); font-weight: var(--weight-bold); font-size: var(--text-lg); }
 .login-intro ul { margin: 0; padding-left: 22px; text-align: left; }
-.login-intro li { margin: 4px 0; }
-.login-intro .tiny { margin-top: 8px; }
-.login .login-logo { width: 148px; height: 148px; border-radius: 34px; margin: 4px 0 12px; }
-.login .field { display: block; margin-bottom: 14px; }
+.login-intro li { margin: var(--space-1) 0; }
+.login-intro .tiny { margin-top: var(--space-2); }
+.login .login-logo { display: block; width: 180px; height: auto; margin: var(--space-1) auto var(--space-4); }
+.login .field { display: block; margin-bottom: 14px; text-align: left; }
 .login .code-field { margin-top: 18px; }
 .login .join, .login > .card { margin-top: 18px; text-align: left; }
-.login > .card h2 { margin: 0; font-size: 1.15rem; }
+.login > .card h2 { margin: 0; font-size: var(--text-lg); }
 .login > .card .field { margin-bottom: 0; }
 .login > .ghost { width: 100%; margin-top: 18px; }
 .join-code {
   margin: 10px 0;
-  padding: 12px;
-  border: 2px dashed var(--line);
-  border-radius: 14px;
+  padding: var(--space-3);
+  border: 2px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
   text-align: center;
 }
 .join-code .tiny { margin: 0; }
 .code-big {
   margin: 6px 0;
   font-size: 1.7rem;
-  font-weight: 800;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
   user-select: all;
@@ -636,98 +864,146 @@ button.kid-card.on { border-color: var(--ink); }
 .or {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   margin: 28px 0 20px;
-  color: var(--muted);
-  font-weight: 800;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-bold);
 }
 .or::before, .or::after {
   content: "";
   flex: 1;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--line);
+  height: 1px;
+  background: var(--color-border);
 }
+/* Googles knapp følger Googles egne farger. */
 .google-btn {
   width: 100%;
+  min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  border: 2px solid #dadce0;
-  border-radius: 18px;
+  gap: var(--space-3);
+  border: 1px solid #747775;
+  border-radius: var(--radius-lg);
   background: #fff;
   color: #1f1f1f;
-  font-weight: 800;
-  font-size: 1.15rem;
-  padding: 14px 16px;
-  box-shadow: 0 6px 0 #eadbc9;
+  font-weight: var(--weight-bold);
+  font-size: var(--text-lg);
+  padding: 12px var(--space-4);
 }
 .google-g { width: 24px; height: 24px; flex: none; }
 .login .google-hint { margin-top: 14px; }
+
+/* Dialoger. */
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(74, 48, 36, 0.28);
+  background: var(--color-overlay);
   display: grid;
   place-items: center;
   z-index: 5;
   padding: 20px;
 }
 .celebrate {
-  background: white;
-  border-radius: 28px;
-  padding: 18px;
+  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+  padding: var(--space-5) 20px 20px;
   text-align: center;
   width: min(360px, 100%);
   position: relative;
+  box-shadow: var(--shadow-md);
 }
 .celebrate > * { position: relative; z-index: 1; }
+.celebrate h2 { margin: var(--space-2) 0 0; }
 #confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
-.thanks { margin: 10px 0 14px; padding: 10px 12px; background: #fff6e3; border-radius: 16px; }
-.thanks p { margin: 0; font-weight: 800; font-size: 1.05rem; }
-.thanks footer { color: var(--muted); font-size: 0.86rem; margin-top: 4px; }
+.thanks { margin: 10px 0 14px; padding: 10px var(--space-3); background: var(--color-accent-soft); border-radius: var(--radius-md); }
+.thanks p { margin: 0; font-weight: var(--weight-bold); font-size: 1.05rem; }
+.thanks footer { color: var(--color-text-muted); font-size: 0.86rem; margin-top: var(--space-1); }
 
 /* Godkjenn: én rad per oppgave, med «Send tilbake» på raden. */
 .approve-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.approve-row { border-top: 1px solid var(--line); padding-top: 8px; }
+.approve-row { border-top: 1px solid var(--color-border); padding-top: var(--space-2); }
 .approve-row:first-child { border-top: 0; padding-top: 0; }
 .approve-main { display: flex; gap: 10px; align-items: center; }
-.back { margin: 4px 0 0 40px; }
-.back summary { color: #9a3020; font-weight: 800; cursor: pointer; font-size: 0.92rem; padding: 4px 0; }
+.back { margin: var(--space-1) 0 0 40px; }
+.back summary { color: var(--color-danger); font-weight: var(--weight-bold); cursor: pointer; font-size: var(--text-sm); padding: 10px 0; }
 .back[open] summary { margin-bottom: 6px; }
 .back .ghost { width: 100%; }
-.preview { width: 100%; max-height: 260px; object-fit: contain; border-radius: 12px; margin-top: 8px; }
+.preview { width: 100%; max-height: 260px; object-fit: contain; border-radius: var(--radius-md); margin-top: var(--space-2); }
 .is-area .group-fields { display: none; }
-.history details { margin-bottom: 8px; }
-.history summary { font-weight: 800; cursor: pointer; }
-.status-line { display: flex; justify-content: space-between; gap: 8px; margin: 6px 0; }
-@media (prefers-reduced-motion: reduce) {
-  .bird.happy { animation: none; }
-}
+.history details { margin-bottom: var(--space-2); }
+.history summary { font-weight: var(--weight-bold); cursor: pointer; padding: 6px 0; }
+.status-line { display: flex; justify-content: space-between; gap: var(--space-2); margin: 6px 0; }
 
 /* De voksne under Mer → Familien. Hver voksen står for seg, med en strek over. */
-.adult { border-top: 1px solid var(--line); padding-top: 12px; }
-.adult .text-btn { align-self: flex-start; background: transparent; padding: 4px 0; color: var(--muted); font-weight: 700; }
+.adult { border-top: 1px solid var(--color-border); padding-top: var(--space-3); }
+.adult .text-btn { align-self: flex-start; padding: var(--space-1) 0; color: var(--color-text-muted); font-weight: var(--weight-medium); }
 
 /* «Å betale»: kopier beløpet og marker som betalt ved siden av hverandre. */
-.pay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.pay-actions .ghost { flex: 1 1 140px; }
+.pay-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.pay-actions .ghost, .pay-actions .primary { flex: 1 1 140px; width: auto; }
 
 /* «Hva appen lagrer» og «Dette vet appen om meg». */
-.privacy summary { font-weight: 800; cursor: pointer; }
-.privacy ul { margin: 8px 0; padding-left: 20px; }
-.privacy li { margin: 4px 0; }
+.privacy summary { font-weight: var(--weight-bold); cursor: pointer; padding: 6px 0; }
+.privacy ul { margin: var(--space-2) 0; padding-left: 20px; }
+.privacy li { margin: var(--space-1) 0; }
 
 /* «Det jeg har fått til» på barnets Meg. */
-.done-list li { align-items: flex-start; border-top: 1px solid #f3e6d8; padding-top: 8px; }
+.done-list li { align-items: flex-start; border-top: 1px solid var(--color-border); padding-top: var(--space-2); }
 .done-list li:first-child { border-top: 0; padding-top: 0; }
-.done-list .pills { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.done-list .pills { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); flex-shrink: 0; }
 .done-list .thanks-line { font-style: italic; }
 
 /* Sparemålet på Meg og under Penger. */
-.goal .progress { margin: 8px 0; }
+.goal .progress { margin: var(--space-2) 0; }
 .goal .row h3 { margin: 0; overflow-wrap: anywhere; }
-.goal-edit { margin-top: 8px; }
-.goal-edit summary { font-weight: 800; cursor: pointer; padding: 4px 0; }
-.goal-edit[open] summary { margin-bottom: 8px; }
+.goal-edit { margin-top: var(--space-2); }
+.goal-edit summary { font-weight: var(--weight-bold); cursor: pointer; padding: 10px 0; }
+.goal-edit[open] summary { margin-bottom: var(--space-2); }
+
+/* Nettbrett: ukeoversikten til venstre og oppgavene til høyre.
+   Oppgaveradene blir ikke bredere enn --content-max, så avkrysningen hører til oppgaven. */
+@media (min-width: 760px) {
+  .app {
+    width: min(680px, 100%);
+    padding-left: var(--space-5);
+    padding-right: var(--space-5);
+  }
+  .app:has(.split.two) { width: min(1040px, 100%); }
+  .dock { margin-left: calc(-1 * var(--space-5)); margin-right: calc(-1 * var(--space-5)); }
+  .dock.two { width: min(560px, 100%); }
+  .logo-wide { height: 34px; }
+  .app-bar h1 { font-size: var(--text-xl); }
+  .split.two {
+    display: grid;
+    grid-template-columns: minmax(220px, 300px) minmax(0, var(--content-max));
+    justify-content: center;
+    align-items: start;
+    gap: var(--space-5);
+  }
+  .split.two .split-side .progress { margin-bottom: var(--space-4); }
+  /* «Send inn» står nederst i oppgavekolonnen i stedet for over hele skjermen. */
+  .split.two .primary.sticky {
+    position: sticky;
+    left: auto;
+    transform: none;
+    width: 100%;
+    margin-top: var(--space-4);
+    bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  .app.child-tabs:has(.split.two .primary.above-dock) { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+  .login { max-width: 560px; margin-inline: auto; padding: var(--space-6) var(--space-6) var(--space-5); }
+  .login .login-logo { width: 220px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bird.happy { animation: none; }
+  .check .box { transition: none; }
+}
+
+/* Høy kontrast i Windows: haken og den valgte fanen får systemfargene. */
+@media (forced-colors: active) {
+  .check[aria-pressed="true"] .box, .check.is-static .box, .week-item.done .mini-box { background: Highlight; border-color: Highlight; }
+  .check[aria-pressed="true"] .box::after, .check.is-static .box::after, .week-item.done .mini-box::after { border-color: HighlightText; }
+  .dock button.on { outline: 2px solid Highlight; }
+}

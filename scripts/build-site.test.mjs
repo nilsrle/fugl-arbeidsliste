@@ -12,7 +12,7 @@ test("GitHub Pages får bare appens filer, og alt sidene peker på, er med (FUGL
   const out = mkdtempSync(join(tmpdir(), "kryssav-site-"));
   try {
     const files = buildSite(root, out);
-    for (const needed of ["index.html", "personvern.html", "manifest.webmanifest", "sw.js", "css/app.css", "js/app.js", "icons/icon-192.png"]) {
+    for (const needed of ["index.html", "personvern.html", "manifest.webmanifest", "sw.js", "css/app.css", "js/app.js", "icons/icon-192.png", "icons/logo-liggende.png", "icons/logo-staende.png"]) {
       assert.ok(files.includes(needed), `${needed} er med`);
     }
     const forbidden = files.filter((file) =>
@@ -37,7 +37,7 @@ test("appen heter KryssAv i fanen, på hjemskjermen, på innloggingen og i perso
   assert.equal(manifest.name, "KryssAv");
   assert.equal(manifest.short_name, "KryssAv");
   assert.match(read("personvern.html"), /<title>Personvern – KryssAv<\/title>[\s\S]*<h1>Personvern i KryssAv<\/h1>/);
-  assert.match(read("js/render.js"), /<h1>KryssAv<\/h1>/);
+  assert.match(read("js/render.js"), /<h1 class="sr">KryssAv<\/h1>/);
   assert.match(read("js/app.js"), /title: "Test fra KryssAv"/);
 
   // Det gamle navnet står ingen steder, heller ikke i nøklene på telefonen, cachen eller eksportformatet.
@@ -54,4 +54,25 @@ test("listen over filer i bygget har alle skriptene appen laster", () => {
     assert.ok(SITE_FILES.includes(file), file);
   }
   assert.ok(!SITE_FILES.some((file) => file.includes(".test.")), "Ingen tester");
+});
+
+// Designprofilen (1.17.0). Verdiene står i docs/designprofil.md. Endres de, endres dokumentet også.
+test("farger, skrift og logoer står der designprofilen sier", () => {
+  const read = (file) => readFileSync(join(root, file), "utf8");
+  const css = read("css/app.css");
+  for (const [token, value] of [["--kv-petrol", "#073f3c"], ["--kv-orange", "#f5a623"], ["--kv-cream", "#faf8f2"], ["--kv-ink", "#172e2d"]]) {
+    assert.match(css, new RegExp(`${token}: ${value};`), `${token} er ${value}`);
+  }
+  assert.match(css, /--font-sans: "DM Sans", system-ui/);
+  assert.ok(!/Fredoka|Nunito|--coral/.test(css), "De gamle skriftene og fargene er borte");
+  const index = read("index.html");
+  assert.match(index, /fonts\.googleapis\.com\/css2\?family=DM\+Sans/);
+  assert.match(index, /<meta name="theme-color" content="#faf8f2">/);
+  assert.match(read("personvern.html"), /<meta name="theme-color" content="#faf8f2">[\s\S]*<img class="logo-wide" src="\.\/icons\/logo-liggende\.png" alt=""/);
+  const manifest = JSON.parse(read("manifest.webmanifest"));
+  assert.equal(manifest.theme_color, "#faf8f2");
+  assert.equal(manifest.background_color, "#faf8f2");
+  const sw = read("sw.js");
+  assert.ok(sw.includes('"./icons/logo-liggende.png"') && sw.includes('"./icons/logo-staende.png"'), "Logoene virker uten nett");
+  assert.ok(read("docs/designprofil.md").includes("`#073F3C`"), "Designprofilen er dokumentert");
 });

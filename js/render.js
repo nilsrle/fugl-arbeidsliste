@@ -121,6 +121,9 @@ function celebrateOverlay(vm) {
     </div>`;
 }
 
+// Logoen er en knapp som får fuglen til å si hei. Navnet sier hva den er og hva den gjør.
+const LOGO_LABEL = "KryssAv, si hei til fuglen";
+
 function birdButton(kind, inner, hello, label = "Hei") {
   const bubble = hello ? `<span class="speech" role="status">Du er en fugl!</span>` : "";
   const mascot = kind === "mascot";
@@ -138,8 +141,8 @@ const GOOGLE_G = `<svg class="google-g" viewBox="0 0 48 48" aria-hidden="true" f
 function loginView(vm) {
   return `
     <main class="login">
-      ${birdButton("logo", `<img class="logo login-logo" src="./icons/icon-512.png" alt="">`, vm.birdHello === "logo")}
-      <h1>KryssAv</h1>
+      ${birdButton("logo", `<img class="login-logo" src="./icons/logo-staende.png" alt="" width="480" height="410">`, vm.birdHello === "logo", LOGO_LABEL)}
+      <h1 class="sr">KryssAv</h1>
       ${loginIntro()}
       ${installBlock(vm)}
       <label class="field"><span>E-post</span><input id="login-email" type="email" autocomplete="username" value="${e(vm.pendingEmail || "")}" placeholder="navn@gmail.com"></label>
@@ -392,12 +395,18 @@ function childTasks(vm) {
   const approved = week.filter((item) => item.status === "approved");
   const period = current ? state.periods[current.id] || current : null;
   const here = current && isHere(today, child);
+  const lists = here && period ? childLists(vm, period, open, pending, missed, approved) : null;
   return `
-    ${childHeader(vm)}
-    ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button>` : ""}
-    ${weekBanner(child, today, "child", homeName(state), state).replace('class="banner', 'class="banner compact')}
-    ${period?.feedback ? `<div class="note"><strong>Fra en forelder</strong><p>${e(period.feedback)}</p></div>` : ""}
-    ${here && period ? childLists(vm, period, open, pending, missed, approved) : ""}
+    <div class="split${lists ? " two" : ""}">
+      <div class="split-side">
+        ${childHeader(vm)}
+        ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button>` : ""}
+        ${weekBanner(child, today, "child", homeName(state), state).replace('class="banner', 'class="banner compact')}
+        ${period?.feedback ? `<div class="note"><strong>Fra en forelder</strong><p>${e(period.feedback)}</p></div>` : ""}
+        ${lists ? lists.side : ""}
+      </div>
+      ${lists ? `<div class="split-main">${lists.main}</div>` : ""}
+    </div>
   `;
 }
 
@@ -689,16 +698,23 @@ function childLists(vm, current, open, pending, missed, approved) {
   const checked = open.filter((item) => item.checked);
   const sum = checked.reduce((total, item) => total + item.amountKr, 0);
   const left = open.length - checked.length;
-  return `
-    ${weekProgress(vm, open, pending, missed, approved)}
-    ${open.map((item) => choreRow(item, vm, !vm.preview)).join("")}
-    ${!closed ? choiceSection(vm.state, current) : ""}
+  // «Neste» er den første oppgaven i listen som ikke er huket av.
+  const next = closed || vm.reorder ? null : open.find((item) => !item.checked);
+  const choices = !closed ? choiceSection(vm.state, current) : "";
+  const empty = !open.length && !pending.length && !missed.length && !approved.length && !choices;
+  return {
+    side: weekProgress(vm, open, pending, missed, approved),
+    main: `
+    ${empty ? `<section class="card empty-card"><p><strong>Ingen oppgaver denne uken</strong></p><p class="tiny">Spør en voksen hvis du savner noe.</p></section>` : ""}
+    ${open.map((item) => choreRow(item, vm, !vm.preview, item === next)).join("")}
+    ${choices}
     ${pending.length ? `<h2 class="section-title">Venter</h2>${pending.map((item) => choreRow(item, vm, false)).join("")}` : ""}
     ${approved.length ? `<h2 class="section-title">Godkjent</h2>${approved.map((item) => choreRow(item, vm, false)).join("")}` : ""}
     ${missed.length ? `<h2 class="section-title">Ikke gjort</h2>${missed.map((item) => choreRow(item, vm, false)).join("")}` : ""}
     ${dutiesBlock(vm)}
     ${closed || vm.preview || !open.length ? "" : submitButton(current, checked, left, sum)}
-  `;
+  `,
+  };
 }
 
 // Fremdriften viser kroner først, fordi det er det barnet jobber for.
@@ -753,7 +769,7 @@ function choiceSection(state, period) {
 }
 
 // Én rad per oppgave: ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det».
-function choreRow(item, vm, interactive) {
+function choreRow(item, vm, interactive, isNext = false) {
   const peers = vm.state.instances.filter((other) => other.periodId === item.periodId);
   const title = occurrenceLabel(item, peers, vm.state.chores);
   const criteria = item.doneCriteria || [];
@@ -768,15 +784,16 @@ function choreRow(item, vm, interactive) {
     : item.status === "pending" ? `<span class="pill wait">Venter</span>`
     : item.status === "approved" ? `<span class="pill green">Godkjent</span>`
     : item.status === "missed" ? `<span class="pill grey">Ikke gjort</span>`
-    : `<span class="price">${e(formatKr(item.amountKr))}</span>`;
+    : "";
+  // Beløpet står først på linjen under navnet, så navnet får hele bredden på en smal skjerm.
+  const kr = item.status === "missed" ? "" : formatKr(item.amountKr);
   const sub = [
-    item.status === "pending" || item.status === "approved" ? formatKr(item.amountKr) : "",
     item.missionId ? "Ditt oppdrag" : item.egetOmrade ? "Ditt område" : item.shared ? "Felles" : "",
     criteria.length && open ? `${item.criteriaDone.length} av ${criteria.length} punkter` : "",
     item.choiceGroup ? "Valgt av deg" : "",
   ].filter(Boolean).join(" · ");
   const label = `<span class="chore-icon" aria-hidden="true">${e(instanceIcon(vm.state, item))}</span>
-      <span class="row-text"><span class="row-title">${e(title)}</span>${sub ? `<span class="row-sub">${e(sub)}</span>` : ""}</span>
+      <span class="row-text"><span class="row-title">${e(title)}</span>${sub || kr || isNext ? `<span class="row-sub">${isNext ? `<span class="next-tag">Neste</span>` : ""}${kr ? `<strong class="row-kr">${e(kr)}</strong>` : ""}${kr && sub ? " · " : ""}${e(sub)}</span>` : ""}</span>
       ${hasMore && !reorder ? `<span class="chevron" aria-hidden="true">${expanded ? "▴" : "▾"}</span>` : ""}`;
   const main = hasMore && !reorder
     ? `<button class="row-main" type="button" data-action="expand" data-id="${e(item.id)}" aria-expanded="${expanded ? "true" : "false"}">${label}</button>`
@@ -784,9 +801,13 @@ function choreRow(item, vm, interactive) {
   const check = open && !reorder
     ? `<button class="check" type="button" data-action="toggle" data-id="${e(item.id)}" aria-pressed="${item.checked ? "true" : "false"}" ${interactive ? "" : "disabled"} aria-label="${item.checked ? "Ferdig" : "Ikke ferdig"}: ${e(title)}"><span class="box"></span></button>`
     : "";
+  // Innsendt og godkjent får samme hake, bare til å se på. Merkelappen sier det samme med ord.
+  const sent = !reorder && (item.status === "pending" || item.status === "approved")
+    ? `<span class="check is-static" aria-hidden="true"><span class="box"></span></span>`
+    : "";
   return `
-    <article class="chore row-item ${e(item.status)} ${check ? "" : "static"} ${expanded ? "expanded" : ""}">
-      ${check}
+    <article class="chore row-item ${e(item.status)}${open && item.checked ? " checked" : ""} ${check || sent ? "" : "static"} ${expanded ? "expanded" : ""}">
+      ${check}${sent}
       ${main}
       ${end}
       ${item.reviewNote ? `<p class="warn row-wide">${e(item.reviewNote)}</p>` : ""}
@@ -809,7 +830,7 @@ function dutiesBlock(vm) {
     ${duties.map((duty) => {
       const done = dutyDone(vm.state, childId, vm.today, duty.id);
       return `
-      <article class="duty">
+      <article class="duty${done ? " done" : ""}">
         <button class="check" type="button" data-action="duty" data-id="${e(duty.id)}" aria-pressed="${done ? "true" : "false"}" aria-label="${e(duty.title)}">
           <span class="box"></span>
         </button>
@@ -854,18 +875,23 @@ function parentView(vm) {
   const many = (vm.children || []).length > 1;
   // Godkjenning og Mer gjelder hele familien. De andre fanene viser barnet som er valgt.
   const perChild = vm.tab !== "godkjenning" && vm.tab !== "mer";
+  // På nettbrett står barna og ukeoversikten til venstre og fanen til høyre (se .split i app.css).
+  const side = perChild && vm.child;
   return `
-    <header class="top">
-      ${birdButton("logo", `<img class="logo" src="./icons/icon-192.png" alt="">`, vm.birdHello === "logo")}
-      <div>
+    <header class="top app-bar">
+      ${birdButton("logo", `<img class="logo-wide" src="./icons/logo-liggende.png" alt="" width="557" height="120">`, vm.birdHello === "logo", LOGO_LABEL)}
+      <div class="who">
         <h1>${e(homeName(vm.state))}</h1>
         <p class="lede">Forelder${vm.memberName && !vm.memberName.includes("@") ? ` · ${e(vm.memberName)}` : ""}</p>
       </div>
     </header>
-    <main>
-    ${perChild ? childCards(vm, many) : ""}
-    ${vm.child && perChild ? `<button class="text-btn" type="button" data-action="preview">Se ${e(possessive(vm.child.name))} side</button>` : ""}
-    ${tab(vm)}
+    <main class="split${side ? " two" : ""}">
+    ${side ? `<div class="split-side">
+      ${childCards(vm, many)}
+      <button class="text-btn" type="button" data-action="preview">Se ${e(possessive(vm.child.name))} side</button>
+      ${tab === choresTab ? weekOverview(vm) : ""}
+    </div>` : perChild ? childCards(vm, many) : ""}
+    <div class="split-main">${tab(vm)}</div>
     </main>
     <nav class="dock" aria-label="Sider">
       ${dockButton("oppgaver", "Oppgaver", vm.tab)}
@@ -911,6 +937,40 @@ function childCards(vm, many) {
   return many ? `<nav class="kid-cards" aria-label="Velg barn">${cards.join("")}</nav>` : `<section class="kid-cards">${cards.join("")}</section>`;
 }
 
+// «Denne uken» for barnet som er valgt: det som gjenstår først, så det som er gjort.
+// Bare til å lese. Forelderen endrer oppgavene i katalogen under.
+const WEEK_ORDER = ["left", "checked", "pending", "approved", "missed"];
+const WEEK_STATUS = { left: "Gjenstår", checked: "Huket av", pending: "Venter", approved: "Godkjent", missed: "Ikke gjort" };
+
+function weekOverview(vm) {
+  const child = vm.child;
+  const current = child ? periodForDate(vm.today, child) : null;
+  if (!current) return "";
+  const period = vm.state.periods[current.id];
+  const week = vm.state.instances.filter((item) => item.periodId === current.id && item.status !== "taken");
+  const stateOf = (item) => item.status === "open" ? (item.checked ? "checked" : "left") : item.status;
+  const items = week.slice().sort(instanceSort).sort((a, b) => WEEK_ORDER.indexOf(stateOf(a)) - WEEK_ORDER.indexOf(stateOf(b)));
+  const left = items.filter((item) => stateOf(item) === "left").length;
+  const done = items.filter((item) => ["checked", "pending", "approved"].includes(stateOf(item))).length;
+  const total = items.filter((item) => item.status !== "missed").length;
+  const when = period?.closed ? "Uken er sendt inn" : deadlineText(vm.today, current.end);
+  const summary = !items.length ? "" : left ? `${left} ${left === 1 ? "oppgave gjenstår" : "oppgaver gjenstår"}` : period?.closed ? "Ingenting gjenstår." : "Alt er huket av.";
+  return `
+    <section class="card week-overview">
+      <div class="row"><h3>Denne uken</h3>${items.length ? `<span class="tiny">${done} av ${total} gjort</span>` : ""}</div>
+      <p class="tiny">${e(formatRange(current.start, current.end))} · ${e(when)}</p>
+      ${items.length ? `
+        <p class="week-left">${e(summary)}</p>
+        <ul class="week-list">
+          ${items.map((item) => {
+            const status = stateOf(item);
+            const look = status === "left" ? "" : status === "missed" ? "missed" : "done";
+            return `<li class="week-item ${look}"><span class="mini-box" aria-hidden="true"></span><span class="week-title">${e(occurrenceLabel(item, week, vm.state.chores))}</span><span class="week-status">${e(WEEK_STATUS[status] || "")}</span></li>`;
+          }).join("")}
+        </ul>` : `<p class="empty">Ingen oppgaver denne uken.</p>`}
+    </section>`;
+}
+
 function dockButton(tab, label, current, html = false) {
   const on = current === tab;
   return `<button type="button" data-action="tab" data-tab="${tab}" class="${on ? "on" : ""}"${on ? ' aria-current="page"' : ""}>${html ? label : e(label)}</button>`;
@@ -922,10 +982,6 @@ function choresTab(vm) {
   const many = vm.children.length > 1;
   const chores = choresFor(vm.state, child.id).slice().sort((a, b) => a.position - b.position);
   const duties = dutiesFor(vm.state, child.id).slice().sort((a, b) => a.position - b.position);
-  const current = periodForDate(vm.today, child);
-  const week = current ? vm.state.instances.filter((item) => item.periodId === current.id && item.status !== "taken") : [];
-  const done = week.filter((item) => item.checked || item.status === "pending" || item.status === "approved").length;
-  const total = week.filter((item) => item.status !== "missed").length;
   return `
     <section class="card">
       ${helpTitle(many ? `${possessive(child.name)} oppgaver` : "Oppgaver", "oppgaver", vm)}
@@ -934,10 +990,7 @@ function choresTab(vm) {
         "Skal samme oppgave gjøres to ganger, åpner du den og trykker «Lag en kopi». De vises som (1/2) og (2/2).",
         many ? "Felles oppgaver står hos alle barna. Den som huker av først, tar oppgaven, og den forsvinner hos de andre." : "",
       ])}
-      <div class="progress-top">
-        <p class="tiny">${current ? `${e(child.name)} har huket av ${done} av ${total} denne uken.` : "Ingen aktiv uke nå."}</p>
-        ${chores.length > 1 || duties.length > 1 ? `<button class="text-btn" type="button" data-action="reorder" aria-pressed="${vm.reorder ? "true" : "false"}">${vm.reorder ? "Ferdig" : "Endre rekkefølge"}</button>` : ""}
-      </div>
+      ${chores.length > 1 || duties.length > 1 ? `<div class="progress-top"><p class="tiny">Trykk på en oppgave for å endre den.</p><button class="text-btn" type="button" data-action="reorder" aria-pressed="${vm.reorder ? "true" : "false"}">${vm.reorder ? "Ferdig" : "Endre rekkefølge"}</button></div>` : ""}
       ${chores.map((chore) => {
         const title = occurrenceLabel(chore, chores);
         const tags = [chore.childId ? "" : "Felles", chore.egetOmrade ? "Eget område" : "", chore.choiceGroup ? `Valggruppe ${chore.choiceGroup}, velg ${chore.choicePick}` : ""].filter(Boolean).join(" · ");
