@@ -148,7 +148,77 @@ function loginView(vm) {
       <div class="or"><span>eller</span></div>
       <button class="google-btn" data-action="login" type="button">${GOOGLE_G}<span>Logg inn med Google</span></button>
       ${vm.install?.apple && vm.install?.standalone ? `<p class="tiny google-hint">På iPhone kan Google åpne Safari, og da blir du ikke logget inn her. Bruk koden fra e-posten.</p>` : ""}
+      ${vm.codeLogin ? `
+        <details class="advanced join" ${vm.codeOpen ? "open" : ""}>
+          <summary>Har du fått en kode av en voksen?</summary>
+          <p class="tiny">Da trenger du ingen e-post. Koden gjelder i 15 minutter.</p>
+          ${joinCodeForm("Logg inn med koden")}
+        </details>` : ""}
     </main>`;
+}
+
+// Koden en voksen har laget under Mer. Den kan skrives med små bokstaver og mellomrom.
+function joinCodeForm(button) {
+  return `
+    <form class="stack" data-form="join-code">
+      <label class="field"><span>Koden</span><input name="code" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-12345"></label>
+      <button class="primary" type="submit">${e(button)}</button>
+    </form>`;
+}
+
+// Den som oppretter familien, blir forelder i den. Barnet blir det første barnet.
+function createFamilyForm(card) {
+  return `
+    <form class="${card ? "card " : ""}stack" data-form="create-family">
+      ${card ? "<h2>Opprett en ny familie</h2>" : ""}
+      <p class="tiny">Du blir forelder i familien. Flere barn, voksne og oppgaver legger du inn etterpå.</p>
+      <label class="field"><span>Familiens navn</span><input name="familyName" required maxlength="60" autocomplete="off" placeholder="For eksempel Mamma og Per"></label>
+      <label class="field"><span>Ditt navn</span><input name="adultName" required maxlength="40" autocomplete="given-name"></label>
+      <label class="field"><span>Barnets navn</span><input name="childName" required maxlength="40" autocomplete="off"></label>
+      <button class="primary" type="submit">Opprett familien</button>
+    </form>`;
+}
+
+// Den som er med i flere familier, bytter her. Rollen kan være forskjellig i hver familie.
+function familySwitcher(vm) {
+  const families = vm.families || [];
+  if (vm.mode !== "cloud" || vm.preview || families.length < 2) return "";
+  return `
+    <form class="card stack" data-form="switch-family">
+      <h3>Familier</h3>
+      <label class="field"><span>Du er med i ${families.length} familier</span>
+        <select name="family">${families.map((family) => `<option value="${e(family.id)}" ${family.id === vm.familyId ? "selected" : ""}>${e(family.name || "Familie uten navn")} · ${family.role === "parent" ? "forelder" : "barn"}</option>`).join("")}</select>
+      </label>
+      <button class="ghost" type="submit">Bytt familie</button>
+    </form>`;
+}
+
+// Bli med i en familie til, for eksempel hjemmet til den andre forelderen.
+function joinOtherFamily(vm) {
+  if (vm.mode !== "cloud" || vm.preview) return "";
+  return `
+    <details class="card advanced join">
+      <summary>Bli med i en annen familie med kode</summary>
+      <p class="tiny">En voksen i den andre familien lager koden under Mer → Konto og personvern.</p>
+      ${joinCodeForm("Bli med")}
+    </details>`;
+}
+
+// Koden forelderen nettopp laget. Den vises bare her og kan ikke hentes igjen.
+function joinCodeBox(vm) {
+  const code = vm.joinCode;
+  if (!code) return "";
+  const how = code.role === "parent"
+    ? "Den voksne logger inn med e-post eller Google og skriver inn koden."
+    : vm.codeLogin
+      ? `Åpne appen på telefonen til ${e(code.label)}, trykk «Har du fått en kode av en voksen?» og skriv inn koden.`
+      : `${e(code.label)} logger inn med e-post eller Google og skriver inn koden.`;
+  return `
+    <div class="join-code" role="status">
+      <p class="tiny">Kode for ${e(code.label)}</p>
+      <p class="code-big">${e(code.code)}</p>
+      <p class="tiny">Gjelder til kl. ${e(code.until)} og kan brukes én gang. ${how}</p>
+    </div>`;
 }
 
 function installBlock(vm, card = false) {
@@ -177,17 +247,26 @@ function installBlock(vm, card = false) {
 function accountLine(vm) {
   if (vm.mode !== "cloud") return "";
   const role = vm.role === "parent" ? "Forelder" : vm.role === "child" ? e(vm.child?.name || "barn") : "ingen rolle";
-  return `<p class="account">Innlogget som ${e(vm.email || "ukjent e-post")} · ${role}</p>`;
+  const who = vm.anonymous ? "Innlogget med kode" : `Innlogget som ${e(vm.email || "ukjent e-post")}`;
+  return `<p class="account">${who} · ${role}</p>`;
 }
 
+// Innlogget, men ikke med i en familie. Her kan man bruke en kode eller opprette en familie.
 function deniedView(vm) {
+  const who = vm.anonymous ? "Innlogget med kode" : `Innlogget som ${e(vm.email || "ukjent e-post")}`;
   return `
     <main class="login">
       ${birdMarkup("base", "calm")}
-      <h1>Ingen rolle</h1>
-      <p class="account">Innlogget som ${e(vm.email || "ukjent e-post")} · ingen rolle</p>
+      <h1>Ikke med ennå</h1>
+      <p class="account">${who}</p>
       <p>${e(vm.error || "E-posten ligger ikke i familielisten, så ingenting kan lagres.")}</p>
-      <button class="primary" data-action="logout" type="button">Logg ut</button>
+      <section class="card stack join">
+        <h2>Har du fått en kode?</h2>
+        <p class="tiny">En voksen i familien lager koden under Mer → Konto og personvern.</p>
+        ${joinCodeForm("Bli med")}
+      </section>
+      ${vm.openFamilies && !vm.anonymous && vm.email ? createFamilyForm(true) : ""}
+      <button class="ghost" data-action="logout" type="button">Logg ut</button>
     </main>`;
 }
 
@@ -388,6 +467,8 @@ function childMine(vm) {
     ${vm.role === "parent" ? "" : reminderCard(state, child)}
     ${aboutMe(vm)}
     ${installBlock(vm, true)}
+    ${familySwitcher(vm)}
+    ${joinOtherFamily(vm)}
     ${accountLine(vm)}
     ${vm.mode === "cloud" && !vm.preview ? `<button class="text-btn" type="button" data-action="logout">Logg ut</button>` : ""}
   `;
@@ -1148,6 +1229,7 @@ function settingsTab(vm) {
   };
   const notified = [...adults, ...children].filter((person) => String(person.ntfyTopic || "").trim()).map((person) => person.name);
   return `
+    ${familySwitcher(vm)}
     <form class="card stack" data-form="save-settings">
       ${helpTitle("Familien", "familien", vm)}
       ${helpBox("familien", vm, [`Navnet står i barnas uke, for eksempel «${vm.children?.[0]?.name || "Barnet"} er hos ${homeName(vm.state)} denne uken».`, "De voksne betaler ukeslønnen og får varsler. Hvem som betaler for hvert barn, velger du på barnet."])}
@@ -1195,7 +1277,7 @@ function settingsTab(vm) {
     </form>
     <section class="card">
       ${helpTitle("Konto og personvern", "kontoer", vm)}
-      ${helpBox("kontoer", vm, ["Bare kontoene i listen kommer inn. Legg inn e-posten før de logger inn første gang.", "En barnekonto må kobles til et barn."])}
+      ${helpBox("kontoer", vm, ["Bare kontoene i listen kommer inn. Legg inn e-posten før de logger inn første gang.", "En barnekonto må kobles til et barn.", "Har noen ikke e-post, eller vil du slippe å skrive den, lag en kode. Koden gjelder i 15 minutter og kan brukes én gang."])}
       ${accountLine(vm)}
       ${vm.mode === "cloud" ? `
         <h4>Kontoer</h4>
@@ -1208,7 +1290,18 @@ function settingsTab(vm) {
             <select name="childId">${children.map((child) => `<option value="${e(child.id)}">${e(child.name)}</option>`).join("")}</select>
           </label>
           <button class="ghost" type="submit">Legg til</button>
-        </form>` : `<p class="tiny">Kontoene settes opp når Supabase er koblet på.</p>`}
+        </form>
+        <h4>Kode for å bli med</h4>
+        <form class="stack" data-form="make-code">
+          <label class="field"><span>Hvem er koden for?</span>
+            <select name="who">${children.map((child) => `<option value="${e(child.id)}">${e(child.name)}</option>`).join("")}<option value="parent">En voksen</option></select>
+          </label>
+          <button class="ghost" type="submit">Lag en kode</button>
+        </form>
+        ${joinCodeBox(vm)}
+        ${(vm.codeMembers || []).length ? `
+          <h4>Telefoner som logget inn med kode</h4>
+          ${vm.codeMembers.map((device) => `<div class="row"><span>${e(childName(vm.state, device.childId) || "Ukjent barn")}<br><span class="tiny">Med siden ${e(formatDate(device.since))}</span></span><button class="tiny-btn" type="button" data-action="remove-code-member" data-user="${e(device.userId)}" data-name="${e(childName(vm.state, device.childId) || "")}">Fjern</button></div>`).join("")}` : ""}` : `<p class="tiny">Kontoene settes opp når Supabase er koblet på.</p>`}
       <p class="tiny">Appen har ingen reklame og ingen analyseverktøy. Dataene lagres i Supabase. Varsler går gjennom ntfy.sh. Skriftene lastes fra Google Fonts, og Supabase-biblioteket fra esm.sh.</p>
       ${privacyDetails(vm)}
       <h4>Last ned</h4>
@@ -1219,6 +1312,12 @@ function settingsTab(vm) {
       </div>
       ${vm.mode === "cloud" ? `<button class="ghost" type="button" data-action="logout">Logg ut</button>` : ""}
     </section>
+    ${joinOtherFamily(vm)}
+    ${vm.mode === "cloud" && vm.openFamilies && !vm.anonymous ? `
+      <details class="card advanced join">
+        <summary>Opprett en ny familie</summary>
+        ${createFamilyForm(false)}
+      </details>` : ""}
     ${installBlock(vm, true)}
   `;
 }
@@ -1232,6 +1331,7 @@ function privacyDetails(vm) {
       <ul>
         <li>Familiens navn og de voksnes navn.</li>
         <li>E-postadressene i familielisten, og hvem som er forelder og barn. Supabase lagrer også e-posten til den som logger inn.</li>
+        <li>For telefoner som logget inn med kode: en konto uten e-post, hvilket barn den er, og når den ble med. Kodene lagres bare som en hash, sammen med hvem som laget og brukte dem, og ryddes bort når de er over et døgn gamle. Det samme gjelder feil forsøk på å bruke en kode.</li>
         <li>For hvert barn: navnet, hvilke uker barnet er hos ${e(home)}, bonusen, hvem som betaler, påminnelsen og emnet for varsler.</li>
         <li>Oppgavene og pliktene, med beløp, forklaringer og bilder.</li>
         <li>For hver uke: hva barnet har huket av, når uken ble sendt inn, beskjeder og hva som ble godkjent.</li>
@@ -1250,7 +1350,7 @@ function aboutMe(vm) {
     <details class="card privacy">
       <summary>Dette vet appen om meg</summary>
       <ul>
-        <li>Navnet ditt, og e-posten du logger inn med.</li>
+        <li>Navnet ditt, og e-posten du logger inn med hvis du har en.</li>
         <li>Hvilke uker du er hos ${e(home)}.</li>
         <li>Oppgavene dine, hva du har huket av, og beskjedene du har fått.</li>
         <li>Anbudene du har sendt.</li>

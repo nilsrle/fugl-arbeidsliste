@@ -3,7 +3,7 @@ import test from "node:test";
 import { approveMission, approvePending, blankState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
 import { EXPORT_FORMAT, exportFamily, payoutsCsv, stateFromTables, tablesFromState } from "./map.js";
 import { readFileSync } from "node:fs";
-import { DB_VERSION, approveCloud, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll } from "./storage.js";
+import { DB_VERSION, approveCloud, codeLoginError, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll } from "./storage.js";
 
 // En familie i skyen. Alt appen lagrer, hører til den.
 function familyState(day = "2026-12-02") {
@@ -172,11 +172,11 @@ test("versjonen i databasen er den samme som appen trenger, og en eldre gir besk
   assert.equal(olderVersion("1.7.0", "1.7.0"), false);
   assert.equal(olderVersion("1.10.0", "1.7.0"), false);
   assert.equal(olderVersion("2.0", "1.7.0"), false);
-  assert.equal(databaseWarning("1.9.0"), "");
   assert.equal(databaseWarning("1.10.0"), "");
+  assert.equal(databaseWarning("1.11.0"), "");
   assert.equal(databaseWarning(null), "");
-  assert.match(databaseWarning("1.8.0"), /på versjon 1\.8\.0.*trenger 1\.9\.0.*schema\.sql/);
-  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.9\.0/);
+  assert.match(databaseWarning("1.9.0"), /på versjon 1\.9\.0.*trenger 1\.10\.0.*schema\.sql/);
+  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.10\.0/);
   assert.match(databaseWarning(""), /eldre enn 1\.7\.0/);
 
   const answer = (result) => ({ from: () => ({ select: () => ({ limit: async () => result }) }) });
@@ -674,4 +674,11 @@ test("de voksne lagres i familien, og gamle emner på telefonen blir de voksnes"
   const saved = hydrate(JSON.parse(JSON.stringify(after)));
   assert.deepEqual(saved.adults, after.adults);
   assert.equal(saved.familyName, "Familien Berg");
+});
+
+test("innlogging med kode sier hva som må slås på i Supabase", () => {
+  assert.match(codeLoginError({ code: "anonymous_provider_disabled", message: "Anonymous sign-ins are disabled" }), /ikke slått på.*Anonymous Sign-Ins/);
+  assert.match(codeLoginError({ message: "captcha verification process failed" }), /CAPTCHA/);
+  assert.match(codeLoginError({ message: "Failed to fetch" }), /Prøv igjen/);
+  assert.match(codeLoginError(null), /Prøv igjen/);
 });

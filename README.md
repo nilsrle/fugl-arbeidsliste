@@ -130,7 +130,7 @@ Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker. Reiret fylles med én
 
 Alt brukeren ser, er statiske filer: `index.html`, `css/app.css` og `js/`. Det er ikke noe byggesteg. Reglene for uker, penger, streak og stenging ligger i `js/logic.js`, og testes med `node --test`.
 
-Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google eller en engangskode på e-post, via Supabase Auth. Bare e-postadresser i `allowed_emails` får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
+Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google eller en engangskode på e-post, via Supabase Auth. Et barn kan også logge inn med en kode fra en voksen, uten e-post. Bare e-postadresser i `allowed_emails` og telefoner som har brukt en kode, får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
 
 - hver familie bare ser og endrer sitt eget. Databasen kan ha flere familier, og en konto kan være med i flere
 - foreldre kan lese alt i familien, og et barn kan bare lese sine egne oppgaver, uker, plikter og penger, pluss de felles oppgavene og pliktene. Barnet ser ikke de voksne og emnene deres
@@ -139,6 +139,7 @@ Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familie
 - foreldre kan alt det
 - ingenting kan leses eller kalles uten innlogging, heller ikke vedlikeholdet av ukene
 - ingen familie kan fylle databasen: tekst har en øvre lengde, og en familie kan ha høyst 12 barn, 200 oppgaver, 50 hverdagsplikter, 30 kontoer og 6 voksne. Et barn kan sende høyst 20 anbud og lage høyst 20 sparemål i døgnet
+- en ny familie kan bare opprettes når det er slått på, og bare av en konto med bekreftet e-post. Koder for å bli med lagres bare som hash, gjelder i 15 minutter, kan brukes én gang, og den som prøver seg frem, stoppes etter 10 feil forsøk
 
 Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter med hvert barn og Forelder, så alle visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
 
@@ -192,6 +193,7 @@ Appen kan ikke opprette Google- eller Supabase-prosjektet for deg.
 4. Lag en Google OAuth-klient og slå på Google-innlogging i Supabase. Legg inn adressene under.
 5. Installer ntfy, lag et hemmelig emne for hver voksen og hvert barn, og lim dem inn under Mer.
 6. Legg inn `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY` som hemmeligheter i GitHub, hvis påminnelsen skal gå av seg selv.
+7. Valgfritt: slå på innlogging med kode for barn uten e-post, og la andre familier opprette seg selv. Se [Nye familier og koder](#nye-familier-og-koder).
 
 Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettleseren. Secret-nøkkelen og service_role-nøkkelen skal bare ligge som hemmelighet i GitHub, aldri i `js/config.js`.
 
@@ -208,9 +210,11 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
    Fra versjon 1.6.0 kan en utbetaling ha en takk fra forelderen (`payouts.thanks`), og familien kan velge innsending ved ukeslutt (`families.auto_submit`, av som standard).
    Fra versjon 1.7.0 lagres en godkjenning samlet av databasefunksjonen `approve_week`. Til `schema.sql` er kjørt på nytt, lagrer appen godkjenningen som før. Databasen har også en versjon. Er den eldre enn appen, får foreldrene en gul stripe øverst om å kjøre `schema.sql` på nytt.
    Fra versjon 1.8.0 har barna sparemål (`goals`), og påminnelsen husker hvilke utbetalinger den har minnet om (`pay_reminders`). Til `schema.sql` er kjørt på nytt, mangler sparemålet, og den som betaler, får ingen påminnelse. Resten virker.
+   Fra versjon 1.10.0 kan en familie opprettes i appen, og en forelder kan lage koder for å bli med. Det krever at `schema.sql` er kjørt. Se [Nye familier og koder](#nye-familier-og-koder). Til den er kjørt, sier appen at databasen ikke kjenner koder ennå.
    Fra versjon 1.9.0 ser barna ikke emnene til de voksne, og databasen sender varslene som starter hos barnet. `schema.sql` slår på utvidelsen pg_net. Kan den ikke det, står det en advarsel i SQL Editor, og foreldrene får en gul stripe. Slå da på pg_net i Supabase → Database → Extensions, og kjør filen på nytt. Barna kan ha sett emnene før, så lag gjerne nye emner for de voksne under Mer → Varsler → Avansert, og abonner på dem i ntfy. Til `schema.sql` er kjørt, varsler barnets telefon som før.
    ```sql
-   -- En ny familie med ett barn og en forelder. Id-ene må være nye: små bokstaver, tall og bindestrek.
+   -- En ny familie med ett barn og en forelder, laget for hånd. Fra 1.10.0 kan forelderen gjøre dette i appen.
+   -- Id-ene må være nye: små bokstaver, tall og bindestrek.
    insert into public.families (id, name) values ('f-2', 'Familien Berg');
    insert into public.adults (family_id, id, name, position) values ('f-2', 'mor', 'Mor', 0);
    insert into public.children (id, family_id, name, position, payer_mode) values ('per', 'f-2', 'Per', 0, 'mor');
@@ -219,7 +223,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
      ('f-2', 'per@eksempel.no', 'child', 'Per', 'per');
    ```
 
-   Navnet på familien står i barnas uke, for eksempel «Per er hos Familien Berg denne uken». Forelderen logger inn, legger til oppgavene og flere voksne i appen. Samme e-post kan stå i flere familier. Da åpner appen den familien som var åpen sist på telefonen. Å bytte familie i appen kommer senere.
+   Navnet på familien står i barnas uke, for eksempel «Per er hos Familien Berg denne uken». Forelderen logger inn, legger til oppgavene og flere voksne i appen. Samme e-post kan stå i flere familier. Da åpner appen den familien som var åpen sist på telefonen, og «Familier» under Mer eller Meg bytter.
 7. Gå til Project Settings → API Keys. Kopier Project URL og den offentlige nøkkelen. Det kan være den nye **publishable**-nøkkelen (`sb_publishable_...`) eller den eldre **anon**-nøkkelen (`eyJ...`). Begge virker i appen.
 8. Lim dem inn i `js/config.js` i feltet `supabaseAnonKey`:
 
@@ -227,12 +231,36 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 window.FUGL_CONFIG = {
   supabaseUrl: "https://DITT-PROSJEKT.supabase.co",
   supabaseAnonKey: "sb_publishable_...",
+  codeLogin: false,
 };
 ```
 
 9. Commit og push. Ikke lim inn `sb_secret_...` eller `service_role`.
 
 Etter dette må alle logge inn. Prøvedata fra telefonen blir ikke kopiert over.
+
+### Nye familier og koder
+
+Fra 1.10.0 kan en forelder lage en kode under Mer → Konto og personvern, for et barn eller en voksen. Koden har 10 tegn, for eksempel `7K3QM-X9P2D`, gjelder i 15 minutter og kan brukes én gang. Den lagres bare som en hash. Den som har logget inn, skriver koden der appen sier «Har du fått en kode?», eller under Mer eller Meg → «Bli med i en annen familie med kode».
+
+- En voksen logger inn med e-post eller Google først. E-posten havner i familielisten, og kan fjernes der som før.
+- Et barn med e-post gjør det samme.
+- Et barn uten e-post kan logge inn med koden rett fra innloggingssiden. Det krever to ting:
+  1. Slå på **Allow anonymous sign-ins** i Supabase → Authentication → Sign In / Providers.
+  2. Sett `codeLogin: true` i `js/config.js`, og push.
+
+  Telefonen blir en konto uten e-post i Supabase. Den er med til en forelder trykker «Fjern» under «Telefoner som logget inn med kode». Logger barnet ut, trengs en ny kode. Supabase begrenser hvor mange slike kontoer som kan lages fra samme nettverk (30 i timen som standard, under Authentication → Rate Limits).
+- Den som skriver feil kode 10 ganger i løpet av en time, må vente. Det er også en grense på 300 feil forsøk til sammen på 10 minutter.
+
+Nye familier er av som standard. Slik lar du alle som logger inn med en bekreftet e-post, opprette sin egen familie:
+
+```sql
+update public.app_settings set open_families = true;
+```
+
+Kjør det i SQL Editor. Da viser appen «Opprett en ny familie» til den som ikke er med i noen familie, og under Mer. Den som oppretter, blir forelder, og barnet som skrives inn, blir det første barnet. Familien starter uten oppgaver. En konto kan opprette høyst 3 familier, og det kan lages høyst 30 nye familier i timen til sammen. Sett verdien til `false` for å stenge igjen. Familiene som finnes, beholdes.
+
+Åpner du for andre familier, bør du også slå på CAPTCHA i Supabase. Det kommer i en senere versjon av appen.
 
 ## Google-innlogging
 

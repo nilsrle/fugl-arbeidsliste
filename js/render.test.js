@@ -188,3 +188,70 @@ test("barnet lager et sparemål på Meg og ser fremdriften, og forelderen ser de
   const preview = renderApp(viewModel(state, { role: "parent", preview: true, tab: "meg", ...quiet }));
   assert.ok(/data-action="end-goal" data-reached="1" disabled/.test(preview));
 });
+
+test("koder, nye familier og bytte av familie viser navn og koder som tekst", () => {
+  const { state } = evilState();
+  const extra = {
+    codeLogin: true,
+    codeOpen: true,
+    openFamilies: true,
+    families: [{ id: EVIL, name: EVIL, role: "parent" }, { id: "f-2", name: EVIL, role: "child" }],
+    familyId: EVIL,
+    joinCode: { code: EVIL, role: "child", label: EVIL, until: EVIL },
+    codeMembers: [{ userId: EVIL, childId: "fugl", since: "2026-12-05" }],
+  };
+  assertSafe(renderApp(viewModel(state, { authView: "login", ...extra })), "innlogging med kode");
+  assertSafe(renderApp(viewModel(state, { authView: "denied", ...extra })), "avvist med kode");
+  assertSafe(renderApp(viewModel(state, { tab: "mer", ...extra })), "Mer med koder");
+  assertSafe(renderApp(viewModel(state, { role: "child", tab: "meg", ...extra })), "Meg med familier");
+});
+
+test("barnet logger inn med kode, og foreldrene lager koder og ser telefonene", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const quiet = { notice: "", error: "", dbWarning: "", email: "nils@example.com", codeSent: false, pendingEmail: "", missionDraft: null };
+
+  // Innloggingen viser koden bare når config.js har codeLogin: true.
+  assert.ok(!renderApp(viewModel(state, { authView: "login", ...quiet })).includes('data-form="join-code"'));
+  const login = renderApp(viewModel(state, { authView: "login", codeLogin: true, ...quiet }));
+  assert.ok(login.includes("Har du fått en kode av en voksen?") && login.includes('data-form="join-code"'));
+
+  // Den som ikke er med i en familie, kan bruke en kode, og opprette en familie når det er åpnet.
+  const denied = renderApp(viewModel(state, { authView: "denied", ...quiet }));
+  assert.ok(denied.includes('data-form="join-code"'));
+  assert.ok(!denied.includes('data-form="create-family"'));
+  assert.ok(renderApp(viewModel(state, { authView: "denied", openFamilies: true, ...quiet })).includes('data-form="create-family"'));
+  const phone = renderApp(viewModel(state, { authView: "denied", openFamilies: true, anonymous: true, ...quiet, email: "" }));
+  assert.ok(phone.includes("Innlogget med kode"));
+  assert.ok(!phone.includes('data-form="create-family"'), "En telefon uten e-post kan ikke opprette en familie");
+
+  // Forelderen lager en kode for et barn eller en voksen, og ser telefonene som er med.
+  const mer = renderApp(viewModel(state, {
+    tab: "mer",
+    ...quiet,
+    codeLogin: true,
+    joinCode: { code: "ABCDE-12345", role: "child", label: "Fugl", until: "18:15" },
+    codeMembers: [{ userId: "u-1", childId: "fugl", since: "2026-12-05" }],
+  }));
+  assert.ok(mer.includes('data-form="make-code"') && mer.includes('<option value="parent">En voksen</option>'));
+  assert.ok(mer.includes(">ABCDE-12345<") && mer.includes("Gjelder til kl. 18:15"));
+  assert.ok(mer.includes("telefonen til Fugl"));
+  assert.ok(mer.includes('data-action="remove-code-member" data-user="u-1"') && mer.includes("Med siden 5. desember 2026"));
+  assert.ok(mer.includes("Bli med i en annen familie med kode"));
+  assert.ok(!mer.includes('data-form="switch-family"'), "Valget vises bare for den som er med i flere familier");
+  assert.ok(!mer.includes("Opprett en ny familie"));
+  assert.ok(renderApp(viewModel(state, { tab: "mer", ...quiet, openFamilies: true })).includes("Opprett en ny familie"));
+  const adultCode = renderApp(viewModel(state, { tab: "mer", ...quiet, joinCode: { code: "ABCDE-12345", role: "parent", label: "en voksen", until: "18:15" } }));
+  assert.ok(adultCode.includes("Den voksne logger inn med e-post eller Google"));
+
+  // Den som er med i flere familier, bytter på Mer eller Meg.
+  const families = [{ id: "f-1", name: "Familie", role: "parent" }, { id: "f-2", name: "Berg", role: "child" }];
+  const switcher = renderApp(viewModel(state, { tab: "mer", ...quiet, families, familyId: "f-1" }));
+  assert.ok(switcher.includes('data-form="switch-family"'));
+  assert.ok(switcher.includes('<option value="f-1" selected>Familie · forelder</option>'));
+  assert.ok(switcher.includes('<option value="f-2" >Berg · barn</option>'));
+  const child = renderApp(viewModel(state, { role: "child", tab: "meg", ...quiet, families, familyId: "f-2", anonymous: true, email: "" }));
+  assert.ok(child.includes('data-form="switch-family"'));
+  assert.ok(child.includes("Innlogget med kode · Fugl"));
+  const preview = renderApp(viewModel(state, { role: "parent", preview: true, tab: "meg", ...quiet, families, familyId: "f-1" }));
+  assert.ok(!preview.includes('data-form="switch-family"') && !preview.includes('data-form="join-code"'));
+});

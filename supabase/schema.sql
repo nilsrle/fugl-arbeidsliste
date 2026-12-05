@@ -251,6 +251,48 @@ create unique index if not exists goals_one_active on public.goals (child_id) wh
 create index if not exists goals_family on public.goals (family_id);
 alter table public.goals enable row level security;
 
+-- Innstillinger for hele appen (fra 1.10.0), én rad. open_families sier om alle som logger inn med en
+-- bekreftet e-post, kan opprette en ny familie (create_family). Av som standard. Slå på i SQL Editor:
+--   update public.app_settings set open_families = true;
+-- Alle innloggede kan lese raden. Ingen kan endre den fra appen.
+create table if not exists public.app_settings (
+  id boolean primary key default true check (id),
+  open_families boolean not null default false
+);
+insert into public.app_settings (id) values (true) on conflict (id) do nothing;
+alter table public.app_settings enable row level security;
+drop policy if exists app_settings_read on public.app_settings;
+create policy app_settings_read on public.app_settings
+  for select to authenticated using (true);
+
+-- Koder for å bli med i en familie (fra 1.10.0). En forelder lager en kode med create_join_code, og den
+-- som får koden, bruker den med redeem_code. Bare en hash av koden lagres. Koden gjelder i 15 minutter
+-- og kan brukes én gang. RLS er på uten regler: bare funksjonene leser og skriver tabellen.
+create table if not exists public.join_codes (
+  code_hash text primary key,
+  family_id text not null references public.families (id) on delete cascade,
+  role text not null check (role in ('parent', 'child')),
+  child_id text references public.children (id) on delete cascade,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  used_by uuid,
+  check ((role = 'child') = (child_id is not null))
+);
+create index if not exists join_codes_family on public.join_codes (family_id, created_at);
+alter table public.join_codes enable row level security;
+
+-- Feil forsøk på en kode, så ingen kan prøve seg frem. Ryddes etter et døgn.
+create table if not exists public.code_attempts (
+  id bigint generated always as identity primary key,
+  user_id uuid not null,
+  at timestamptz not null default now()
+);
+create index if not exists code_attempts_user on public.code_attempts (user_id, at);
+create index if not exists code_attempts_at on public.code_attempts (at);
+alter table public.code_attempts enable row level security;
+
 -- Betaleren er en voksen i familien, fast eller etter tur. Før 1.5.0 var det bare Nils og Mamma.
 alter table public.children drop constraint if exists children_payer_mode_check;
 alter table public.children add constraint children_payer_mode_check
@@ -272,6 +314,10 @@ alter table public.members add column if not exists child_id text references pub
 alter table public.members add column if not exists via text not null default 'email';
 alter table public.members drop constraint if exists members_via_check;
 alter table public.members add constraint members_via_check check (via in ('email', 'code', 'creator'));
+-- Fra 1.10.0: når kontoen kom inn i familien. Foreldrene ser det for telefoner som logget inn med kode.
+alter table public.members add column if not exists created_at timestamptz not null default now();
+-- Fra 1.10.0: kontoen som opprettet familien i appen (create_family). Tom for familier fra SQL Editor.
+alter table public.families add column if not exists created_by uuid references auth.users (id) on delete set null;
 
 alter table public.families enable row level security;
 alter table public.adults enable row level security;
@@ -945,7 +991,18 @@ begin
   end if;
 end $$;
 alter table public.members drop constraint if exists members_email_key;
-create unique index if not exists members_family_email on public.members (family_id, lower(email));
+-- Fra 1.10.0 har en telefon som logget inn med kode, ingen e-post (email er tom). Flere slike kan være
+-- med i samme familie, så indeksen gjelder bare rader med e-post.
+do $$
+begin
+  if exists (
+    select 1 from pg_index
+    where indexrelid = to_regclass('public.members_family_email') and indpred is null
+  ) then
+    drop index public.members_family_email;
+  end if;
+end $$;
+create unique index if not exists members_family_email on public.members (family_id, lower(email)) where email <> '';
 
 -- Primærnøkkelen (user_id, family_id) dekker oppslag på user_id, så en egen indeks trengs ikke.
 drop index if exists public.members_user;
@@ -1191,11 +1248,21 @@ declare
 begin
   select lower(email), email_confirmed_at into user_email, confirmed_at
   from auth.users where id = auth.uid();
-  if user_email is null or confirmed_at is null then
+  if coalesce(user_email, '') = '' or confirmed_at is null then
     delete from public.members where user_id = auth.uid() and via = 'email';
+    -- En telefon som logget inn med kode (fra 1.10.0), har ingen e-post, men er med i familien.
+    if exists (select 1 from public.members where user_id = auth.uid()) then
+      return jsonb_build_object('ok', true);
+    end if;
+    if coalesce(user_email, '') = '' then
+      return jsonb_build_object(
+        'ok', false,
+        'message', 'Denne telefonen er ikke med i noen familie ennå. Skriv inn koden du har fått av en voksen.'
+      );
+    end if;
     return jsonb_build_object(
       'ok', false,
-      'message', format('E-posten %s er ikke bekreftet, så kontoen fikk ingen rolle.', coalesce(user_email, 'ukjent'))
+      'message', format('E-posten %s er ikke bekreftet, så kontoen fikk ingen rolle.', user_email)
     );
   end if;
   -- En familie som har fjernet e-posten fra familielisten, gir ikke lenger tilgang.
@@ -2129,6 +2196,234 @@ create trigger guard_mission
   before insert or update on public.missions
   for each row execute function public.guard_mission();
 
+-- Opprett familie (fra 1.10.0). Den som er logget inn med en bekreftet e-post, lager en ny familie
+-- med seg selv som forelder og voksen, og med det første barnet. Bare når app_settings.open_families
+-- er på. Høyst 3 familier per konto, og høyst 30 nye familier i timen til sammen, mot misbruk.
+-- Barnet får en uke fra i dag og hver uke etter, med den nye voksne som betaler. Familien har ingen
+-- oppgaver ennå. Returnerer id-en til familien.
+create or replace function public.create_family(p_name text, p_adult text, p_child text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  user_email text;
+  confirmed timestamptz;
+  fam text := 'f-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12);
+  adult_id text := 'v-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 8);
+  kid text := 'b-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12);
+  f_name text := btrim(coalesce(p_name, ''));
+  a_name text := btrim(coalesce(p_adult, ''));
+  c_name text := btrim(coalesce(p_child, ''));
+begin
+  if uid is null then
+    raise exception 'logg inn først';
+  end if;
+  if not coalesce((select open_families from public.app_settings where id), false) then
+    raise exception 'appen tar ikke imot nye familier ennå';
+  end if;
+  select lower(email), email_confirmed_at into user_email, confirmed from auth.users where id = uid;
+  if coalesce(user_email, '') = '' or confirmed is null then
+    raise exception 'logg inn med en bekreftet e-post for å opprette en familie';
+  end if;
+  if f_name = '' then
+    raise exception 'skriv navnet på familien';
+  end if;
+  if char_length(f_name) > 60 then
+    raise exception 'navnet på familien kan ha 60 tegn';
+  end if;
+  if a_name = '' then
+    raise exception 'skriv navnet ditt';
+  end if;
+  if char_length(a_name) > 40 then
+    raise exception 'navnet ditt kan ha 40 tegn';
+  end if;
+  if c_name = '' then
+    raise exception 'skriv navnet på barnet';
+  end if;
+  if char_length(c_name) > 40 then
+    raise exception 'navnet på barnet kan ha 40 tegn';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('fugl-ny-familie|' || uid::text));
+  if (select count(*) from public.families where created_by = uid) >= 3 then
+    raise exception 'du kan opprette høyst 3 familier';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('fugl-ny-familie'));
+  if (select count(*) from public.families where created_at > now() - interval '1 hour') >= 30 then
+    raise exception 'mange nye familier akkurat nå. Prøv igjen om en time';
+  end if;
+
+  insert into public.families (id, name, created_by) values (fam, f_name, uid);
+  insert into public.adults (family_id, id, name, position) values (fam, adult_id, a_name, 0);
+  insert into public.children (id, family_id, name, position, anchor_date, cycle_days, stay_days, payer_mode)
+    values (kid, fam, c_name, 0, (now() at time zone 'Europe/Oslo')::date, 7, 6, adult_id);
+  insert into public.allowed_emails (family_id, email, role, display_name) values (fam, user_email, 'parent', a_name);
+  insert into public.members (user_id, family_id, email, role, display_name, via)
+    values (uid, fam, user_email, 'parent', a_name, 'email');
+  return fam;
+end;
+$$;
+
+-- Koden lagres bare som hash. Små bokstaver, mellomrom og bindestrek tåles, og O, I og L leses som 0, 1 og 1.
+create or replace function public.normalize_code(p_code text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select translate(upper(regexp_replace(coalesce(p_code, ''), '[^0-9A-Za-z]', '', 'g')), 'OIL', '011')
+$$;
+
+create or replace function public.code_hash(p_code text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select encode(sha256(convert_to(p_code, 'UTF8')), 'hex')
+$$;
+
+-- En forelder lager en kode for et barn i familien eller for en forelder. Koden har 10 tegn fra 32
+-- (50 biter tilfeldighet), gjelder i 15 minutter og kan brukes én gang. Høyst 20 koder per familie i døgnet.
+create or replace function public.create_join_code(p_family text, p_role text, p_child text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  raw bytea := uuid_send(gen_random_uuid());
+  alphabet constant text := '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  code text := '';
+  pos int;
+  until timestamptz := now() + interval '15 minutes';
+begin
+  if not public.is_parent(p_family) then
+    raise exception 'bare en forelder kan lage en kode';
+  end if;
+  if p_role is null or p_role not in ('parent', 'child') then
+    raise exception 'velg hvem koden er for';
+  end if;
+  if p_role = 'child' and (p_child is null or public.child_family(p_child) is distinct from p_family) then
+    raise exception 'velg barnet koden er for';
+  end if;
+  if p_role = 'parent' then
+    p_child := null;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('fugl-kode|' || p_family));
+  -- Koder som gikk ut for mer enn et døgn siden, trengs ikke lenger. Ryddes for alle familiene.
+  delete from public.join_codes where expires_at < now() - interval '1 day';
+  if (select count(*) from public.join_codes where family_id = p_family and created_at > now() - interval '1 day') >= 20 then
+    raise exception 'familien har laget 20 koder det siste døgnet. Prøv igjen i morgen';
+  end if;
+  -- Byte 6 har versjonen til uuid-en i de øverste bitene. De fem nederste bitene i de andre er tilfeldige.
+  foreach pos in array array[0, 1, 2, 3, 4, 5, 7, 8, 9, 10]
+  loop
+    code := code || substr(alphabet, get_byte(raw, pos) % 32 + 1, 1);
+  end loop;
+  insert into public.join_codes (code_hash, family_id, role, child_id, created_by, expires_at)
+    values (public.code_hash(code), p_family, p_role, p_child, auth.uid(), until);
+  return jsonb_build_object('code', substr(code, 1, 5) || '-' || substr(code, 6, 5), 'expires_at', until);
+end;
+$$;
+
+-- Bruker en kode. Returnerer { ok, message } eller { ok, family_id, role } og kaster ikke, så et feil
+-- forsøk blir lagret. Høyst 10 feil forsøk per konto i timen, og 300 til sammen på ti minutter.
+-- En kode for en forelder krever en bekreftet e-post: e-posten legges i familielisten.
+-- En kode for et barn: med e-post legges den i familielisten som barnets konto. Uten e-post (logget
+-- inn med kode) blir telefonen med i familien som barnet (via = 'code').
+create or replace function public.redeem_code(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  code text := public.normalize_code(p_code);
+  jc public.join_codes%rowtype;
+  user_email text;
+  confirmed timestamptz;
+  kid_name text;
+  wrong constant text := 'Koden er feil, brukt eller for gammel. Be en voksen om en ny kode.';
+begin
+  if uid is null then
+    return jsonb_build_object('ok', false, 'message', 'Logg inn først.');
+  end if;
+  if (select count(*) from public.code_attempts where user_id = uid and at > now() - interval '1 hour') >= 10 then
+    return jsonb_build_object('ok', false, 'message', 'For mange feil forsøk. Vent en time, og prøv igjen.');
+  end if;
+  if (select count(*) from public.code_attempts where at > now() - interval '10 minutes') >= 300 then
+    return jsonb_build_object('ok', false, 'message', 'Mange prøver koder akkurat nå. Vent litt, og prøv igjen.');
+  end if;
+  if char_length(code) = 10 then
+    select * into jc from public.join_codes where code_hash = public.code_hash(code) for update;
+  end if;
+  if jc.code_hash is null or jc.used_at is not null or jc.expires_at < now() then
+    insert into public.code_attempts (user_id) values (uid);
+    delete from public.code_attempts where at < now() - interval '1 day';
+    return jsonb_build_object('ok', false, 'message', wrong);
+  end if;
+  if exists (select 1 from public.members where user_id = uid and family_id = jc.family_id) then
+    return jsonb_build_object('ok', false, 'message', 'Du er allerede med i denne familien.');
+  end if;
+  select lower(email), email_confirmed_at into user_email, confirmed from auth.users where id = uid;
+  if coalesce(user_email, '') = '' or confirmed is null then
+    user_email := null;
+  end if;
+
+  if jc.role = 'parent' then
+    if user_email is null then
+      return jsonb_build_object('ok', false, 'message',
+        'En kode for en voksen må brukes av en konto med e-post. Logg inn med Google eller e-post, og prøv igjen.');
+    end if;
+    insert into public.allowed_emails (family_id, email, role, display_name)
+      values (jc.family_id, user_email, 'parent', '')
+      on conflict (family_id, email) do update set role = 'parent', child_id = null;
+    insert into public.members (user_id, family_id, email, role, display_name, via)
+      values (uid, jc.family_id, user_email, 'parent', '', 'email');
+  else
+    select name into kid_name from public.children where id = jc.child_id;
+    if user_email is not null then
+      insert into public.allowed_emails (family_id, email, role, display_name, child_id)
+        values (jc.family_id, user_email, 'child', kid_name, jc.child_id)
+        on conflict (family_id, email) do update set role = 'child', child_id = excluded.child_id;
+      insert into public.members (user_id, family_id, email, role, display_name, child_id, via)
+        values (uid, jc.family_id, user_email, 'child', kid_name, jc.child_id, 'email');
+    else
+      if (select count(*) from public.members where family_id = jc.family_id and via = 'code') >= 30 then
+        return jsonb_build_object('ok', false, 'message',
+          'Familien har 30 telefoner som har logget inn med kode. En forelder kan fjerne en under Mer → Konto og personvern.');
+      end if;
+      insert into public.members (user_id, family_id, email, role, display_name, child_id, via)
+        values (uid, jc.family_id, '', 'child', kid_name, jc.child_id, 'code');
+    end if;
+  end if;
+  update public.join_codes set used_at = now(), used_by = uid where code_hash = jc.code_hash;
+  return jsonb_build_object('ok', true, 'family_id', jc.family_id, 'role', jc.role);
+end;
+$$;
+
+-- En forelder fjerner en telefon som logget inn med kode. Telefonen mister tilgangen med en gang.
+create or replace function public.remove_code_member(p_family text, p_user uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_parent(p_family) then
+    raise exception 'bare en forelder kan fjerne en telefon';
+  end if;
+  delete from public.members where family_id = p_family and user_id = p_user and via = 'code';
+  if not found then
+    raise exception 'fant ikke telefonen';
+  end if;
+end;
+$$;
+
 -- Postgres lar alle (public) kalle nye funksjoner, og Supabase gir i tillegg anon rett til dem.
 -- Ingen av disse skal kunne kalles uten innlogging. Triggerfunksjonene kan ikke kalles direkte.
 revoke execute on function public.member_role() from public, anon;
@@ -2148,6 +2443,12 @@ revoke execute on function public.send_ntfy(text[], text, text, text) from publi
 revoke execute on function public.notify_adults(text, text, text, text) from public, anon, authenticated;
 revoke execute on function public.format_kr(int) from public, anon, authenticated;
 revoke execute on function public.format_range(date, date) from public, anon, authenticated;
+revoke execute on function public.normalize_code(text) from public, anon, authenticated;
+revoke execute on function public.code_hash(text) from public, anon, authenticated;
+revoke execute on function public.create_family(text, text, text) from public, anon;
+revoke execute on function public.create_join_code(text, text, text) from public, anon;
+revoke execute on function public.redeem_code(text) from public, anon;
+revoke execute on function public.remove_code_member(text, uuid) from public, anon;
 revoke execute on function public.set_my_reminder(int, int, text) from public, anon;
 revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;
@@ -2164,10 +2465,16 @@ grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.maintain_periods() to authenticated, service_role;
 grant execute on function public.child_action(text, jsonb) to authenticated;
 grant execute on function public.approve_week(jsonb, text[]) to authenticated;
+grant execute on function public.create_family(text, text, text) to authenticated;
+grant execute on function public.create_join_code(text, text, text) to authenticated;
+grant execute on function public.redeem_code(text) to authenticated;
+grant execute on function public.remove_code_member(text, uuid) to authenticated;
+-- Kodene og forsøkene er bare for funksjonene over.
+revoke all on public.join_codes, public.code_attempts from anon, authenticated;
 
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
 -- notify sier om pg_net finnes, så foreldrene får beskjed hvis varslene fra databasen ikke kan sendes.
 insert into public.schema_version (id, version, notify)
-  values (true, '1.9.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
+  values (true, '1.10.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
   on conflict (id) do update set version = excluded.version, notify = excluded.notify, updated_at = now();
 

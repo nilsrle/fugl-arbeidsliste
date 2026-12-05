@@ -82,3 +82,14 @@ select test.ok((select notify from public.schema_version), 'Databasen kan fortsa
 select test.ok((select count(*) from pg_constraint where conname like '%\_size\_check' and convalidated) = 9,
   'Grensene for størrelse er sjekket mot alle radene');
 select test.ok((select count(*) from pg_trigger where tgname = 'guard_family_size') = 5, 'Grensene for antall er på plass');
+
+-- Familier og koder fra 11-familier-og-koder.sql.
+select test.ok((select open_families from public.app_settings), 'Nye familier er fortsatt slått på der det ble slått på');
+select test.ok((select count(*) from public.families where created_by = 'cccccccc-0000-0000-0000-000000000001') = 3,
+  'Familiene husker fortsatt hvem som opprettet dem');
+select test.ok((select array_agg(user_id) from public.members where via = 'code') = array['cccccccc-0000-0000-0000-000000000003'::uuid],
+  'Telefonen som logget inn med kode, er fortsatt med');
+select test.ok((select count(*) from public.join_codes) = 20, 'Kodene er beholdt');
+select test.ok((select count(*) from public.code_attempts) > 0, 'Forsøkene med kode er beholdt');
+select test.ok((select count(*) from pg_index where indexrelid = 'public.members_family_email'::regclass and indpred is not null) = 1,
+  'En e-post kan bare være med én gang i en familie, men flere telefoner uten e-post kan');

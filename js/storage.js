@@ -358,7 +358,7 @@ export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjone
 
 // Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
 // schema.sql. js/storage.test.js sjekker at de er like.
-export const DB_VERSION = "1.9.0";
+export const DB_VERSION = "1.10.0";
 
 // Versjonen i databasen og om den kan sende varsler (notify, fra 1.9.0).
 // version "" betyr at tabellen mangler (eldre enn 1.7.0), og null at den ikke kunne leses.
@@ -519,6 +519,20 @@ export async function approveCloud(client, payout, ids) {
 }
 
 // Funksjonen finnes ikke før schema.sql er kjørt på nytt.
+// Innlogging med kode bruker en konto uten e-post i Supabase (Anonymous Sign-Ins).
+// Er det ikke slått på, eller krever Supabase en CAPTCHA, sier feilen hva som må gjøres.
+export function codeLoginError(error) {
+  const text = [error?.code, error?.message].filter(Boolean).join(" ");
+  if (/anonymous/i.test(text) && /disabled/i.test(text)) {
+    return "Innlogging med kode er ikke slått på ennå. Logg inn med e-post, eller be en voksen slå på Anonymous Sign-Ins i Supabase.";
+  }
+  if (/captcha/i.test(text)) return "Innlogging med kode virker ikke med CAPTCHA ennå. Logg inn med e-post.";
+  return "Fikk ikke logget inn med koden. Prøv igjen om litt.";
+}
+
+// Databasen er eldre enn 1.10.0 og kjenner ikke koder og nye familier.
+export const OUTDATED_CODES = "Databasen kjenner ikke koder og nye familier ennå. En forelder må kjøre supabase/schema.sql på nytt.";
+
 export function missingFunction(error) {
   const text = [error?.code, error?.message, error?.details, error?.hint].filter(Boolean).join(" ");
   return /PGRST202|42883|Could not find the function/i.test(text);
