@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { approveMission, approvePending, blankState, counterMission, deleteChore, materialize, proposeMission, removeAdult, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
 import { stateFromTables, tablesFromState } from "./map.js";
-import { approveCloud, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, outdatedDatabase, planCloudSave, readAllPages, saveCloud, selectAll } from "./storage.js";
+import { readFileSync } from "node:fs";
+import { DB_VERSION, approveCloud, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, olderVersion, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaVersion, selectAll } from "./storage.js";
 
 // En familie i skyen. Alt appen lagrer, hører til den.
 function familyState(day = "2026-12-02") {
@@ -159,6 +160,28 @@ test("godkjenningen sendes samlet til approve_week med oppgavene forelderen så"
   assert.deepEqual(await approveCloud(failing, result.payout, ids), { error: refused });
   assert.equal(missingFunction(refused), false);
   assert.equal(missingFunction({ code: "PGRST202", message: "Could not find the function public.approve_week(p_ids, p_payout) in the schema cache" }), true);
+});
+
+test("versjonen i databasen er den samme som appen trenger, og en eldre gir beskjed", async () => {
+  const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
+  const set = schema.match(/insert into public\.schema_version \(id, version\) values \(true, '([^']+)'\)/);
+  assert.ok(set, "schema.sql setter versjonen");
+  assert.equal(set[1], DB_VERSION);
+
+  assert.equal(olderVersion("1.6.1", "1.7.0"), true);
+  assert.equal(olderVersion("1.7.0", "1.7.0"), false);
+  assert.equal(olderVersion("1.10.0", "1.7.0"), false);
+  assert.equal(olderVersion("2.0", "1.7.0"), false);
+  assert.equal(databaseWarning("1.7.0"), "");
+  assert.equal(databaseWarning("1.8.0"), "");
+  assert.equal(databaseWarning(null), "");
+  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.7\.0.*schema\.sql/);
+  assert.match(databaseWarning(""), /eldre enn 1\.7\.0/);
+
+  const answer = (result) => ({ from: () => ({ select: () => ({ limit: async () => result }) }) });
+  assert.equal(await schemaVersion(answer({ data: [{ version: "1.7.0" }], error: null })), "1.7.0");
+  assert.equal(await schemaVersion(answer({ data: null, error: { code: "PGRST205", message: "Could not find the table 'public.schema_version' in the schema cache" } })), "");
+  assert.equal(await schemaVersion(answer({ data: null, error: { message: "Failed to fetch" } })), null);
 });
 
 function clientWithDeletes({ left = [], role = "parent", writes = [] } = {}) {

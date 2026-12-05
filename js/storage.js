@@ -345,6 +345,40 @@ export function outdatedDatabase(error) {
 
 export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjonen av appen. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.";
 
+// Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
+// schema.sql. js/storage.test.js sjekker at de er like.
+export const DB_VERSION = "1.7.0";
+
+// Versjonen i databasen. "" betyr at tabellen mangler (eldre enn 1.7.0). null betyr at den ikke kunne leses.
+export async function schemaVersion(client) {
+  const { data, error } = await client.from("schema_version").select("version").limit(1);
+  if (error) return outdatedDatabase(error) || /schema_version/i.test(error.message || "") ? "" : null;
+  return String(data?.[0]?.version || "");
+}
+
+function versionParts(version) {
+  return String(version).split(".").map((part) => Number.parseInt(part, 10) || 0);
+}
+
+export function olderVersion(version, wanted) {
+  const have = versionParts(version);
+  const need = versionParts(wanted);
+  for (let index = 0; index < Math.max(have.length, need.length); index += 1) {
+    const a = have[index] || 0;
+    const b = need[index] || 0;
+    if (a !== b) return a < b;
+  }
+  return false;
+}
+
+// Beskjeden til foreldrene når databasen er eldre enn appen. Tom når alt er i orden eller ukjent.
+export function databaseWarning(version, wanted = DB_VERSION) {
+  if (version === null || version === undefined) return "";
+  if (version && !olderVersion(version, wanted)) return "";
+  const have = version ? `på versjon ${version}` : "eldre enn 1.7.0";
+  return `Databasen er ${have}, og appen trenger ${wanted}. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor. Til det er gjort, kan noe mangle.`;
+}
+
 // Supabase gir høyst max_rows rader per svar (1000 som standard) og sier ikke fra når resten mangler.
 export const PAGE_SIZE = 1000;
 

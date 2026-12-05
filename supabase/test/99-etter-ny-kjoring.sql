@@ -11,6 +11,8 @@ select test.ok((select role from public.members where family_id = 'f-1' and emai
 select test.ok((select child_id from public.members where family_id = 'f-1' and email = 'fugl@test.no') = 'fugl', 'Fugls medlemskap er fortsatt koblet til Fugl');
 select test.ok((select count(*) from public.allowed_emails where family_id = 'f-1' and email like '%@test.no') = 5, 'Familielisten er beholdt');
 
+select test.ok((select count(*) from public.schema_version) = 1, 'Versjonen står i én rad');
+
 -- Tilgangene skal også være riktige etter en ny kjøring.
 set role anon;
 select test.login(null, 'anon');

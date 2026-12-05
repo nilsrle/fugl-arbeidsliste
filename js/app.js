@@ -60,7 +60,9 @@ import {
   missingChoreAmount,
   outdatedDatabase,
   approveCloud,
+  databaseWarning,
   missingFunction,
+  schemaVersion,
   redirectUrl,
   saveCloud,
   saveLocal,
@@ -71,6 +73,7 @@ const ui = {
   tab: "oppgaver",
   screen: null,
   notice: "",
+  dbWarning: "",
   error: "",
   celebrate: null,
   preview: false,
@@ -160,6 +163,7 @@ function viewModel() {
     screen: ui.screen,
     notice: ui.notice,
     error: ui.error,
+    dbWarning: mode === "cloud" && role() === "parent" ? ui.dbWarning || "" : "",
     celebrate: ui.celebrate,
     preview: ui.preview,
     expandedId: ui.expandedId,
@@ -516,6 +520,8 @@ async function refreshMemberBody() {
   ui.authView = "app";
   state = await reloadCloud();
   loadedDay = today();
+  // Bare foreldrene kan kjøre schema.sql, så bare de får beskjed når databasen er eldre enn appen.
+  ui.dbWarning = data.role === "parent" ? databaseWarning(await schemaVersion(client).catch(() => null)) : "";
   if (data.role === "parent") {
     const loaded = structuredClone(state);
     materialize(state, today());

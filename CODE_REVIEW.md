@@ -97,7 +97,7 @@ Status på funnene:
 | SEC-06 | Tilgang gis med e-post: en forelder kan legge inn og fjerne hvem som helst | Tilgangskontroll | Low | Bekreftet i kode |
 | SEC-07 | Varsler med barnas data går i klartekst via ntfy.sh | Personvern | Low | Bekreftet i kode |
 | SEC-08 | Ingen grenser mot misbruk når appen åpnes for alle | Misbruk, ressurser | Low | Bekreftet i kode |
-| ARC-02 | Databaseendringer: én fil kjøres for hånd, uten versjon og med døde definisjoner | Teknisk gjeld | Low | Bekreftet |
+| ARC-02 | Databaseendringer: én fil kjøres for hånd, uten versjon og med døde definisjoner | Teknisk gjeld | Low | Rettet i 1.7.0: `schema_version` og ingen døde definisjoner. Filen kjøres fortsatt for hånd. |
 | ARC-03 | Id-ene til barn, oppgaver og plikter er felles for alle familier | Datamodell | Low | Bekreftet |
 | PERF-02 | Alt lastes på nytt ved hver sanntidshendelse, og `materialize` kjører ved hver tegning | Ytelse | Low | Bekreftet i kode |
 | PERF-03 | `maintain_periods` går gjennom alle familiers åpne oppgaver ved hver barnehandling | Ytelse | Low | Bekreftet i kode |
@@ -594,7 +594,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   - Fjern de første definisjonene.
   - Legg til `create table schema_version (version text)` som settes nederst i filen. Appen kan da sammenligne med sin egen versjon og gi presis beskjed.
 - **Arbeidsmengde:** S
-- **Status:** Bekreftet
+- **Status:** Rettet i 1.7.0. `schema_version` settes nederst i filen, appen sammenligner med `DB_VERSION`, og de tre funksjonene står én gang. Filen kjøres fortsatt for hånd.
 
 ### ARC-03 · Id-ene til barn, oppgaver og plikter er felles for alle familier
 

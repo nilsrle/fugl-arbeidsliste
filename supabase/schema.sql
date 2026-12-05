@@ -208,6 +208,19 @@ create table if not exists public.adults (
   primary key (family_id, id)
 );
 
+-- Versjonen av denne filen, én rad. Den settes nederst i filen. Appen sammenligner den med DB_VERSION
+-- i js/storage.js og sier fra til foreldrene når filen ikke er kjørt etter en oppdatering.
+-- Alle innloggede kan lese den. Bare SQL Editor kan endre den.
+create table if not exists public.schema_version (
+  id boolean primary key default true check (id),
+  version text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.schema_version enable row level security;
+drop policy if exists schema_version_read on public.schema_version;
+create policy schema_version_read on public.schema_version
+  for select to authenticated using (true);
+
 -- Betaleren er en voksen i familien, fast eller etter tur. Før 1.5.0 var det bare Nils og Mamma.
 alter table public.children drop constraint if exists children_payer_mode_check;
 alter table public.children add constraint children_payer_mode_check
@@ -418,55 +431,44 @@ security definer
 set search_path = public
 as $$
 declare
-  role text;
   chore public.chores%rowtype;
 begin
-  if auth.uid() is null or public.member_role() = 'parent' then
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
     return new;
   end if;
-  role := public.member_role();
-  if role is distinct from 'child' then
+  if not public.sees_child(new.child_id) then
     raise exception 'ikke medlem';
   end if;
   if tg_op = 'INSERT' then
-    if new.status not in ('open', 'missed') then
-      raise exception 'barn kan ikke opprette godkjente oppgaver';
+    raise exception 'bruk handlingene i appen';
+  end if;
+  if old.status = 'approved' or new.status = 'approved' or old.status = 'missed' then
+    raise exception 'denne oppgaven kan ikke endres';
+  end if;
+  if old.status = 'pending' and new.status is distinct from 'pending' then
+    raise exception 'bare en forelder kan sende tilbake';
+  end if;
+  new.amount_kr := old.amount_kr;
+  new.title := old.title;
+  new.origin_period_id := old.origin_period_id;
+  new.chore_id := old.chore_id;
+  new.mission_id := old.mission_id;
+  new.period_id := old.period_id;
+  new.done_criteria := old.done_criteria;
+  new.instructions := old.instructions;
+  new.instruction_image := old.instruction_image;
+  new.eget_omrade := old.eget_omrade;
+  new.choice_group := old.choice_group;
+  if new.status = 'pending' and old.status is distinct from 'pending' then
+    if exists (
+      select 1 from jsonb_array_elements_text(new.done_criteria) needed
+      where not (new.criteria_done ? needed)
+    ) then
+      raise exception 'sjekk alle punktene';
     end if;
-    if new.chore_id is null then
-      raise exception 'oppgaven må finnes i listen';
-    end if;
-    select * into chore from public.chores where id = new.chore_id and active;
-    if not found then
-      raise exception 'ukjent oppgave';
-    end if;
-    new.amount_kr := chore.amount_kr;
-    new.title := chore.title;
-    new.done_criteria := chore.done_criteria;
-    new.instructions := chore.instructions;
-    new.instruction_image := chore.instruction_image;
-    new.eget_omrade := chore.eget_omrade;
+    new.submitted_on := (now() at time zone 'Europe/Oslo')::date;
   else
-    if old.status = 'approved' or new.status = 'approved' then
-      raise exception 'bare en forelder kan godkjenne';
-    end if;
-    if old.status = 'missed' and new.status is distinct from 'missed' then
-      raise exception 'stengte oppgaver kan ikke åpnes igjen av barnet';
-    end if;
-    if old.status = 'pending' and new.status is distinct from 'pending' then
-      raise exception 'bare en forelder kan sende tilbake';
-    end if;
-    if new.status not in ('open', 'pending', 'missed') then
-      raise exception 'ugyldig status';
-    end if;
-    new.amount_kr := old.amount_kr;
-    new.title := old.title;
-    new.origin_period_id := old.origin_period_id;
-    new.chore_id := old.chore_id;
-    new.period_id := old.period_id;
-    new.done_criteria := old.done_criteria;
-    new.instructions := old.instructions;
-    new.instruction_image := old.instruction_image;
-    new.eget_omrade := old.eget_omrade;
+    new.submitted_on := old.submitted_on;
   end if;
   return new;
 end;
@@ -479,23 +481,27 @@ security definer
 set search_path = public
 as $$
 begin
-  if auth.uid() is null or public.member_role() = 'parent' then
+  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
     return new;
   end if;
-  if public.member_role() is distinct from 'child' then
+  if not public.sees_child(new.child_id) then
     raise exception 'ikke medlem';
   end if;
   if tg_op = 'INSERT' then
-    new.bonus_awarded := false;
-    new.payer_override := null;
-    new.feedback := null;
-  else
-    new.bonus_awarded := old.bonus_awarded;
-    new.payer_override := old.payer_override;
-    new.feedback := old.feedback;
-    if old.closed and new.closed = false then
-      raise exception 'bare en forelder kan åpne uken igjen';
-    end if;
+    raise exception 'bruk handlingene i appen';
+  end if;
+  new.start_date := old.start_date;
+  new.end_date := old.end_date;
+  new.period_index := old.period_index;
+  new.bonus_awarded := old.bonus_awarded;
+  new.payer_override := old.payer_override;
+  new.feedback := old.feedback;
+  new.requirements := old.requirements;
+  if old.requirements_frozen then
+    new.requirements_frozen := true;
+  end if;
+  if old.closed and new.closed = false then
+    raise exception 'bare en forelder kan åpne uken igjen';
   end if;
   return new;
 end;
@@ -1069,25 +1075,6 @@ begin
     );
   end if;
   return jsonb_build_object('ok', true);
-end;
-$$;
-
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if new.email_confirmed_at is null then
-    return new;
-  end if;
-  insert into public.members (user_id, family_id, email, role, display_name, child_id, via)
-  select new.id, allowed.family_id, lower(new.email), allowed.role, allowed.display_name, allowed.child_id, 'email'
-  from public.allowed_emails allowed
-  where lower(allowed.email) = lower(new.email) and allowed.family_id is not null
-  on conflict do nothing;
-  return new;
 end;
 $$;
 
@@ -1749,89 +1736,6 @@ begin
 end;
 $$;
 
-create or replace function public.guard_instance()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  chore public.chores%rowtype;
-begin
-  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
-    return new;
-  end if;
-  if not public.sees_child(new.child_id) then
-    raise exception 'ikke medlem';
-  end if;
-  if tg_op = 'INSERT' then
-    raise exception 'bruk handlingene i appen';
-  end if;
-  if old.status = 'approved' or new.status = 'approved' or old.status = 'missed' then
-    raise exception 'denne oppgaven kan ikke endres';
-  end if;
-  if old.status = 'pending' and new.status is distinct from 'pending' then
-    raise exception 'bare en forelder kan sende tilbake';
-  end if;
-  new.amount_kr := old.amount_kr;
-  new.title := old.title;
-  new.origin_period_id := old.origin_period_id;
-  new.chore_id := old.chore_id;
-  new.mission_id := old.mission_id;
-  new.period_id := old.period_id;
-  new.done_criteria := old.done_criteria;
-  new.instructions := old.instructions;
-  new.instruction_image := old.instruction_image;
-  new.eget_omrade := old.eget_omrade;
-  new.choice_group := old.choice_group;
-  if new.status = 'pending' and old.status is distinct from 'pending' then
-    if exists (
-      select 1 from jsonb_array_elements_text(new.done_criteria) needed
-      where not (new.criteria_done ? needed)
-    ) then
-      raise exception 'sjekk alle punktene';
-    end if;
-    new.submitted_on := (now() at time zone 'Europe/Oslo')::date;
-  else
-    new.submitted_on := old.submitted_on;
-  end if;
-  return new;
-end;
-$$;
-
-create or replace function public.guard_period()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if current_setting('fugl.trusted', true) = '1' or auth.uid() is null or public.is_parent(new.family_id) then
-    return new;
-  end if;
-  if not public.sees_child(new.child_id) then
-    raise exception 'ikke medlem';
-  end if;
-  if tg_op = 'INSERT' then
-    raise exception 'bruk handlingene i appen';
-  end if;
-  new.start_date := old.start_date;
-  new.end_date := old.end_date;
-  new.period_index := old.period_index;
-  new.bonus_awarded := old.bonus_awarded;
-  new.payer_override := old.payer_override;
-  new.feedback := old.feedback;
-  new.requirements := old.requirements;
-  if old.requirements_frozen then
-    new.requirements_frozen := true;
-  end if;
-  if old.closed and new.closed = false then
-    raise exception 'bare en forelder kan åpne uken igjen';
-  end if;
-  return new;
-end;
-$$;
-
 -- En forelder svarer på et anbud, men endrer det ikke. Svaret må passe til det barnet ser nå:
 -- har barnet trukket anbudet eller svart på et motbud, blir et svar fra en gammel skjerm avvist.
 create or replace function public.guard_mission()
@@ -1936,4 +1840,8 @@ grant execute on function public.claim_membership() to authenticated;
 grant execute on function public.maintain_periods() to authenticated, service_role;
 grant execute on function public.child_action(text, jsonb) to authenticated;
 grant execute on function public.approve_week(jsonb, text[]) to authenticated;
+
+-- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
+insert into public.schema_version (id, version) values (true, '1.7.0')
+  on conflict (id) do update set version = excluded.version, updated_at = now();
 

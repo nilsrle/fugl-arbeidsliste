@@ -11,7 +11,9 @@ Godkjenningen lagres samlet i databasen, og forelderens lagring overskriver ikke
 - Prøvemodus lagrer som før. Er `schema.sql` ikke kjørt ennå, lagrer appen også som før, så godkjenning virker hele tiden.
 - Nye databasetester i `supabase/test/08-godkjenning.sql`: tilgang, uke som er endret, feil beløp, manglende bonus, betaler fra en annen familie, at alt rulles tilbake når utbetalingen avvises, ny godkjenning av samme uke, og at bonusen gis én gang.
 - Forelderen sender bare kolonnene som er endret på uker og oppgaver i uken som finnes, med `update`, ikke hele raden. Endrer en forelder en oppgave mens barnet huker av, blir avhukingen stående. Før kunne den gamle kopien hos forelderen sette `checked` tilbake. Like endringer på flere rader sendes samlet, for eksempel nytt beløp på alle åpne kopier. Nye uker og oppgaver sendes hele som før.
-- Nye tester i `js/storage.test.js` for det appen sender til `approve_week`, og for at bare det som er endret sendes.
+- Databasen har en versjon (`schema_version`, ARC-02). Den settes nederst i `schema.sql`. Er den eldre enn det appen trenger (`DB_VERSION` i `js/storage.js`), eller mangler den, får foreldrene en gul stripe om å kjøre `schema.sql` på nytt. Barna ser den ikke. Alle innloggede kan lese versjonen, ingen kan endre den fra appen.
+- De tre funksjonene som sto to ganger i `schema.sql` (`handle_new_user`, `guard_instance` og `guard_period`), står nå én gang. Den gamle `guard_instance` med `member_role()` er borte. Det som gjelder, er det samme som før.
+- Nye tester i `js/storage.test.js` for det appen sender til `approve_week`, for at bare det som er endret sendes, og for at versjonen i `schema.sql` er den samme som `DB_VERSION`.
 - Hurtigbufferen er `fugl-v19`, og skriptene hentes som `?v=19`.
 - `schema.sql` må kjøres på nytt i Supabase → SQL Editor. Filen virker også med 1.6.1.
 

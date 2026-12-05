@@ -26,6 +26,7 @@ select test.throws('select count(*) from public.allowed_emails', 'anon leser fam
 select test.throws('select count(*) from public.settings', 'anon leser innstillingene');
 select test.throws('select count(*) from public.families', 'anon leser familiene');
 select test.throws('select count(*) from public.adults', 'anon leser de voksne');
+select test.throws('select count(*) from public.schema_version', 'anon leser versjonen');
 select test.throws('select public.maintain_periods()', 'anon kaller maintain_periods');
 select test.throws($$select public.child_action('maintain', '{}'::jsonb)$$, 'anon kaller child_action');
 select test.throws('select public.set_my_reminder(1, 18)', 'anon endrer påminnelsen');
@@ -68,6 +69,8 @@ select test.login('11111111-1111-1111-1111-111111111111');
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Nils får rolle');
 select test.ok(public.member_role() = 'parent', 'Nils er forelder');
 select test.ok(public.family_role('f-1') = 'parent', 'Nils er forelder i familien');
+update public.schema_version set version = '0.0.1';
+select test.ok((select version from public.schema_version) <> '0.0.1', 'En forelder kan ikke endre versjonen heller');
 select test.ok((select name from public.families) = 'Mamma og Nils', 'Nils ser familien sin');
 update public.families set reminder_hour = 20 where id = 'f-1';
 select test.ok((select reminder_hour from public.families where id = 'f-1') = 20, 'Nils endrer familiens påminnelse');
@@ -119,6 +122,9 @@ select test.ok((select count(*) from public.adults) = 2, 'Fugl ser de voksne, s�
 update public.adults set name = 'Juks' where id = 'nils';
 select test.ok((select name from public.adults where id = 'nils') = 'Nils', 'Fugl kan ikke endre de voksne');
 select test.throws($$insert into public.adults (family_id, id, name) values ('f-1', 'juks', 'Juks')$$, 'Fugl legger til en voksen');
+select test.ok((select version from public.schema_version) ~ '^\d+\.\d+\.\d+$', 'Fugl leser versjonen av databasen');
+update public.schema_version set version = '0.0.1';
+select test.ok((select version from public.schema_version) <> '0.0.1', 'Fugl kan ikke endre versjonen');
 update public.chore_instances set status = 'approved' where status <> 'approved';
 select test.ok((select count(*) from public.chore_instances where status = 'approved') = 0, 'Fugl kan ikke godkjenne selv');
 select test.throws($$insert into public.chores (id, title, amount_kr) values ('juks', 'Juks', 999)$$, 'Fugl lager en oppgave');

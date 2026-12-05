@@ -192,9 +192,10 @@ function notice(vm) {
         </div>
       </div>`
     : "";
+  const database = vm.dbWarning ? `<div class="local-banner" role="status"><span>${e(vm.dbWarning)}</span></div>` : "";
   const error = vm.error && vm.authView !== "denied" ? `<div class="note" role="alert">${e(vm.error)}</div>` : "";
   const ok = vm.notice ? `<div class="note ok" role="status">${e(vm.notice)}</div>` : "";
-  return local + error + ok;
+  return local + database + error + ok;
 }
 
 function weekBanner(child, today, role, home, state = null) {
