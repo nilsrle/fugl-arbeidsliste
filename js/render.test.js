@@ -121,6 +121,21 @@ test("fritekst blir tekst på alle skjermene til forelderen", () => {
   assertSafe(renderApp(viewModel(state, { preview: true })), "forhåndsvisning");
 });
 
+test("«Å betale» har «Kopier beløp» og viser hvor lenge en utbetaling har ventet", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const period = Object.values(state.periods).find((item) => item.start <= DAY && item.end >= DAY);
+  const week = state.instances.filter((item) => item.periodId === period.id);
+  toggleInstance(state, week[0].id);
+  submitWeek(state, period.id, DAY);
+  approvePending(state, period.id, DAY, "2026-12-10T12:00:00Z");
+  const html = renderApp(viewModel(state, { tab: "godkjenning", notice: "", error: "", dbWarning: "" }));
+  const kr = state.payouts[0].amountKr;
+  assert.ok(html.includes(`data-action="copy-amount" data-amount="${kr}"`));
+  assert.ok(html.includes("Ubetalt i 5 dager"));
+  const fresh = renderApp(viewModel(state, { tab: "godkjenning", today: "2026-12-11", notice: "", error: "", dbWarning: "" }));
+  assert.ok(!fresh.includes("Ubetalt i"));
+});
+
 test("innlogging og avvist konto viser e-post og feil som tekst", () => {
   const { state } = evilState();
   assertSafe(renderApp(viewModel(state, { authView: "login" })), "innlogging");

@@ -1074,6 +1074,20 @@ async function onAction(button) {
     await commit(() => markPaid(state, button.dataset.id));
     return;
   }
+  // Bare tallet kopieres, så det kan limes rett inn i Vipps eller nettbanken.
+  if (action === "copy-amount") {
+    const amount = String(Math.round(Number(button.dataset.amount) || 0));
+    try {
+      await navigator.clipboard.writeText(amount);
+      ui.error = "";
+      ui.notice = `${formatKr(Number(amount))} er kopiert. Lim inn beløpet i Vipps eller nettbanken, og trykk «Marker som betalt» etterpå.`;
+    } catch {
+      ui.notice = "";
+      ui.error = `Kunne ikke kopiere. Beløpet er ${formatKr(Number(amount))}.`;
+    }
+    render();
+    return;
+  }
   if (action === "save-reminder" || action === "clear-reminder") {
     const child = activeChild();
     if (!child) return;

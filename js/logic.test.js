@@ -23,6 +23,8 @@ import {
   MISSION_ICON,
   walletFor,
   approvePending,
+  PAY_LATE_DAYS,
+  unpaidDays,
   approvalPreview,
   birdProgress,
   blankState,
@@ -1162,4 +1164,14 @@ test("påminnelsen går til barnet og alle de voksne som har emne", () => {
   state.children[0].ntfyTopic = "fugl-test";
   state.adults[1].ntfyTopic = "mamma-test";
   assert.deepEqual(reminderPlan(state, "fugl", "2026-12-15", 18, 2).topics, ["fugl-test", "mamma-test"]);
+});
+
+test("dager uten betaling regnes i norsk tid fra godkjenningen", () => {
+  assert.equal(PAY_LATE_DAYS, 3);
+  // 22:30 UTC er 23:30 i Oslo samme dag. 23:30 UTC er neste dag i Oslo.
+  assert.equal(unpaidDays({ createdAt: "2026-12-11T22:30:00Z", paid: false }, "2026-12-15"), 4);
+  assert.equal(unpaidDays({ createdAt: "2026-12-11T23:30:00Z", paid: false }, "2026-12-15"), 3);
+  assert.equal(unpaidDays({ createdAt: "2026-12-15T08:00:00Z", paid: false }, "2026-12-15"), 0);
+  assert.equal(unpaidDays({ createdAt: "2026-12-11T08:00:00Z", paid: true }, "2026-12-15"), null);
+  assert.equal(unpaidDays({ createdAt: "ikke en dato", paid: false }, "2026-12-15"), null);
 });

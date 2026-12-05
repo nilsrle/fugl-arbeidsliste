@@ -1452,6 +1452,17 @@ export function stats(state, childId = null) {
   };
 }
 
+// Etter så mange dager uten betaling viser «Å betale» hvor lenge utbetalingen har ventet.
+export const PAY_LATE_DAYS = 3;
+
+// Hele dager siden en forelder godkjente, i norsk tid. null når tidspunktet mangler eller er betalt.
+export function unpaidDays(payout, today) {
+  if (!payout || payout.paid) return null;
+  const when = new Date(payout.createdAt);
+  if (Number.isNaN(when.getTime())) return null;
+  return Math.max(0, diffDays(osloToday(when), today));
+}
+
 // Lommeboken: det barnet har til gode, og hva det har tjent denne uken, denne måneden og totalt.
 // Uken er barnets uke hos Mamma og Nils: den som går nå, ellers den siste. Måneden er kalendermåneden
 // da en forelder godkjente, i norsk tid.

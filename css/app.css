@@ -657,3 +657,7 @@ button.kid-card.on { border-color: var(--ink); }
 /* De voksne under Mer → Familien. Hver voksen står for seg, med en strek over. */
 .adult { border-top: 1px solid var(--line); padding-top: 12px; }
 .adult .text-btn { align-self: flex-start; background: transparent; padding: 4px 0; color: var(--muted); font-weight: 700; }
+
+/* «Å betale»: kopier beløpet og marker som betalt ved siden av hverandre. */
+.pay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pay-actions .ghost { flex: 1 1 140px; }

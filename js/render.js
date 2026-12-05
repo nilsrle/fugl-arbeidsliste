@@ -19,6 +19,8 @@ import {
   installOffer,
   instanceIcon,
   occurrenceLabel,
+  PAY_LATE_DAYS,
+  unpaidDays,
   adultsOf,
   approvalPreview,
   homeName,
@@ -993,11 +995,16 @@ function toPay(vm) {
     ${unpaid.map((payout) => {
       const period = vm.state.periods[payout.periodId];
       const who = many ? `${childName(vm.state, payout.childId)} · ` : "";
+      const days = unpaidDays(payout, vm.today);
+      const late = days !== null && days >= PAY_LATE_DAYS ? `<span class="pill coral">Ubetalt i ${e(days)} dager</span>` : "";
       return `
       <article class="card pay-row">
-        <div class="row"><strong>${e(payerName(payout.payer, adults))} betaler ${e(formatKr(payout.amountKr))}</strong></div>
+        <div class="row"><strong>${e(payerName(payout.payer, adults))} betaler ${e(formatKr(payout.amountKr))}</strong>${late}</div>
         <p class="tiny">${e(who)}${period ? e(formatRange(period.start, period.end)) : ""}${payout.bonusKr ? ` · med bonus ${e(formatKr(payout.bonusKr))}` : ""}</p>
-        <button class="ghost" type="button" data-action="mark-paid" data-id="${e(payout.id)}">Marker som betalt</button>
+        <div class="pay-actions">
+          <button class="ghost" type="button" data-action="copy-amount" data-amount="${e(payout.amountKr)}" aria-label="Kopier beløpet ${e(formatKr(payout.amountKr))}">Kopier beløp</button>
+          <button class="ghost" type="button" data-action="mark-paid" data-id="${e(payout.id)}">Marker som betalt</button>
+        </div>
       </article>`;
     }).join("")}`;
 }
