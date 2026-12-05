@@ -228,18 +228,37 @@ async function expectWrite(result, table, sent) {
   return confirmUpsert(sent, result.data, table);
 }
 
-function rowDiff(beforeRows, afterRows, key = "id") {
-  const before = new Map((beforeRows || []).map((row) => [row[key], JSON.stringify(row)]));
+// Kolonnene som er endret på en rad. Verdiene sammenlignes som JSON, også lister og objekter.
+function changedColumns(old, row) {
+  const changed = {};
+  for (const [column, value] of Object.entries(row)) {
+    if (JSON.stringify(old[column]) !== JSON.stringify(value)) changed[column] = value;
+  }
+  return changed;
+}
+
+// Nye rader og rader uten patch sendes hele (upserts). Med patch sendes bare kolonnene som er endret
+// på en rad som finnes (patches), så det andre har skrevet i de andre kolonnene, blir stående.
+function rowDiff(beforeRows, afterRows, key = "id", patch = false) {
+  const before = new Map((beforeRows || []).map((row) => [row[key], row]));
   const after = new Map((afterRows || []).map((row) => [row[key], row]));
   const upserts = [];
+  const patches = [];
   const remove = [];
   for (const [id, row] of after) {
-    if (before.get(id) !== JSON.stringify(row)) upserts.push(row);
+    const old = before.get(id);
+    if (old && JSON.stringify(old) === JSON.stringify(row)) continue;
+    if (old && patch) {
+      const changed = changedColumns(old, row);
+      if (Object.keys(changed).length) patches.push({ id, patch: changed });
+      continue;
+    }
+    upserts.push(row);
   }
   for (const id of before.keys()) {
     if (!after.has(id)) remove.push(id);
   }
-  return { upserts, remove };
+  return { upserts, patches, remove };
 }
 
 export function planCloudSave(beforeState, afterState) {
@@ -252,9 +271,11 @@ export function planCloudSave(beforeState, afterState) {
     children: rowDiff(before.children, after.children),
     chores: rowDiff(before.chores, after.chores),
     duties: rowDiff(before.duties, after.duties),
-    periods: rowDiff(before.periods, after.periods),
+    // Barnet skriver også ukene og oppgavene i uken (child_action). Forelderen sender bare det som er
+    // endret, så en gammel kopi ikke overskriver barnets avhuking (DATA-01).
+    periods: rowDiff(before.periods, after.periods, "id", true),
     missions: rowDiff(before.missions, after.missions),
-    instances: rowDiff(before.instances, after.instances),
+    instances: rowDiff(before.instances, after.instances, "id", true),
     payouts: rowDiff(before.payouts, after.payouts),
     dutyChecks: rowDiff(before.dutyChecks, after.dutyChecks),
     emails: rowDiff(before.emails, after.emails, "email"),
@@ -302,6 +323,17 @@ async function applyPlan(client, table, diff, key = "id", familyId = null) {
   if (upserts.length) {
     const conflict = familyKey ? `family_id,${key}` : key;
     await expectWrite(await client.from(table).upsert(upserts, { onConflict: conflict }).select(), table, upserts);
+  }
+  // Like endringer på flere rader sendes samlet, for eksempel nytt beløp på alle åpne kopier av en oppgave.
+  const groups = new Map();
+  for (const { id, patch } of diff.patches || []) {
+    const text = JSON.stringify(patch);
+    if (!groups.has(text)) groups.set(text, { patch, ids: [] });
+    groups.get(text).ids.push(id);
+  }
+  for (const { patch, ids } of groups.values()) {
+    const query = scoped(client.from(table).update(patch).in(key, ids), familyId);
+    await expectWrite(await query.select(), table, ids);
   }
 }
 

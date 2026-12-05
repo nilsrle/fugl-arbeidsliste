@@ -5,7 +5,7 @@
 | Dato | 5. desember 2026 |
 | Versjon | `main` på commit `3519f41` (1.5.0, «Flere familier» fase 2) |
 | Grunnlag | Hele kodebasen, appen kjørt i prøvemodus i Chromium (390 × 844 px), om lag 30 nettsøk, ukelonn.no lest direkte, funnene i `CODE_REVIEW.md` |
-| Status | Analyse og forslag, beskrevet slik appen var i 1.5.0. Tiltaksplanen er godkjent. Fase 1 er gjort i 1.6.0 (se `CHANGELOG.md`), også valget for automatisk innsending i P-10 etter at regelendringen ble godkjent. Første del av P-03, godkjenning i én transaksjon (`approve_week`), er gjort i 1.7.0. Avhukingen som kan overskrives (DATA-01), gjenstår. |
+| Status | Analyse og forslag, beskrevet slik appen var i 1.5.0. Tiltaksplanen er godkjent. Fase 1 er gjort i 1.6.0 (se `CHANGELOG.md`), også valget for automatisk innsending i P-10 etter at regelendringen ble godkjent. P-03 er gjort i 1.7.0: godkjenning i én transaksjon (`approve_week`), og forelderen sender bare det som er endret på uker og oppgaver (DATA-01). |
 
 **Merking av påstander**
 

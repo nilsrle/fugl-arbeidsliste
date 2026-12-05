@@ -2,7 +2,7 @@
 
 ## 1.7.0 – 2026-12-05
 
-Godkjenningen lagres samlet i databasen (P-03, DATA-02).
+Godkjenningen lagres samlet i databasen, og forelderens lagring overskriver ikke lenger barnets avhuking (P-03, DATA-02, DATA-01).
 
 - Ny databasefunksjon `approve_week`. Når en forelder trykker «Godkjenn», lagres oppgavene, bonusen, uken og utbetalingen i én transaksjon. Feiler noe, er ingenting lagret. Før var det tre lagringer etter hverandre, og nettet kunne falle mellom dem.
 - Har barnet sendt inn mer, eller er noe sendt tilbake, siden forelderen åpnet Godkjenn, godkjennes ingenting. Forelderen får beskjed om å se over og godkjenne på nytt, og listen lastes på nytt. Det samme skjer hvis beløpet eller bonusen er endret imens.
@@ -10,7 +10,8 @@ Godkjenningen lagres samlet i databasen (P-03, DATA-02).
 - Funksjonen sjekker at den som godkjenner, er forelder i familien, og at den som skal betale, er en av familiens voksne. `anon` kan ikke kalle den.
 - Prøvemodus lagrer som før. Er `schema.sql` ikke kjørt ennå, lagrer appen også som før, så godkjenning virker hele tiden.
 - Nye databasetester i `supabase/test/08-godkjenning.sql`: tilgang, uke som er endret, feil beløp, manglende bonus, betaler fra en annen familie, at alt rulles tilbake når utbetalingen avvises, ny godkjenning av samme uke, og at bonusen gis én gang.
-- Nye tester i `js/storage.test.js` for det appen sender til `approve_week`.
+- Forelderen sender bare kolonnene som er endret på uker og oppgaver i uken som finnes, med `update`, ikke hele raden. Endrer en forelder en oppgave mens barnet huker av, blir avhukingen stående. Før kunne den gamle kopien hos forelderen sette `checked` tilbake. Like endringer på flere rader sendes samlet, for eksempel nytt beløp på alle åpne kopier. Nye uker og oppgaver sendes hele som før.
+- Nye tester i `js/storage.test.js` for det appen sender til `approve_week`, og for at bare det som er endret sendes.
 - Hurtigbufferen er `fugl-v19`, og skriptene hentes som `?v=19`.
 - `schema.sql` må kjøres på nytt i Supabase → SQL Editor. Filen virker også med 1.6.1.
 

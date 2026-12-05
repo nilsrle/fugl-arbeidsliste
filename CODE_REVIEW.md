@@ -85,7 +85,7 @@ Status på funnene:
 | SEC-02 | Barn kan lese de voksnes ntfy-emner og dermed søskens varsler | Tilgangskontroll | Medium | Bekreftet i kode |
 | SEC-03 | Supabase-biblioteket lastes fra esm.sh uten integritetskontroll | Leverandørkjede | Medium | Bekreftet i kode |
 | SEC-04 | Barnas navn og samværsstatus havner i offentlige Actions-logger | Personvern | Medium | Rettet i 1.6.0 |
-| DATA-01 | Forelderens lagring kan overskrive barnets avhuking | Dataintegritet | Medium | Bekreftet i kode |
+| DATA-01 | Forelderens lagring kan overskrive barnets avhuking | Dataintegritet | Medium | Rettet i 1.7.0: bare endrede kolonner sendes for uker og oppgaver |
 | DATA-02 | Godkjenning lagres ikke samlet, så utbetalingen kan mangle | Dataintegritet | Medium | Rettet i 1.7.0: `approve_week` lagrer alt i én transaksjon. |
 | ARC-01 | Reglene for uker og oppgaver finnes både i JavaScript og SQL | Arkitektur | Medium | Bekreftet i kode |
 | PERF-01 | Bilder kopieres inn i hver ukeoppgave, og all historikk lastes hver gang | Ytelse | Medium | Bekreftet i kode |
@@ -332,7 +332,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   ```
   Klienten kaller denne etter at `chores` er lagret, og sender ikke selv instansene for en endret oppgave.
 - **Arbeidsmengde:** M
-- **Status:** Bekreftet i kode. Ikke gjenskapt mot en ekte database.
+- **Status:** Rettet i 1.7.0. `saveCloud` sender bare kolonnene som er endret for `periods` og `chore_instances` som finnes. Testet med falsk klient i `js/storage.test.js`, ikke mot en ekte Supabase.
 
 ### DATA-02 · Godkjenning lagres ikke samlet, så utbetalingen kan mangle
 

@@ -36,6 +36,21 @@ function fakeClient(onUpsert) {
         upsert(rows) {
           return { select: async () => onUpsert(table, rows) };
         },
+        update(patch) {
+          const filters = {};
+          const chain = {
+            in(column, ids) {
+              filters[column] = ids;
+              return chain;
+            },
+            eq(column, value) {
+              filters[column] = value;
+              return chain;
+            },
+            select: async () => onUpsert(table, (filters.id || []).map((id) => ({ id, ...patch }))),
+          };
+          return chain;
+        },
       };
     },
   };
@@ -49,9 +64,10 @@ test("endret beløp blir med i det som skal skrives til Supabase", () => {
   assert.equal(saved.ok, true);
   const plan = planCloudSave(before, after);
   const chore = plan.chores.upserts.find((row) => row.id === "gang");
-  const instance = plan.instances.upserts.find((row) => row.chore_id === "gang" && row.status === "open");
+  const open = before.instances.find((row) => row.choreId === "gang" && row.status === "open");
+  const instance = plan.instances.patches.find((row) => row.id === open.id);
   assert.equal(chore.amount_kr, 15);
-  assert.equal(instance.amount_kr, 15);
+  assert.deepEqual(instance.patch, { amount_kr: 15 });
   assert.equal(planCloudSave(before, structuredClone(before)).chores.upserts.length, 0);
 });
 
@@ -175,12 +191,25 @@ function clientWithDeletes({ left = [], role = "parent", writes = [] } = {}) {
           return { select: async () => ({ data: rows, error: null }) };
         },
         update(row) {
-          return {
+          const filters = {};
+          let where = null;
+          const chain = {
+            in(column, ids) {
+              filters[column] = ids;
+              return chain;
+            },
             eq(column, value) {
-              writes.push({ table, op: "update", row, where: [column, value] });
-              return { select: async () => ({ data: [row], error: null }) };
+              filters[column] = value;
+              where = where || [column, value];
+              return chain;
+            },
+            select: async () => {
+              const ids = Array.isArray(filters.id) ? filters.id : [filters.id];
+              writes.push({ table, op: "update", row, where, ids, family: filters.family_id });
+              return { data: Array.isArray(filters.id) ? ids.map((id) => ({ id, ...row })) : [row], error: null };
             },
           };
+          return chain;
         },
       };
       return api;
@@ -334,10 +363,55 @@ test("godkjenning lagrer utbetalingen før uken og oppgavene", async () => {
   approvePending(after, period.id, "2026-12-02", "2026-12-02T18:00:00Z");
   const writes = [];
   await saveCloud(clientWithDeletes({ writes }), before, after);
-  const order = writes.filter((item) => item.op === "upsert").map((item) => item.table);
+  const order = writes.map((item) => item.table);
   assert.ok(order.includes("payouts"));
+  assert.ok(order.includes("periods"));
   assert.ok(order.indexOf("payouts") < order.indexOf("periods"));
   assert.ok(order.indexOf("payouts") < order.indexOf("chore_instances"));
+});
+
+test("forelderen sender bare det som er endret på uker og oppgaver, så barnets avhuking blir stående", async () => {
+  const before = familyState();
+  const after = structuredClone(before);
+  const gang = after.chores.find((item) => item.id === "gang");
+  upsertChore(after, { ...gang, title: "Rydd gangen", amountKr: 25 });
+  const writes = [];
+  await saveCloud(clientWithDeletes({ writes }), before, after);
+  const open = before.instances.filter((row) => row.choreId === "gang" && row.status === "open").map((row) => row.id);
+  const sent = writes.filter((item) => item.table === "chore_instances");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].op, "update");
+  assert.deepEqual(sent[0].row, { title: "Rydd gangen", amount_kr: 25 });
+  assert.deepEqual(sent[0].ids.slice().sort(), open.slice().sort());
+  assert.equal(sent[0].family, "f-1");
+  assert.ok(!("checked" in sent[0].row) && !("criteria_done" in sent[0].row) && !("status" in sent[0].row));
+
+  // Ulike endringer gir én oppdatering hver. En uke som stenges, sender bare det som er endret.
+  const later = structuredClone(after);
+  const [first, second] = later.instances.filter((row) => row.choreId === "gang" && row.status === "open");
+  first.reviewNote = "Husk skoene";
+  if (second) second.reviewNote = "Husk jakkene";
+  materialize(later, "2027-02-01");
+  const more = [];
+  await saveCloud(clientWithDeletes({ writes: more }), after, later);
+  const updates = more.filter((item) => item.table === "chore_instances" && item.op === "update");
+  assert.ok(updates.some((item) => item.row.review_note === "Husk skoene" && item.ids.length === 1));
+  const weeks = more.filter((item) => item.table === "periods");
+  assert.ok(weeks.length && weeks.every((item) => item.op === "update" && !("picks" in item.row) && !("child_id" in item.row)));
+});
+
+test("en ny uke og et nytt barn sendes hele", () => {
+  const before = familyState();
+  const after = structuredClone(before);
+  upsertChild(after, { id: "ola", name: "Ola" });
+  upsertChore(after, { title: "Rydd rommet", amountKr: 30, childId: "ola" });
+  materialize(after, "2026-12-02");
+  const plan = planCloudSave(before, after);
+  const fresh = plan.periods.upserts.filter((row) => row.child_id === "ola");
+  assert.ok(fresh.length);
+  assert.ok(fresh.every((row) => row.id && row.start_date && row.family_id === "f-1"));
+  assert.ok(plan.instances.upserts.some((row) => row.child_id === "ola" && row.status));
+  assert.ok(!plan.periods.patches.some((item) => item.id.startsWith("ola_")));
 });
 
 test("gammel lagring på telefonen lastes som Fugls", () => {
