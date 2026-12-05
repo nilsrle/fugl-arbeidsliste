@@ -21,6 +21,7 @@ on conflict (id) do nothing;
 -- Kari sender et anbud.
 set role authenticated;
 select test.login('77777777-7777-7777-7777-777777777777');
+select test.accept_invites();
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Kari får rolle');
 select test.throws_with($$select public.child_action('propose_mission', jsonb_build_object(
   'title', ' ', 'problem', 'p', 'solution', 's', 'price_kr', 40))$$,

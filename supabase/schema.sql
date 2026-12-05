@@ -449,14 +449,8 @@ security definer
 set search_path = public
 as $$
 begin
-  if new.email_confirmed_at is null then
-    return new;
-  end if;
-  insert into public.members (user_id, family_id, email, role, display_name, child_id, via)
-  select new.id, allowed.family_id, lower(new.email), allowed.role, allowed.display_name, allowed.child_id, 'email'
-  from public.allowed_emails allowed
-  where lower(allowed.email) = lower(new.email) and allowed.family_id is not null
-  on conflict do nothing;
+  -- Fra 1.11.0 blir ingen med i en familie av seg selv (SEC-06). En e-post i familielisten er en
+  -- invitasjon som må godtas i appen (accept_invite). Triggeren står igjen så den kan kjøres på nytt.
   return new;
 end;
 $$;
@@ -1245,6 +1239,7 @@ as $$
 declare
   user_email text;
   confirmed_at timestamptz;
+  invites jsonb;
 begin
   select lower(email), email_confirmed_at into user_email, confirmed_at
   from auth.users where id = auth.uid();
@@ -1272,23 +1267,33 @@ begin
         select 1 from public.allowed_emails a
         where a.family_id = m.family_id and lower(a.email) = user_email
       );
-  insert into public.members (user_id, family_id, email, role, display_name, child_id, via)
-  select auth.uid(), allowed.family_id, user_email, allowed.role, allowed.display_name, allowed.child_id, 'email'
-  from public.allowed_emails allowed
-  where lower(allowed.email) = user_email
-  on conflict (user_id, family_id) do update
-    set email = excluded.email,
-        role = excluded.role,
-        display_name = excluded.display_name,
-        child_id = excluded.child_id
-    where public.members.via = 'email';
+  -- Medlemskapene som finnes, følger familielisten: rolle, navn og barn.
+  update public.members m
+    set email = user_email, role = a.role, display_name = a.display_name, child_id = a.child_id
+    from public.allowed_emails a
+    where m.user_id = auth.uid() and m.via = 'email'
+      and a.family_id = m.family_id and lower(a.email) = user_email;
+  -- Fra 1.11.0 (SEC-06): står e-posten i familielisten til en familie kontoen ikke er med i, er det en
+  -- invitasjon. Den må godtas med accept_invite. Ingen blir med i en familie uten å ha sagt ja.
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'family_id', a.family_id, 'family_name', f.name, 'role', a.role, 'child_name', coalesce(c.name, '')
+    ) order by f.name, a.family_id), '[]'::jsonb)
+    into invites
+    from public.allowed_emails a
+    join public.families f on f.id = a.family_id
+    left join public.children c on c.id = a.child_id
+    where lower(a.email) = user_email
+      and not exists (select 1 from public.members m where m.user_id = auth.uid() and m.family_id = a.family_id);
   if not exists (select 1 from public.members where user_id = auth.uid()) then
     return jsonb_build_object(
       'ok', false,
-      'message', format('E-posten %s ligger ikke i familielisten, så kontoen fikk ingen rolle.', user_email)
+      'invites', invites,
+      'message', case when jsonb_array_length(invites) > 0
+        then 'Du er invitert til en familie. Velg om du vil bli med.'
+        else format('E-posten %s ligger ikke i familielisten, så kontoen fikk ingen rolle.', user_email) end
     );
   end if;
-  return jsonb_build_object('ok', true);
+  return jsonb_build_object('ok', true, 'invites', invites);
 end;
 $$;
 
@@ -1330,6 +1335,10 @@ as $$
 begin
   if auth.uid() is null then
     return coalesce(new, old);
+  end if;
+  -- delete_family sletter alle kontoene, også sin egen.
+  if tg_op = 'DELETE' and coalesce(current_setting('fugl.delete_family', true), '') = old.family_id then
+    return old;
   end if;
   if tg_op = 'UPDATE' and new.role = old.role and lower(new.email) = lower(old.email) then
     return new;
@@ -2424,6 +2433,180 @@ begin
 end;
 $$;
 
+-- Godta en invitasjon (fra 1.11.0, SEC-06). E-posten må være bekreftet og stå i familielisten.
+create or replace function public.accept_invite(p_family text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  user_email text;
+  confirmed timestamptz;
+  invite public.allowed_emails%rowtype;
+begin
+  if uid is null then
+    raise exception 'logg inn først';
+  end if;
+  select lower(email), email_confirmed_at into user_email, confirmed from auth.users where id = uid;
+  if coalesce(user_email, '') = '' or confirmed is null then
+    raise exception 'logg inn med en bekreftet e-post for å godta invitasjonen';
+  end if;
+  select * into invite from public.allowed_emails where family_id = p_family and lower(email) = user_email;
+  if invite.family_id is null then
+    raise exception 'fant ikke invitasjonen. Den kan være trukket tilbake';
+  end if;
+  insert into public.members (user_id, family_id, email, role, display_name, child_id, via)
+    values (uid, p_family, user_email, invite.role, invite.display_name, invite.child_id, 'email')
+    on conflict (user_id, family_id) do nothing;
+  return jsonb_build_object('family_id', p_family, 'role', invite.role);
+end;
+$$;
+
+-- Si nei takk til en invitasjon. E-posten fjernes fra familielisten, så forelderen ser at den er borte.
+create or replace function public.decline_invite(p_family text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  user_email text;
+  confirmed timestamptz;
+begin
+  if uid is null then
+    raise exception 'logg inn først';
+  end if;
+  select lower(email), email_confirmed_at into user_email, confirmed from auth.users where id = uid;
+  if coalesce(user_email, '') = '' or confirmed is null then
+    raise exception 'logg inn med en bekreftet e-post for å svare på invitasjonen';
+  end if;
+  if exists (select 1 from public.members where user_id = uid and family_id = p_family) then
+    raise exception 'du er allerede med i familien. Be en forelder fjerne kontoen';
+  end if;
+  perform set_config('fugl.quiet_removal', 'on', true);
+  delete from public.allowed_emails where family_id = p_family and lower(email) = user_email;
+  if not found then
+    raise exception 'fant ikke invitasjonen';
+  end if;
+  perform set_config('fugl.quiet_removal', '', true);
+end;
+$$;
+
+-- De voksne får varsel når en forelder fjernes eller blir gjort til barn (SEC-06). Navnet sendes,
+-- ikke e-posten. Ikke når hele familien slettes, eller når den inviterte selv sier nei takk.
+create or replace function public.notify_parent_removed()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  fam_name text;
+  removed text := coalesce(nullif(btrim(old.display_name), ''), 'En forelder');
+  remover text;
+begin
+  if old.role <> 'parent' or auth.uid() is null then
+    return null;
+  end if;
+  if tg_op = 'UPDATE' and new.role = 'parent' then
+    return null;
+  end if;
+  if coalesce(current_setting('fugl.delete_family', true), '') = old.family_id
+    or coalesce(current_setting('fugl.quiet_removal', true), '') = 'on' then
+    return null;
+  end if;
+  select name into fam_name from public.families where id = old.family_id;
+  if fam_name is null then
+    return null;
+  end if;
+  select nullif(btrim(display_name), '') into remover
+    from public.members where user_id = auth.uid() and family_id = old.family_id;
+  perform public.send_ntfy(
+    array(
+      select a.ntfy_topic from public.adults a
+      where a.family_id = old.family_id and a.ntfy_topic <> ''
+      order by a.position, a.id
+    ),
+    'En forelder er fjernet',
+    format('%s er ikke lenger forelder i %s.%s Var det ikke meningen, legg e-posten inn igjen under Mer → Konto og personvern.',
+      removed, fam_name, case when remover is null then '' else format(' Endret av %s.', remover) end),
+    'warning'
+  );
+  return null;
+end;
+$$;
+
+drop trigger if exists notify_parent_removed on public.allowed_emails;
+create trigger notify_parent_removed
+  after update of role or delete on public.allowed_emails
+  for each row execute function public.notify_parent_removed();
+
+-- Slett et barn med alt som er barnets (fra 1.11.0). Bare en forelder. Det siste barnet slettes ikke:
+-- da slettes hele familien. En felles oppgave barnet hadde tatt i en uke som ikke er stengt, blir
+-- ledig for søsknene igjen.
+create or replace function public.delete_child(p_family text, p_child text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_parent(p_family) then
+    raise exception 'bare en forelder kan slette et barn';
+  end if;
+  if p_child is null or public.child_family(p_child) is distinct from p_family then
+    raise exception 'fant ikke barnet';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('fugl-slett|' || p_family));
+  if (select count(*) from public.children where family_id = p_family) < 2 then
+    raise exception 'familien må ha minst ett barn. Slett hele familien i stedet';
+  end if;
+  update public.chore_instances o
+    set status = case when op.closed or o.status <> 'taken' then o.status else 'open' end, taken_by = null
+    from public.periods op
+    where op.id = o.period_id and o.family_id = p_family and o.taken_by = p_child and o.child_id <> p_child;
+  delete from public.chore_instances
+    where child_id = p_child or period_id in (select id from public.periods where child_id = p_child);
+  delete from public.missions where child_id = p_child;
+  delete from public.payouts where child_id = p_child;
+  delete from public.duty_checks where child_id = p_child;
+  delete from public.reminder_log where child_id = p_child;
+  delete from public.periods where child_id = p_child;
+  delete from public.chores where child_id = p_child;
+  delete from public.duties where child_id = p_child;
+  delete from public.allowed_emails where family_id = p_family and child_id = p_child;
+  delete from public.members where family_id = p_family and child_id = p_child;
+  delete from public.children where id = p_child;
+end;
+$$;
+
+-- Slett hele familien (fra 1.11.0). Bare en forelder, og navnet må skrives for å bekrefte.
+-- Alt med family_id slettes med familien (on delete cascade). Kontoene i Supabase Auth blir stående.
+create or replace function public.delete_family(p_family text, p_name text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  fam_name text;
+begin
+  if not public.is_parent(p_family) then
+    raise exception 'bare en forelder kan slette familien';
+  end if;
+  select name into fam_name from public.families where id = p_family;
+  if lower(btrim(coalesce(p_name, ''))) is distinct from lower(btrim(fam_name)) then
+    raise exception 'skriv navnet på familien nøyaktig slik det står, for å slette den';
+  end if;
+  perform set_config('fugl.delete_family', p_family, true);
+  delete from public.families where id = p_family;
+  perform set_config('fugl.delete_family', '', true);
+end;
+$$;
+
 -- Postgres lar alle (public) kalle nye funksjoner, og Supabase gir i tillegg anon rett til dem.
 -- Ingen av disse skal kunne kalles uten innlogging. Triggerfunksjonene kan ikke kalles direkte.
 revoke execute on function public.member_role() from public, anon;
@@ -2449,6 +2632,10 @@ revoke execute on function public.create_family(text, text, text) from public, a
 revoke execute on function public.create_join_code(text, text, text) from public, anon;
 revoke execute on function public.redeem_code(text) from public, anon;
 revoke execute on function public.remove_code_member(text, uuid) from public, anon;
+revoke execute on function public.accept_invite(text) from public, anon;
+revoke execute on function public.decline_invite(text) from public, anon;
+revoke execute on function public.delete_child(text, text) from public, anon;
+revoke execute on function public.delete_family(text, text) from public, anon;
 revoke execute on function public.set_my_reminder(int, int, text) from public, anon;
 revoke execute on function public.claim_membership() from public, anon;
 revoke execute on function public.maintain_periods() from public, anon;
@@ -2469,12 +2656,16 @@ grant execute on function public.create_family(text, text, text) to authenticate
 grant execute on function public.create_join_code(text, text, text) to authenticated;
 grant execute on function public.redeem_code(text) to authenticated;
 grant execute on function public.remove_code_member(text, uuid) to authenticated;
+grant execute on function public.accept_invite(text) to authenticated;
+grant execute on function public.decline_invite(text) to authenticated;
+grant execute on function public.delete_child(text, text) to authenticated;
+grant execute on function public.delete_family(text, text) to authenticated;
 -- Kodene og forsøkene er bare for funksjonene over.
 revoke all on public.join_codes, public.code_attempts from anon, authenticated;
 
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
 -- notify sier om pg_net finnes, så foreldrene får beskjed hvis varslene fra databasen ikke kan sendes.
 insert into public.schema_version (id, version, notify)
-  values (true, '1.10.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
+  values (true, '1.11.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
   on conflict (id) do update set version = excluded.version, notify = excluded.notify, updated_at = now();
 

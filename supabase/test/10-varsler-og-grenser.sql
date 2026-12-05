@@ -43,6 +43,7 @@ select test.logout();
 -- Lea sender inn uken. Varselet går til de voksne med emne, fra databasen.
 set role authenticated;
 select test.login('bbbbbbbb-0000-0000-0000-000000000006');
+select test.accept_invites();
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Lea får rolle');
 select public.child_action('maintain', '{}'::jsonb);
 select test.ok((select count(*) from public.adults) = 0, 'Lea ser ikke de voksne og emnene deres');
@@ -174,6 +175,7 @@ select test.logout();
 -- Forelderen ser emnene. Store rader og for mange rader avvises.
 set role authenticated;
 select test.login('bbbbbbbb-0000-0000-0000-000000000016');
+select test.accept_invites();
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Far får rolle');
 select test.ok((select array_agg(ntfy_topic order by position) from public.adults) = array['vik-mor', 'vik-far', ''], 'Far ser emnene til de voksne');
 select test.throws($$select public.send_ntfy(array['vik-mor'], 'Juks', 'Juks', '')$$, 'Far kaller send_ntfy');
