@@ -72,7 +72,6 @@ export function nestMarkup(coins) {
       <ellipse cx="112" cy="74" rx="64" ry="16" fill="#C9844A"/>
       <path d="M40 74c10 20 150 22 148-4-20 16-120 16-148 4z" fill="#A86B3C"/>
       ${coinSvg}
-      ${coins === 0 ? `<text x="112" y="70" text-anchor="middle" font-size="13" font-family="Nunito, sans-serif" fill="#8A5A12">tomt reir</text>` : ""}
     </svg>
   `;
 }

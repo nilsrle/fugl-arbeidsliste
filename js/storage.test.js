@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveMission, blankState, counterMission, deleteChore, materialize, proposeMission, removeAdult, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
+import { approveMission, approvePending, blankState, counterMission, deleteChore, materialize, proposeMission, removeAdult, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
 import { stateFromTables, tablesFromState } from "./map.js";
 import { explainSaveError, hydrate, loadCloud, missingChoreAmount, outdatedDatabase, planCloudSave, readAllPages, saveCloud, selectAll } from "./storage.js";
 
@@ -286,6 +286,24 @@ test("nye barn lagres før oppgavene som hører til dem", async () => {
   await saveCloud(clientWithDeletes({ writes }), before, after);
   const order = writes.filter((item) => item.op === "upsert").map((item) => item.table);
   assert.ok(order.indexOf("children") < order.indexOf("chores"));
+});
+
+test("godkjenning lagrer utbetalingen før uken og oppgavene", async () => {
+  const before = familyState();
+  const period = Object.values(before.periods).find((item) => item.childId === "fugl");
+  // Tre godkjente gir bonus, så uken endres også.
+  for (const item of before.instances.filter((row) => row.periodId === period.id).slice(0, 3)) {
+    toggleInstance(before, item.id, "2026-12-02");
+  }
+  submitWeek(before, period.id, "2026-12-02");
+  const after = structuredClone(before);
+  approvePending(after, period.id, "2026-12-02", "2026-12-02T18:00:00Z");
+  const writes = [];
+  await saveCloud(clientWithDeletes({ writes }), before, after);
+  const order = writes.filter((item) => item.op === "upsert").map((item) => item.table);
+  assert.ok(order.includes("payouts"));
+  assert.ok(order.indexOf("payouts") < order.indexOf("periods"));
+  assert.ok(order.indexOf("payouts") < order.indexOf("chore_instances"));
 });
 
 test("gammel lagring på telefonen lastes som Fugls", () => {

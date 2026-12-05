@@ -25,10 +25,11 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 - «Fullfør uke» krever minst én avhuket oppgave. Avhukede blir `pending`. Uavhukede blir `missed` og gir 0 kr. De flyttes ikke til neste uke.
 - Tar perioden slutt uten innsending, blir åpne oppgaver `missed`, også om de var huket av.
 - Neste periode bygges på nytt fra katalogen. Ingen carry-over.
+- En forelder sender én oppgave tilbake om gangen, med en beskjed til den oppgaven (`sendBack` med én id). Resten godkjennes samlet (`approvePending`). En valgfri takk (høyst `THANKS_MAX` = 200 tegn) lagres på utbetalingen, ikke på uken, og sendes ikke i varsler.
 - Beløp på noe som er sendt inn, godkjent eller stengt, endres ikke når katalogen endres. Åpne rader oppdateres med en gang.
 - Samvær er per barn. Fugl: ankerdato `2026-11-27`, `stayDays` 7, `cycleDays` 14. Aktiv uke er fra og med ankomstdag til og med avreisedag. 2. desember 2026 ligger i uken 27. november–4. desember. Neste aktive uke er 11.–18. desember. Søsken kan ha en annen plan, og to barn kan ha uke fra samme dag.
 - Hverdagsplikter gir ikke penger og teller ikke på Fullfør uke. Avhukingen gjelder den dagen.
-- To oppgaver med samme navn er to rader, vist som (1/2) og (2/2). «En gang til» lager en kopi.
+- To oppgaver med samme navn er to rader, vist som (1/2) og (2/2). «Lag en kopi» i oppgaveskjemaet lager en kopi og åpner den.
 
 ## Flere familier
 
@@ -90,13 +91,13 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `js/app.js` | Oppstart, innlogging, hendelser, `persist`, `childDo`, `activeChild`, service worker, `beforeinstallprompt`. `unsavedInput` sier om noe er skrevet i et skjema uten å være sendt. Da lastes siden ikke på nytt. |
 | `js/logic.js` | Rene regler: barn, uker, beløp, bonus, streak, lommebok (`walletFor`), ikoner (`guessIcon`, `choreIcon`, `instanceIcon`), felles oppgaver, egne oppdrag, innsending, påminnelse, flytting av gamle data (`upgradeLegacyState`), og om installasjonsvalget skal vises (`installOffer`). |
 | `js/logic.test.js` | Tester for `js/logic.js`. |
-| `js/render.js` | HTML for barn (oppgaverader, lommebok), forelder, ikonvalg, barnevelger, barneskjema, anbud (barnets fane Oppdrag og «Anbud» under Godkjenn), innlogging og avvist konto. |
+| `js/render.js` | HTML for barn (oppgaverader, lommebok, frist, feiring med takk), forelder (ett kort per barn, Godkjenn med «Send tilbake» per rad og «Å betale», Mer i fire deler), ikonvalg, barneskjema, anbud (barnets fane Oppdrag og «Anbud» under Godkjenn), innlogging og avvist konto. |
 | `js/storage.js` | `localStorage`, `loadCloud` og `saveCloud` for familien som er åpen, `familyRole`, feiltekst når skriving avvises. `selectAll` og `readAllPages` leser en tabell side for side. |
-| `js/storage.test.js` | Tester at endret beløp er med i skriveplanen, at avvist svar kaster, at barn og anbud kommer likt tilbake og lagres i riktig rekkefølge, at lesingen får med alle radene når databasen gir færre per svar, og at familien følger med i alt som leses, lagres og slettes. |
+| `js/storage.test.js` | Tester at endret beløp er med i skriveplanen, at avvist svar kaster, at barn og anbud kommer likt tilbake og lagres i riktig rekkefølge, at en godkjenning lagrer utbetalingen før uken og oppgavene, at lesingen får med alle radene når databasen gir færre per svar, og at familien følger med i alt som leses, lagres og slettes. |
 | `js/map.js` | Tilstand ↔ database-rader. Med `state.familyId` får hver rad `family_id`, og innstillingene og familiens navn blir familiens rad i `families`. De voksne blir rader i `adults`. |
 | `js/bird.js` | SVG for fuglen. |
 | `js/notify.js` | POST til ntfy.sh. |
-| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Bare en sideåpning får forsiden som reserve, aldri et skript eller stilark. Cache `fugl-v17`. |
+| `sw.js` | Nettverk først med `cache: no-cache`, deretter lokal kopi hvis telefonen er offline. Bare en sideåpning får forsiden som reserve, aldri et skript eller stilark. Cache `fugl-v18`. |
 | `manifest.webmanifest`, `icons/` | PWA-ikoner. `start_url` og `scope` er `./`, så de virker under `/fugl-arbeidsliste/`. Ikke bruk `/`. |
 | `supabase/schema.sql` | Tabeller, RLS, triggere (også `guard_family`, `guard_mission` og `guard_own_account`), `claim_membership`, `child_action`, `maintain_periods`, `place_missions`, `is_member`, `is_parent`, `family_role`, `my_child_id`, `sees_child`, `shared_claimer`, `apply_checked`, flyttingen fra ett barn til flere og flyttingen til familien `f-1`. Kan kjøres på nytt uten å endre familiens data. Standardoppgaver og eksempeladresser legges bare inn første gang. |
 | `supabase/test/supabase.sql` | Det Supabase har fra før (rollene `anon`, `authenticated`, `service_role`, `auth.users`, `auth.uid()`), pluss testhjelperne `test.ok`, `test.throws`, `test.throws_with`, `test.login` og `test.logout`. Kjøres bare i testene. |
@@ -110,10 +111,10 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `supabase/test/migrering/` | `01-gammel.sql` legger inn data og kontoer slik 1.0.12 hadde dem. `02-sjekk.sql` sjekker at alt er blitt Fugls og familien `f-1` etter at den nye `schema.sql` er kjørt. |
 | `supabase/test/99-etter-ny-kjoring.sql` | Kjøres etter at `schema.sql` er kjørt på nytt oppå data. Sjekker at ingenting er tilbakestilt. |
 | `scripts/test-db.sh` | Lager databasen `fugl_test`, kjører `schema.sql` to ganger, testene, `schema.sql` igjen og `*etter-ny-kjoring*`. Deretter `fugl_migrering`: 1.0.12, gamle data, ny `schema.sql` og `migrering/02-sjekk.sql`, to ganger. Sletter databasene. |
-| `scripts/remind.mjs` | Påminnelse fra GitHub Actions, én per barn i hver familie. Bruker service role bare her, aldri i nettleseren. Skriver `::warning::` når hemmelighetene mangler. Leser tabellene side for side med `readAllPages` og deler radene opp etter `family_id`. |
-| `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`, etter at `npm test` har gått gjennom. Opplasting og publisering er to jobber i samme kjøring. Bare publiseringsjobben har `pages: write` og `id-token: write`. Dette er den eneste publiseringen. |
-| `.github/workflows/reminder.yml` | Kjører `scripts/remind.mjs` 17 og 47 minutter over hver time. To kjøringer går aldri samtidig (`concurrency: reminder`). |
-| `.github/workflows/test.yml` | `npm test` og `npm run test:db` mot en Postgres 16-tjeneste, ved push til `main` og i pull requests. |
+| `scripts/remind.mjs` | Påminnelse fra GitHub Actions, én per barn i hver familie. Bruker service role bare her, aldri i nettleseren. Mangler hemmelighetene, feiler en planlagt kjøring med `::error::`, og en manuell kjøring skriver `::warning::`. Loggen har bare antall, aldri barnas navn. Leser tabellene side for side med `readAllPages` og deler radene opp etter `family_id`. |
+| `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`, etter at `npm test` og `npm run test:db` har gått gjennom. Opplasting og publisering er to jobber i samme kjøring. Bare publiseringsjobben har `pages: write` og `id-token: write`. Dette er den eneste publiseringen. |
+| `.github/workflows/reminder.yml` | Kjører `scripts/remind.mjs` 17 og 47 minutter over hver time. To kjøringer går aldri samtidig (`concurrency: reminder`). Har bare `contents: read`. |
+| `.github/workflows/test.yml` | `npm test` og `npm run test:db` mot en Postgres 16-tjeneste, ved push til `main` og i pull requests. `checkout` og `setup-node` er låst til commit-SHA i alle arbeidsflytene. |
 | `docs/diagnose.sql` | Spørringer Nils kan kjøre i SQL Editor for å se e-post, user_id, roller og beløp. |
 
 ## Dataflyt
@@ -123,9 +124,10 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 3. Klikk og skjema går til `commit`. Den endrer tilstanden i `js/logic.js` og kaller `persist`.
 4. Barnet i skyen er `child_id` i medlemskapet, og kaller `childDo` → `child_action` med `child_id` i `payload`. Deretter leses tilstanden på nytt. Feiler handlingen, leses den også på nytt, og meldingen vises.
 5. `activeChild()` er barnekontoens barn, ellers barnet som er valgt (`ui.childId`, lagret som `fugl-barn`), ellers det første.
-6. Realtime kan laste på nytt, men ikke mens en lagring pågår, skjemaet er åpent, noe er skrevet i et skjema uten å være sendt, eller like etter en vellykket lagring. Listen lastes også på nytt når appen kommer tilbake i forgrunnen, og når datoen har skiftet siden sist den ble lastet. Da lagres en ny uke fra databasen, ikke bare på skjermen. Feiler lagringen, vises det forrige beløpet igjen.
+6. Realtime lytter bare på familien som er åpen (`subscribeFamily` i `app.js`, en kanal `fugl-{familie}` med filteret `family_id=eq.…`, og `id=eq.…` for `families`). Kanalen byttes når familien byttes, og fjernes ved utlogging. `allowed_emails`, `members` og `settings` er ikke i sanntid, fordi Postgres sender primærnøkkelen ved sletting uten å sjekke RLS. Realtime kan laste på nytt, men ikke mens en lagring pågår, skjemaet er åpent, noe er skrevet i et skjema uten å være sendt, eller like etter en vellykket lagring. Listen lastes også på nytt når appen kommer tilbake i forgrunnen, og når datoen har skiftet siden sist den ble lastet. Da lagres en ny uke fra databasen, ikke bare på skjermen. Feiler lagringen, vises det forrige beløpet igjen.
    En ny service worker laster siden på nytt, men ikke når noe er skrevet uten å være sendt, eller et anbud ikke kom frem.
-7. `renderApp` tegner på nytt. Barnets fane er `oppgaver`, `oppdrag` eller `meg`. Forelder har `oppgaver`, `godkjenning`, `penger`, `uker`, `mer`. Oppgaver, Penger og Uker viser barnet som er valgt. Godkjenning og Mer gjelder hele familien.
+7. `renderApp` tegner på nytt. `render()` husker elementet som hadde fokus (`focusKey`: `id`, eller `data-action` med `data-id`, `data-tab` og de andre nøklene) og setter fokus tilbake etterpå (`restoreFocus`), så tastatur og skjermleser ikke havner øverst. Barnets fane er `oppgaver`, `oppdrag` eller `meg`. Forelder har `oppgaver`, `godkjenning`, `penger`, `uker`, `mer`. Oppgaver, Penger og Uker viser barnet som er valgt. Godkjenning og Mer gjelder hele familien. Feilmeldinger har `role="alert"`, andre meldinger `role="status"`, aktiv fane `aria-current="page"`, og innholdet ligger i `<main>`.
+8. `saveCloud` lagrer utbetalingene før ukene og oppgavene i uken. Feiler noe midt i, finnes utbetalingen allerede, og neste godkjenning lager samme id (`payoutId`), så ingenting betales to ganger.
 
 ## Supabase, kort
 
@@ -141,13 +143,23 @@ Detaljene står i `docs/arkitektur.md`.
 
 ## Barnets skjerm
 
-- Oppgaver: samme topp som Meg, med ikon, «Hei, {navn}» og fuglen. Trykk på fuglen sier «Du er en fugl!». Under det kommer det kompakte ukesbanneret, «X av Y gjort» med en `<progress>`, gjøremålene, eventuelle valg, hverdagsplikter uten forklaringstekst, og «Fullfør uke».
-- Hver oppgave er én rad (`choreRow`): avhuking, ikon, navn, en linje under (punkter, «Ditt område», «Felles», beløp når den venter eller er godkjent) og beløp eller status. Trykk på raden folder ut punktene, «Slik gjør du det» og «Velg bort» (`ui.expandedId`, én rad om gangen). En beskjed fra en forelder står alltid synlig. Pilene opp og ned vises bare i «Endre rekkefølge» (`ui.reorder`), og da er avhukingen skjult.
-- Oppdrag: motbud å svare på, skjemaet «Nytt anbud» med forklaringen bak «?», og «Dine anbud». Teksten i skjemaet blir stående hvis sendingen feiler (`ui.missionDraft`). Prikken på fanen viser motbud som venter.
-- Meg: lommeboken (`walletCard`: til gode, utbetalt hittil, tjent denne eller forrige uke, i måneden og totalt, og hva som venter på godkjenning), streak, fuglen og antrekk, reir, «Utbetalinger» (de 10 siste), «Slik virker uken» (det som gjelder denne uken, reglene bak «?»), påminnelse, installasjonsvalget, og hvem som er innlogget.
+- Oppgaver: «Hei, {navn}» og én fugl (`childHeader`). Trykk på fuglen sier «Du er en fugl!». Under det kommer det kompakte ukesbanneret med siste dag (`deadlineText`: «Siste dag i dag», «Siste dag i morgen» eller «Siste dag fredag, om 2 dager», og «Uken er sendt inn» når den er stengt), kroner og antall (`weekProgress`: «150 av 370 kr» og «2 av 7 gjort», stolpen fylles etter kroner), gjøremålene, eventuelle valg, hverdagsplikter uten forklaringstekst, og knappen fra `submitButton`. Er noe ikke huket av, sier den «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». Er alt huket av, «Fullfør uke · 370 kr».
+- Hver oppgave er én rad (`choreRow`): avhuking, ikon, navn, en linje under (punkter, «Ditt område», «Felles», beløp når den venter eller er godkjent) og beløp eller status. «Venter» er blå (`pill wait`). Rødt brukes ikke for noe som bare venter. Trykk på raden folder ut punktene, «Slik gjør du det» og «Velg bort» (`ui.expandedId`, én rad om gangen). En beskjed fra en forelder står alltid synlig. Pilene opp og ned vises bare i «Endre rekkefølge» (`ui.reorder`), og da er avhukingen skjult.
+- Oppdrag: motbud å svare på, skjemaet «Nytt anbud» med forklaringen bak «?», tre eksempler før det første anbudet, og «Dine anbud». Teksten i skjemaet blir stående hvis sendingen feiler (`ui.missionDraft`). Prikken på fanen viser motbud som venter.
+- Meg: fuglen med neste antrekk, uker på rad og bonusen øverst. Før første hele uke står «Første hele uke gir fuglen et nytt antrekk: Sløyfe.», ikke «0 uker på rad». Så lommeboken (`walletCard`: til gode, utbetalt hittil, tjent denne eller forrige uke, i måneden og totalt, og hva som venter på godkjenning), reiret med en tekst om hva det betyr, «Utbetalinger» (de 10 siste), «Slik virker uken» (det som gjelder denne uken, reglene bak «?»), påminnelse, installasjonsvalget, hvem som er innlogget og «Logg ut».
+- Feiringen «Godkjent! Du fikk X kr.» vises én gang per utbetaling (`maybeCelebrateApproval`, `fugl-sett-utbetaling` i `localStorage`), neste gang barnet åpner appen innen sju dager, også i prøvemodus. Har forelderen skrevet en takk (`payouts.thanks`), står den i feiringen, og feiringen lukkes bare med «Hurra».
 - Lange forklaringer ligger bak en «?» ved overskriften (`helpTitle` og `helpBox` i `js/render.js`). Det gjelder «Nytt anbud», «Slik virker uken», og hos forelderen Oppgaver, Hverdagsplikter, Ukeplan, Barna, Varsling med ntfy og Kontoer. `data-action="help"` viser og skjuler boksen i `app.js` uten `render()`, så tekst i et skjema blir stående. `ui.helpOpen` husker hvilke som er åpne. Skriv nye forklaringer på samme måte, og la det som gjelder akkurat nå, stå synlig.
 - Ikonet til en oppgave er `chores.icon`, et av `CHORE_ICONS`. Tomt betyr at `guessIcon` gjetter fra navnet. Et oppdrag har alltid `MISSION_ICON`. Bruk `choreIcon` og `instanceIcon`, ikke `chore.icon` direkte.
-- Fanene ligger `position: fixed` nederst, tre store knapper. Easter egg er snakkeboblen «Du er en fugl!» på fugleikonet under Meg.
+- Fanene ligger `position: fixed` nederst, tre store knapper. Easter egg er snakkeboblen «Du er en fugl!» på fuglen i toppen.
+- Hjelpetekst og undertekst er minst 16 px på barnets sider. Knapper med hvit tekst bruker `--coral-strong` (`#c23f26`), og fokusrammen har samme farge.
+
+## Forelderens skjerm
+
+- Toppen har familiens navn og «Forelder». Under ligger ett kort per barn (`childCards`): hos dere eller ikke, siste dag, «2 av 7 gjort», hvor mange som venter og hva barnet har til gode. Med flere barn er kortene barnevelgeren (`data-action="pick-child"`).
+- Oppgaver: radene har ikon, navn, merkelapper (Felles, Eget område, valggruppe), beløp og en blyant. Pilene vises bare i «Endre rekkefølge» (`ui.reorder`). Skjemaet har navn, beløp, hvem og «ferdig når» øverst, og resten under «Flere valg». «Lag en kopi» står i skjemaet.
+- Godkjenn: én rad per oppgave som venter, med punktene barnet huket av. Alt er godkjent som standard. «Send tilbake» (eller «Avvis» når uken er over) er en `<details>` på raden med en beskjed til akkurat den oppgaven (`data-action="send-back-one"`). Skjemaet `approve` har en valgfri takk og knappen «Godkjenn N · X kr» fra `approvalPreview`. Har noen skrevet en beskjed uten å sende den, spør appen før alt godkjennes. Under står «Å betale» med «Marker som betalt».
+- Mer: Familien (navn og voksne), Barna, Varsler (hvem som får varsler, standard påminnelse, «Send testvarsel», og emnene under «Avansert») og Konto og personvern. Familien og Varsler er to skjemaer `save-settings`. Felt som ikke står i skjemaet, beholdes (`readFamily`, `readSettings`). Bonusen ligger under «Flere valg» i barneskjemaet.
+- Prøvemodus er en smal gul stripe med rollebytte.
 
 ## Kjøre og teste
 
@@ -175,6 +187,9 @@ Push til `main` kjører `.github/workflows/pages.yml`, som laster opp rotmappen.
 - Et barn skal ikke kunne lese eller endre et søskens oppgaver, uker, plikter, penger eller anbud. `supabase/test/03-flere-barn.sql` og `04-oppdrag.sql` sjekker det.
 - Et barn skal ikke kunne godkjenne sitt eget anbud eller sette beløpet på et oppdrag.
 - Ingen RPC skal kunne kalles av `anon`. Databasetestene sjekker det.
+- Tabeller med e-post eller kontoer skal ikke inn i `supabase_realtime`. Slettinger der filtreres ikke av RLS. `01-tilgang.sql` sjekker det.
+- Loggen fra `scripts/remind.mjs` er offentlig i et offentlig repo. Skriv bare antall, aldri navn eller emner.
+- En takk fra forelderen sendes aldri i et varsel. Den står bare i appen.
 
 ## Når du endrer oppførsel
 

@@ -23,6 +23,7 @@ import {
   MISSION_ICON,
   walletFor,
   approvePending,
+  approvalPreview,
   birdProgress,
   blankState,
   deleteChore,
@@ -129,6 +130,52 @@ test("bonus når X oppgaver er godkjent i perioden, uten streak-penger", () => {
   const again = approvePending(state, "fugl_2026-12-11", "2026-12-15");
   assert.equal(again.ok, false);
   assert.equal(state.payouts.length, 1);
+});
+
+test("Godkjenn-knappen viser antall, beløp og bonus før forelderen trykker", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  for (const instance of state.instances) toggleInstance(state, instance.id);
+  assert.equal(submitWeek(state, "fugl_2026-12-11", "2026-12-15").ok, true);
+  const preview = approvalPreview(state, "fugl_2026-12-11");
+  assert.equal(preview.count, 7);
+  assert.equal(preview.choreKr, 370);
+  assert.equal(preview.bonusKr, 50);
+  assert.equal(preview.amountKr, 420);
+  const approved = approvePending(state, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z");
+  assert.equal(approved.payout.amountKr, preview.amountKr);
+  assert.equal(approved.payout.payer, preview.payer);
+  assert.equal(approvalPreview(state, "fugl_2026-12-11").count, 0);
+  assert.equal(approvalPreview(state, "fugl_2026-12-11").amountKr, 0);
+});
+
+test("takken fra forelderen lagres på utbetalingen, trimmet og kort", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  toggleInstance(state, task(state, "bad").id);
+  submitWeek(state, "fugl_2026-12-11", "2026-12-15");
+  const approved = approvePending(state, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z", `  ${"Takk! ".repeat(60)}  `);
+  assert.equal(approved.payout.thanks.length, 200);
+  assert.ok(approved.payout.thanks.startsWith("Takk!"));
+  const other = materialize(blankState(), "2026-12-15");
+  toggleInstance(other, task(other, "bad").id);
+  submitWeek(other, "fugl_2026-12-11", "2026-12-15");
+  assert.equal(approvePending(other, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z", "   ").payout.thanks, null);
+});
+
+test("én oppgave kan sendes tilbake med sin egen beskjed, resten godkjennes", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  const bath = task(state, "bad");
+  const shoes = task(state, "gang");
+  toggleInstance(state, bath.id);
+  toggleInstance(state, shoes.id);
+  submitWeek(state, "fugl_2026-12-11", "2026-12-15");
+  assert.equal(sendBack(state, "fugl_2026-12-11", [bath.id], "Speilet er ikke klart.", "2026-12-15").ok, true);
+  assert.equal(bath.status, "open");
+  assert.equal(bath.reviewNote, "Speilet er ikke klart.");
+  assert.equal(shoes.status, "pending");
+  assert.equal(approvalPreview(state, "fugl_2026-12-11").count, 1);
+  const approved = approvePending(state, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z");
+  assert.equal(approved.payout.choreKr, shoes.amountKr);
+  assert.equal(bath.status, "open");
 });
 
 test("uferdig oppgave stenges og neste uke starter på nytt", () => {

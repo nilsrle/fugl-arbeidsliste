@@ -8,9 +8,11 @@ const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const force = process.env.FORCE === "1";
 
 if (!url || !key) {
-  // ::warning:: vises som et gult varsel på kjøringen i GitHub Actions.
-  console.log("::warning::SUPABASE_URL eller SUPABASE_SERVICE_ROLE_KEY mangler under Settings → Secrets and variables → Actions. Ingen påminnelse er sendt.");
-  process.exit(0);
+  // En planlagt kjøring uten hemmeligheter skal bli rød, så ingen tror at påminnelsen virker.
+  // Startet for hånd (eller lokalt) er det bare en advarsel.
+  const scheduled = process.env.GITHUB_EVENT_NAME === "schedule";
+  console.log(`::${scheduled ? "error" : "warning"}::SUPABASE_URL eller SUPABASE_SERVICE_ROLE_KEY mangler under Settings → Secrets and variables → Actions. Ingen påminnelse er sendt.`);
+  process.exit(scheduled ? 1 : 0);
 }
 
 async function rest(path, options = {}) {
@@ -72,8 +74,10 @@ if (!families.length) {
 const now = new Date();
 const today = osloToday(now);
 const hour = osloHour(now);
-let failed = false;
 let childCount = 0;
+// Repoet er offentlig, og loggen fra Actions kan leses av alle. Loggen har derfor bare tall:
+// aldri navn, id-er eller hvorfor et barn ikke fikk påminnelse (det sier hvor barnet bor).
+const counts = { sent: 0, tests: 0, skipped: 0, failed: 0 };
 
 // Hver familie har sine egne barn, oppgaver og emner. Radene deles opp etter family_id.
 const inFamily = (list, familyId) => list.filter((row) => row.family_id === familyId);
@@ -98,17 +102,18 @@ for (const family of families) {
   for (const child of state.children) {
     const plan = reminderPlan(state, child.id, today, hour, weekdayOf(today), force);
     if (!plan.send) {
-      console.log(`${child.name}: ingen påminnelse (${plan.reason}).`);
+      counts.skipped += 1;
       continue;
     }
     const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "alarm_clock" });
     if (!sent) {
-      console.error(`${child.name}: ntfy svarte ikke på alle emnene. Dagen er ikke merket, så neste kjøring kan prøve igjen.`);
-      failed = true;
+      // Dagen er ikke merket, så neste kjøring kan prøve igjen.
+      counts.failed += 1;
       continue;
     }
     if (force) {
-      console.log(`${child.name}: testvarsel sendt om ${plan.openCount} ${plan.openCount === 1 ? "oppgave" : "oppgaver"}. Kveldens påminnelse er ikke brukt opp.`);
+      // Et testvarsel bruker ikke opp kveldens påminnelse.
+      counts.tests += 1;
       continue;
     }
     await rest("reminder_log", {
@@ -116,9 +121,12 @@ for (const family of families) {
       body: JSON.stringify({ family_id: family.id, child_id: child.id, day: today }),
       headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
     });
-    console.log(`${child.name}: sendte påminnelse om ${plan.openCount} ${plan.openCount === 1 ? "oppgave" : "oppgaver"}.`);
+    counts.sent += 1;
   }
 }
 
-if (!childCount) console.log("Ingen barn i databasen. Legg til et barn under Mer → Barna.");
-if (failed) process.exit(1);
+console.log(`Påminnelser: ${counts.sent} sendt, ${counts.tests} testvarsler, ${counts.skipped} ikke nå, ${counts.failed} feilet. ${families.length} ${families.length === 1 ? "familie" : "familier"}, ${childCount} barn.`);
+if (counts.failed) {
+  console.log("::error::ntfy svarte ikke på alle emnene. Neste kjøring prøver igjen.");
+  process.exit(1);
+}

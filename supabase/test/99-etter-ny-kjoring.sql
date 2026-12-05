@@ -23,6 +23,7 @@ select test.logout();
 select test.ok((select amount_kr from public.payouts where id like 'pay-%-test') = 145, 'Ukeslønnen er beholdt');
 select test.ok((select paid from public.payouts where id like 'pay-%-test'), 'Ukeslønnen er fortsatt betalt');
 select test.ok((select paid_at from public.payouts where id like 'pay-%-test') = '2026-12-04T18:00:00Z', 'Betalingstidspunktet er beholdt');
+select test.ok((select thanks from public.payouts where id like 'pay-%-test') like 'Takk for%', 'Takken er beholdt');
 select test.ok((select status from public.chore_instances where chore_id = 'bad') = 'approved', 'Godkjenningen er beholdt');
 select test.ok(not exists (select 1 from public.chores where id = 'middag'), 'Slettet standardoppgave kommer ikke tilbake');
 select test.ok(not exists (select 1 from public.allowed_emails where email like 'bytt-ut-%'), 'Eksempeladressene kommer ikke tilbake');

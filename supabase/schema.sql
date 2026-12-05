@@ -147,6 +147,8 @@ alter table public.chore_instances add column if not exists child_id text refere
 alter table public.chore_instances add column if not exists shared boolean not null default false;
 alter table public.chore_instances add column if not exists taken_by text;
 alter table public.payouts add column if not exists child_id text references public.children (id);
+-- En kort takk fra forelderen ved godkjenning. Barnet ser den i feiringen. Den sendes ikke i varsler.
+alter table public.payouts add column if not exists thanks text check (thanks is null or char_length(thanks) <= 200);
 alter table public.duty_checks add column if not exists child_id text references public.children (id);
 alter table public.reminder_log add column if not exists child_id text references public.children (id);
 
@@ -837,7 +839,8 @@ end $$;
 alter table public.members drop constraint if exists members_email_key;
 create unique index if not exists members_family_email on public.members (family_id, lower(email));
 
-create index if not exists members_user on public.members (user_id);
+-- Primærnøkkelen (user_id, family_id) dekker oppslag på user_id, så en egen indeks trengs ikke.
+drop index if exists public.members_user;
 create index if not exists children_family on public.children (family_id);
 create index if not exists chores_family on public.chores (family_id);
 create index if not exists duties_family on public.duties (family_id);
@@ -976,12 +979,18 @@ begin
   end loop;
 end $$;
 
+-- Sanntid for tabellene appen viser. Slettinger i sanntid filtreres ikke av RLS, så
+-- e-postlisten, medlemskapene og den gamle innstillingstabellen er ikke med:
+-- da ville alle innloggede fått e-posten og familien når en konto fjernes.
 do $$
 declare
   tab text;
 begin
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    return;
+  end if;
   foreach tab in array array[
-    'families', 'adults', 'allowed_emails', 'members', 'settings', 'children', 'chores', 'duties',
+    'families', 'adults', 'children', 'chores', 'duties',
     'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log', 'missions'
   ]
   loop
@@ -990,6 +999,15 @@ begin
     exception when duplicate_object then
       null;
     end;
+  end loop;
+  foreach tab in array array['allowed_emails', 'members', 'settings']
+  loop
+    if exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = tab
+    ) then
+      execute format('alter publication supabase_realtime drop table public.%I', tab);
+    end if;
   end loop;
 end $$;
 

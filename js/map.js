@@ -236,6 +236,8 @@ export function payoutToRow(payout) {
     paid: !!payout.paid,
     paid_at: payout.paidAt || null,
     created_at: payout.createdAt,
+    // Takken skrives bare når den finnes. Da virker lagringen også før kolonnen er lagt til i databasen.
+    ...(payout.thanks ? { thanks: payout.thanks } : {}),
   };
 }
 
@@ -252,6 +254,7 @@ export function payoutFromRow(row) {
     paid: !!row.paid,
     paidAt: row.paid_at || null,
     createdAt: row.created_at,
+    thanks: row.thanks || null,
   };
 }
 

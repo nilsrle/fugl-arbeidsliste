@@ -7,6 +7,7 @@
 | Omfang | Hele repoet: `js/`, `css/`, `index.html`, `sw.js`, `manifest.webmanifest`, `supabase/` (skjema og tester), `scripts/`, `.github/workflows/`, `docs/`, README, AGENTS.md |
 | Metode | Lest all kode og fulgt dataflyten fra klikk til database og tilbake. Kjørt testene, sett etter hemmeligheter i git-historikken, sjekket appen i Chromium i prøvemodus og regnet ut fargekontrast. Lest loggen fra siste kjøring av påminnelsen i GitHub Actions. |
 | Ikke gjort | Ingen aktive tester mot produksjonsdatabasen eller den publiserte siden. Ingen endringer i koden og ingen commits. |
+| Oppfølging | 1.6.0 retter eller demper funnene som er merket «Rettet i 1.6.0» eller «Delvis rettet i 1.6.0» i oversikten under. Resten står i fase B og C. |
 
 Status på funnene:
 
@@ -79,17 +80,17 @@ Status på funnene:
 
 | ID | Tittel | Kategori | Grad | Status |
 | --- | --- | --- | --- | --- |
-| OPS-01 | Påminnelsen virker ikke i produksjon og feiler stille | Produksjon | **High** | Bekreftet |
-| SEC-01 | Slettinger i sanntid sender e-poster og id-er til alle familier | Sikkerhet, personvern | Medium | Bekreftet |
+| OPS-01 | Påminnelsen virker ikke i produksjon og feiler stille | Produksjon | **High** | Delvis rettet i 1.6.0: feiler nå synlig. Hemmelighetene må legges inn i GitHub. |
+| SEC-01 | Slettinger i sanntid sender e-poster og id-er til alle familier | Sikkerhet, personvern | Medium | Rettet i 1.6.0 |
 | SEC-02 | Barn kan lese de voksnes ntfy-emner og dermed søskens varsler | Tilgangskontroll | Medium | Bekreftet i kode |
 | SEC-03 | Supabase-biblioteket lastes fra esm.sh uten integritetskontroll | Leverandørkjede | Medium | Bekreftet i kode |
-| SEC-04 | Barnas navn og samværsstatus havner i offentlige Actions-logger | Personvern | Medium | Potensiell (blir aktiv når OPS-01 rettes) |
+| SEC-04 | Barnas navn og samværsstatus havner i offentlige Actions-logger | Personvern | Medium | Rettet i 1.6.0 |
 | DATA-01 | Forelderens lagring kan overskrive barnets avhuking | Dataintegritet | Medium | Bekreftet i kode |
-| DATA-02 | Godkjenning lagres ikke samlet, så utbetalingen kan mangle | Dataintegritet | Medium | Bekreftet i kode |
+| DATA-02 | Godkjenning lagres ikke samlet, så utbetalingen kan mangle | Dataintegritet | Medium | Delvis rettet i 1.6.0: utbetalingen lagres først. En samlet RPC (P-03) gjenstår. |
 | ARC-01 | Reglene for uker og oppgaver finnes både i JavaScript og SQL | Arkitektur | Medium | Bekreftet i kode |
 | PERF-01 | Bilder kopieres inn i hver ukeoppgave, og all historikk lastes hver gang | Ytelse | Medium | Bekreftet i kode |
-| A11Y-01 | Fokus forsvinner ved hver handling | Universell utforming | Medium | Bekreftet |
-| A11Y-02 | For lav kontrast på hovedknappene | Universell utforming | Medium | Bekreftet |
+| A11Y-01 | Fokus forsvinner ved hver handling | Universell utforming | Medium | Rettet i 1.6.0 |
+| A11Y-02 | For lav kontrast på hovedknappene | Universell utforming | Medium | Rettet i 1.6.0 |
 | PRIV-01 | Ingen personvernerklæring, sletting eller eksport | Personvern | Medium | Bekreftet |
 | OPS-02 | Ingen rutine for sikkerhetskopi og gjenoppretting | Produksjon | Medium | Potensiell |
 | SEC-05 | Ingen Content Security Policy og ikke noe vern mot innramming | Sikkerhet | Low | Bekreftet |
@@ -100,14 +101,14 @@ Status på funnene:
 | ARC-03 | Id-ene til barn, oppgaver og plikter er felles for alle familier | Datamodell | Low | Bekreftet |
 | PERF-02 | Alt lastes på nytt ved hver sanntidshendelse, og `materialize` kjører ved hver tegning | Ytelse | Low | Bekreftet i kode |
 | PERF-03 | `maintain_periods` går gjennom alle familiers åpne oppgaver ved hver barnehandling | Ytelse | Low | Bekreftet i kode |
-| A11Y-03 | Skjermleser får ikke vite om meldinger, aktiv fane og hovedinnhold | Universell utforming | Low | Bekreftet |
+| A11Y-03 | Skjermleser får ikke vite om meldinger, aktiv fane og hovedinnhold | Universell utforming | Low | Rettet i 1.6.0 |
 | UX-01 | Appen åpner ikke uten nett når den er koblet til Supabase | PWA | Low | Bekreftet i kode |
-| TEST-01 | Hull i testene, og publiseringen venter ikke på databasetestene | Testing | Low | Bekreftet |
-| CI-01 | Actions er ikke låst til versjon, mangler `permissions`, og `main` er ikke beskyttet | Leverandørkjede, CI | Low | Bekreftet |
+| TEST-01 | Hull i testene, og publiseringen venter ikke på databasetestene | Testing | Low | Delvis rettet i 1.6.0: publiseringen kjører databasetestene. Testhullene gjenstår. |
+| CI-01 | Actions er ikke låst til versjon, mangler `permissions`, og `main` er ikke beskyttet | Leverandørkjede, CI | Low | Delvis rettet i 1.6.0: `checkout` og `setup-node` er låst, og påminnelsen har `permissions`. Pages-handlingene og beskyttelse av `main` gjenstår. |
 | CODE-01 | Hardkodet «Fugl», Nils og Mamma som standard også for nye familier | Kodekvalitet | Low | Bekreftet |
-| CODE-02 | Små robusthetsfeil i `app.js` | Kodekvalitet | Low | Bekreftet i kode |
+| CODE-02 | Små robusthetsfeil i `app.js` | Kodekvalitet | Low | Rettet i 1.6.0 |
 | INFO-01 | Gamle kolonner og tabellen `settings` har fortsatt de voksnes emner | Teknisk gjeld | Informational | Bekreftet |
-| INFO-02 | Indeksen `members_user` er overflødig | Database | Informational | Bekreftet |
+| INFO-02 | Indeksen `members_user` er overflødig | Database | Informational | Rettet i 1.6.0 |
 
 **Antall:** Critical 0 · High 1 · Medium 12 · Low 14 · Informational 2 (29 i alt).
 

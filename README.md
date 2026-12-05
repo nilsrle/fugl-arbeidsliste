@@ -12,11 +12,11 @@ Før Supabase er koblet på, virker appen i prøvemodus. Da lagres alt bare på 
 
 ## Slik brukes den
 
-Barnet logger inn med Google-kontoen sin eller en kode på e-post. Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, og under det et kompakt ukesbanner og listen over gjøremål. Øverst i listen står hvor mange som er gjort, for eksempel «2 av 7 gjort», med en stolpe. Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden, så folder punktene i «ferdig når» og «Slik gjør du det» seg ut. Nederst ligger fanene Oppgaver, Oppdrag og Meg, alltid synlige. Under Oppdrag kan barnet foreslå egne oppdrag med en pris. Fanen Meg har lommeboken, streak, fuglen med antrekk, utbetalingene, forklaringene og påminnelsen. Lommeboken viser med store tall hva barnet har til gode, og under det hva det har tjent denne uken, denne måneden og totalt. Hun velger selv rekkefølge med «Endre rekkefølge» og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
+Barnet logger inn med Google-kontoen sin eller en kode på e-post. Startsiden har «Hei» og barnets navn med fuglen ved siden av, og under det et kompakt ukesbanner med siste dag for å sende inn, for eksempel «Siste dag fredag, om 2 dager». Så kommer listen over gjøremål. Øverst i listen står hva som er tjent og hvor mange som er gjort, for eksempel «150 av 370 kr» og «2 av 7 gjort», med en stolpe. Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden, så folder punktene i «ferdig når» og «Slik gjør du det» seg ut. Det som venter på godkjenning, har en blå «Venter». Nederst ligger fanene Oppgaver, Oppdrag og Meg, alltid synlige. Under Oppdrag kan barnet foreslå egne oppdrag med en pris. Før det første anbudet står tre eksempler. Fanen Meg har fuglen med neste antrekk og bonusen øverst, så lommeboken, reiret, utbetalingene, forklaringene og påminnelsen. Før den første hele uken står det hvilket antrekk fuglen får, ikke «0 uker på rad». Lommeboken viser med store tall hva barnet har til gode, og under det hva det har tjent denne uken, denne måneden og totalt. Hun velger selv rekkefølge med «Endre rekkefølge» og når i uken hun gjør oppgavene. Noen oppgaver kan være merket «velg X av disse». Ett eget område kan følge henne hver uke, som en fast oppgave i den nye listen.
 
-Når hun er fornøyd, trykker hun **Fullfør uke**. Da sendes de avhukede oppgavene til godkjenning. En forelder godkjenner, eller sender tilbake med én konkret beskjed. Først når en forelder godkjenner, telles pengene.
+Når hun er fornøyd, trykker hun **Fullfør uke**. Da sendes de avhukede oppgavene til godkjenning. Er noe ikke huket av, sier knappen hva som skjer, for eksempel «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». En forelder godkjenner, eller sender én oppgave tilbake med en beskjed til akkurat den oppgaven. Først når en forelder godkjenner, telles pengene. Forelderen kan skrive en kort takk. Neste gang barnet åpner appen, innen en uke, feirer fuglen med beløpet og takken. Feiringen vises én gang.
 
-Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp og ikon, ser historikk og markerer utbetaling som betalt. Penger har den samme lommeboken som barnet ser, og under den utbetalingene. Med flere barn velger de barnet øverst i Oppgaver, Penger og Uker. Godkjenn viser det som venter fra alle barna, med navn, og anbudene barna har sendt.
+Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Øverst står familiens navn og ett kort per barn: om barnet er hos dere, siste dag i uken, hvor mange som er gjort, hva som venter og hva barnet har til gode. Med flere barn trykker de på kortet for å velge barnet i Oppgaver, Penger og Uker. Derfra legger de til, endrer, sletter og flytter oppgaver, setter beløp og ikon, ser historikk og markerer utbetaling som betalt. Penger har den samme lommeboken som barnet ser, og under den utbetalingene. Godkjenn viser det som venter fra alle barna, med navn, og anbudene barna har sendt. Hver oppgave er godkjent som standard og viser punktene barnet huket av, for eksempel «3 av 3 punkter». Knappen sier hvor mange og hvor mye, for eksempel «Godkjenn 7 · 420 kr» med bonusen. Under står det som er godkjent, men ikke betalt, som «Nils betaler 420 kr», med «Marker som betalt».
 
 ## Regler
 
@@ -44,7 +44,7 @@ Standardoppgavene er:
 | Brett klær (2/2) | 40 kr |
 | Hjelp til med middag | 40 kr |
 
-Samme navn to ganger er to egne oppgaver. De vises som (1/2) og (2/2). Hver kan ha sitt beløp og sin forklaring. Forelder trykker «En gang til» for å legge inn en kopi.
+Samme navn to ganger er to egne oppgaver. De vises som (1/2) og (2/2). Hver kan ha sitt beløp og sin forklaring. Forelder åpner oppgaven og trykker «Lag en kopi». Kopien åpnes, så den kan endres med en gang.
 
 Foreldre kan endre beløpene. Beløpet som gjelder, er det som sto på oppgaven da den ble sendt inn. Senere endringer gjelder åpne oppgaver og fremtidige uker, ikke det som allerede er sendt inn eller godkjent.
 
@@ -82,7 +82,7 @@ Barnet kan se et problem, finne en løsning og gi foreldrene et anbud. Det gjør
 
 ### Fullfør uke
 
-Knappen sender inn det hun har huket av, og stenger uken. Før noe er huket av, står det «Huk av det du har gjort» på knappen. Når ingen oppgaver er åpne lenger, vises den ikke.
+Knappen sender inn det hun har huket av, og stenger uken. Før noe er huket av, står det «Huk av det du har gjort» på knappen. Er alt huket av, står det «Fullfør uke · 370 kr». Er noe ikke huket av, står det for eksempel «Send inn 2 av 7 · 150 kr», og under «5 oppgaver blir stengt og gir 0 kr». Når ingen oppgaver er åpne lenger, vises den ikke. Ukesbanneret viser siste dag: «Siste dag i dag», «Siste dag i morgen» eller for eksempel «Siste dag fredag, om 2 dager».
 
 - Oppgaver hun har huket av, blir «venter på godkjenning».
 - Oppgaver hun ikke har huket av, blir «ikke gjort». De gir ingen penger.
@@ -91,20 +91,20 @@ Knappen sender inn det hun har huket av, og stenger uken. Før noe er huket av, 
 
 Hvis uken tar slutt uten at hun har trykket Fullfør uke, stenges den likevel. Da gir ingen av de åpne oppgavene penger, heller ikke om hun hadde huket dem av uten å sende inn.
 
-En forelder kan sende en oppgave tilbake med én beskjed:
+En forelder sender én oppgave tilbake om gangen, med «Send tilbake» på raden og en beskjed til akkurat den oppgaven. Resten blir godkjent med knappen under:
 
 - Er uken fortsatt i gang, åpnes akkurat den oppgaven igjen. Hun retter og trykker Fullfør uke på nytt.
 - Er uken over, blir oppgaven ikke godkjent. Den gir ingen penger, og den flyttes ikke til neste uke.
 
-Penger skrives først når en forelder godkjenner. Da varsles den som skal betale, og barnet varsles om at det ble godkjent. Foreldre ser ubetalte beløp og kan markere dem som betalt.
+Penger skrives først når en forelder godkjenner. Da varsles den som skal betale, og barnet varsles om at det ble godkjent. En takk fra forelderen står ikke i varselet, bare i appen. Foreldre ser ubetalte beløp under Godkjenn og Penger og kan markere dem som betalt.
 
 ### Uker på rad
 
-Tallet under fanen Meg er antall uker på rad der hele listen ble sendt inn innen uken var slutt, og deretter godkjent. Det gir ikke penger. Det er bare for å se at hun holder det gående.
+Tallet under fanen Meg er antall uker på rad der hele listen ble sendt inn innen uken var slutt, og deretter godkjent. Det gir ikke penger. Det er bare for å se at hun holder det gående. Før den første hele uken vises ikke tallet. Da står det hvilket antrekk den første hele uken gir fuglen.
 
 En uke der noe ble stengt som «ikke gjort», bryter rekken. En uke som venter på godkjenning, kan fortsatt telle hvis alt var sendt inn i tide og blir godkjent.
 
-Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker. Reiret fylles med mynter etter hvor mye som er godkjent.
+Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker. Reiret fylles med én mynt for hver 100 kr som er godkjent, høyst 12. Teksten under reiret sier hva det betyr.
 
 ### Valg, eget område og hverdagsplikter
 
@@ -152,7 +152,7 @@ Databasetestene kjører `supabase/schema.sql` i en tom Postgres og sjekker hvem 
 npm run test:db
 ```
 
-Begge testene kjører i GitHub Actions ved hver push til `main` og i pull requests (`.github/workflows/test.yml`). Publiseringen stopper hvis `npm test` feiler.
+Begge testene kjører i GitHub Actions ved hver push til `main` og i pull requests (`.github/workflows/test.yml`). Publiseringen stopper hvis `npm test` eller databasetestene feiler. Handlingene i arbeidsflytene er låst til en bestemt commit, bortsett fra de to som laster opp og publiserer til Pages.
 
 På localhost kan du legge `?dato=2026-12-15` etter adressen for å se en uke hun er hos Mamma og Nils. Det virker ikke på GitHub Pages.
 
@@ -255,7 +255,7 @@ E-postadressen må stå i familielisten, og den må være bekreftet. En ubekreft
 ## Varsling og påminnelse
 
 1. Installer appen ntfy på telefonene som skal få beskjed.
-2. I Fugleappen, under Mer → Familien, trykk Lag ved emnet til hver voksen. Det lager et langt, tilfeldig navn. Barnas emner står på hvert barn under Mer → Barna.
+2. I Fugleappen, under Mer → Varsler → «Avansert: emner i ntfy», trykk Lag ved emnet til hver voksen, og trykk Lagre varsler. Det lager et langt, tilfeldig navn. Barnas emner står på hvert barn under Mer → Barna.
 3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, hvert barn på sitt.
 4. Trykk «Send testvarsel». Det går til alle emnene.
 5. Standard påminnelse er tirsdag klokken 18, norsk tid. En forelder kan gi et barn en annen tid under Mer → Barna, og barnet kan velge selv under Meg. Beskjeden går til barnet og de voksne, hvis emnene er fylt inn, og bare når barnet fortsatt har åpne oppgaver i en uke det er hos Mamma og Nils. Hvert barn får sin egen påminnelse.
@@ -267,17 +267,17 @@ For at påminnelsen skal gå uten at noen har appen åpen:
 3. Legg inn `SUPABASE_SERVICE_ROLE_KEY` fra Supabase → Project Settings → API. Dette er den hemmelige nøkkelen.
 4. Oppdraget «Påminnelse» kjører to ganger i timen, 17 og 47 minutter over. GitHub kan starte det sent eller hoppe over en kjøring. Derfor sendes påminnelsen fra timen som er valgt og inntil to timer etter. Du kan også kjøre det manuelt med Run workflow. Da sendes et testvarsel hvis det finnes åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag.
 
-Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen. Kjøringen i GitHub Actions får da et gult varsel om at hemmelighetene mangler.
+Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen. Den planlagte kjøringen feiler da med rødt under Actions, så det synes. En manuell kjøring får bare et gult varsel. Loggen viser antall varsler som er sendt, ikke barnas navn.
 
 ## Endre oppgaver, beløp og ukeplan
 
-Alt gjøres i appen, på en telefon som er logget inn som forelder. Øverst står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Ikke innlogget» og at endringene bare lagres på telefonen. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase. Etter en ny versjon: lukk hjemskjerm-appen helt og åpne den igjen, så telefonen ikke bruker et gammelt eksemplar.
+Alt gjøres i appen, på en telefon som er logget inn som forelder. Under Mer → Konto og personvern står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Prøvemodus · lagres bare her» i en gul stripe øverst. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase. Etter en ny versjon: lukk hjemskjerm-appen helt og åpne den igjen, så telefonen ikke bruker et gammelt eksemplar.
 
 Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase → SQL Editor. Der må `auth_user_id` være lik `member_user_id`, og `member_email` må være helt lik `allowed_email`, med rollen `parent` i begge. Appen kan vise forelder fra `members` selv om databasen ikke gir den rollen ved skriving. Da oppdateres ingen rad, og den nye versjonen sier ifra.
 
-- Oppgaver: med flere barn velger du barnet øverst. Listen viser barnets oppgaver og de felles. Pil opp eller ned flytter med en gang. Trykk på raden for å endre navn, kroner, ikon, hvem som gjør den, «ferdig når», forklaring, bilde («Velg bilde»), eget område eller valggruppe. «En gang til» legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
+- Oppgaver: med flere barn velger du barnet med kortet øverst. Listen viser barnets oppgaver og de felles. Trykk «Endre rekkefølge» for pilene opp og ned, og «Ferdig» når du er ferdig. Trykk på raden for å endre navn, kroner, hvem som gjør den og «ferdig når». Ikon, forklaring, bilde («Velg bilde»), eget område og valggruppe ligger under «Flere valg». «Lag en kopi» i skjemaet legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
 - Hverdagsplikter ligger under oppgavene. Trykk på en plikt for å gjøre den felles for alle barna.
-- Bonus, startdato, hvem som betaler, påminnelse og emne for hvert barn ligger under Mer → Barna. Familiens navn, de voksne med emnene sine og standard påminnelse ligger under Mer → Familien.
+- Mer har fire deler. Familien: familiens navn og de voksne. Barna: startdato, hvem som betaler, påminnelse og emne for hvert barn, og bonusen under «Flere valg». Varsler: hvem som får varsler, standard påminnelse, «Send testvarsel», og de voksnes emner under «Avansert». Konto og personvern: kontoene, innloggingen og hvilke tjenester appen bruker.
 - Hvem som betaler én bestemt uke, ligger under Uker.
 
 Trykk på «?» ved en overskrift for å se forklaringen.

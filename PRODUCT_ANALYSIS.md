@@ -5,7 +5,7 @@
 | Dato | 5. desember 2026 |
 | Versjon | `main` på commit `3519f41` (1.5.0, «Flere familier» fase 2) |
 | Grunnlag | Hele kodebasen, appen kjørt i prøvemodus i Chromium (390 × 844 px), om lag 30 nettsøk, ukelonn.no lest direkte, funnene i `CODE_REVIEW.md` |
-| Status | Analyse og forslag. Ingenting er endret i appen. Tiltaksplanen venter på godkjenning. |
+| Status | Analyse og forslag, beskrevet slik appen var i 1.5.0. Tiltaksplanen er godkjent. Fase 1 er gjort i 1.6.0 (se `CHANGELOG.md`), bortsett fra valget for automatisk innsending i P-10, som venter på godkjenning. |
 
 **Merking av påstander**
 
@@ -27,7 +27,7 @@ Fugleappen er en liten, reklamefri PWA for ukentlige oppgaver mot kroner. Den er
 2. **«Anbud» er unikt.** [V/K] Barnet ser et problem, foreslår løsning og pris, og foreldrene godkjenner, gir motbud eller avslår. Ingen av de 15 produktene jeg har sett på, har forhandling. Revolut <18 lar barnet «be om» en utfordring [K], og Ukelønn lar foreldrene lage oppdrag [V]. Anbud trener initiativ, verdsetting og forhandling. Det er appens sterkeste pedagogiske særpreg.
 3. **Grunnmuren er ikke klar for andre familier.** [V] Påminnelsen har aldri virket i produksjon (OPS-01 i `CODE_REVIEW.md`). En ny familie kan ikke opprette seg selv. Barn trenger e-post for å logge inn. Det finnes ingen personvernerklæring, sletting eller eksport. Dette er forutsetninger, ikke funksjoner.
 4. **Hovedkonkurrenten er gratis og norsk.** [V] Ukelønn (CreatorsJourney AS) er gratis, uten reklame og abonnement, og oppgir 19 333 brukere og 9 197 familier. Appen har sparemål, ønskeliste, familietoppliste, maler, aldersforslag, invitasjon med QR-kode og roller som «Bonuspappa». Fugleappen vinner ikke på bredde. Den kan vinne på to hjem, en rettferdig uke og barnets eget initiativ.
-5. **Engasjementet har lite å vokse på.** [Vu] Barnet får i dag uker på rad, fem antrekk til fuglen (det siste etter 15 uker) og et reir med mynter. Det mangler et mål barnet selv eier (sparemål), en historikk over hva det har fått til, og et godt øyeblikk når foreldrene godkjenner. Konkurrenter som satser tungt på spill (Joon, Habitica), får kritikk for at barna går lei, og for at spillet tar over for vanen [K]. Anbefalingen er moderat, mestringsorientert spillmekanikk.
+5. **Engasjementet har lite å vokse på.** [Vu] Barnet får i dag uker på rad, fem antrekk til fuglen (det siste etter 15 uker) og et reir med mynter. Det mangler et mål barnet selv eier (sparemål), en historikk over hva det har fått til, og en personlig hilsen når foreldrene godkjenner. Feiringen ved godkjenning finnes, men vises bare hvis barnet åpner appen innen 18 timer. Konkurrenter som satser tungt på spill (Joon, Habitica), får kritikk for at barna går lei, og for at spillet tar over for vanen [K]. Anbefalingen er moderat, mestringsorientert spillmekanikk.
 
 ### Anbefalt posisjon [Vu]
 
@@ -516,7 +516,7 @@ Vurderingen bygger på appen kjørt i prøvemodus på en skjerm på 390 × 844 p
 | Mobil | [V] God. Store trykkflater og bunnmeny. |
 | Universell utforming | [V] Fokus forsvinner ved hver oppdatering, så skjermleser og tastatur hopper til toppen (A11Y-01). Statusmeldinger leses ikke opp (A11Y-03). |
 | Alderstilpasning | [Vu] Passer 8–14 år. Barn på 6–7 år kan ikke lese punktene, og det finnes ingen bilder eller lyd i stedet. En 14-åring kan synes fuglen er barnslig, og det finnes ingen roligere modus. |
-| Tilbakemelding | [V] Konfetti og «Sendt! En forelder ser på det nå.» ved innsending. Når foreldrene godkjenner, skjer ingenting i appen. Barnet får bare et ntfy-varsel, hvis det er satt opp. |
+| Tilbakemelding | [V] Konfetti og «Sendt! En forelder ser på det nå.» ved innsending. Når foreldrene godkjenner, viser appen «Godkjent! Du fikk X kr.» med konfetti, men bare hvis barnet åpner appen innen 18 timer, og bare i skyen, ikke i prøvemodus. Åpner barnet appen senere, skjer ingenting. Det finnes ingen personlig hilsen fra forelderen. Barnet får i tillegg et ntfy-varsel, hvis det er satt opp. *(Rettet 5. desember 2026. Første versjon sa at ingenting skjer i appen ved godkjenning. Det var feil.)* |
 | Motivasjon og mestring | [V] Kroner står på hver oppgave og på knappen («Fullfør uke · 150 kr»). Det er konkret. Uker på rad og antrekk gir langsiktighet, men «0 uker på rad, ingen hel uke» og «tomt reir» møter barnet første dag. |
 | Intuitivt uten opplæring | [Vu] For det meste. To ting må læres: at uken stenges ved innsending, og at det som er huket av, gir 0 kr hvis uken går ut uten innsending. |
 
@@ -546,7 +546,7 @@ Vurderingen bygger på appen kjørt i prøvemodus på en skjerm på 390 × 844 p
 | F5 | Det som er huket av, gir 0 kr hvis uken går ut uten innsending | Ukeslutt | Høy, særlig uten påminnelse |
 | F6 | ↑, ↓ og «En gang til» på hver rad i forelderens liste | Vedlikehold | Middels |
 | F7 | Ingen hjelp til å betale etter godkjenning | Utbetaling | Middels |
-| F8 | Barnet merker ikke at uken er godkjent | Etter godkjenning | Middels |
+| F8 | Barnet merker ikke at uken er godkjent hvis det åpner appen mer enn 18 timer senere, og får ingen personlig hilsen | Etter godkjenning | Middels |
 | F9 | Mer-fanen er teknisk og lang | Oppsett | Middels |
 | F10 | Fokus forsvinner ved hver oppdatering | Alle, med skjermleser eller tastatur | Middels |
 
@@ -606,7 +606,7 @@ Vurderingen bygger på appen kjørt i prøvemodus på en skjerm på 390 × 844 p
 | Viktig | Ingen sparemål | P-12 |
 | Viktig | Samværsplaner utover «X dager hver Y. dag» kan ikke legges inn | P-20 |
 | Viktig | De to hjemmene henger ikke sammen | P-19 |
-| Ønskelig | Ingen feiring eller takk ved godkjenning | P-08 |
+| Ønskelig | Ingen takk ved godkjenning, og feiringen vises bare innen 18 timer | P-08 |
 | Ønskelig | Ingen historikk for barnet | P-15 |
 | Ønskelig | Ingen betalingshjelp | P-13 |
 | Ønskelig | Ingen bildebevis | P-14 |
@@ -654,7 +654,7 @@ Hvert forslag svarer på et konkret behov. Alle bygger på dagens stack: statisk
 
 ### I-4. Takk som belønning (P-08)
 
-- **Behov:** Det som motiverer barn mest, er at en voksen ser innsatsen. I dag skjer ingenting i appen når uken godkjennes.
+- **Behov:** Det som motiverer barn mest, er at en voksen ser innsatsen. I dag viser appen «Godkjent! Du fikk X kr.» bare hvis barnet åpner den innen 18 timer, og uten noen hilsen fra den voksne.
 - **Idé:** Ved godkjenning kan forelderen skrive en kort takk («Badet var skinnende!»). Neste gang barnet åpner appen, feirer fuglen med beløpet og takken.
 - **Hvorfor det skiller:** Konkurrentene gir mynter og stjerner. En personlig takk koster ingenting og fortrenger ikke indre motivasjon.
 
@@ -867,7 +867,7 @@ P-06 (universell utforming) har lav innsats og middels effekt for de fleste bruk
 
 | | |
 | --- | --- |
-| Beskrivelse | Forelderen kan skrive en kort takk ved godkjenning. Neste gang barnet åpner appen, feirer fuglen med beløpet og takken. Feiringen vises én gang. |
+| Beskrivelse | Forelderen kan skrive en kort takk ved godkjenning. Neste gang barnet åpner appen, feirer fuglen med beløpet og takken. Feiringen vises én gang. Den finnes allerede uten takk, men bare innen 18 timer. Vinduet bør bli lengre. |
 | Brukerbehov | Barnet vil se at innsatsen blir lagt merke til. |
 | Brukerverdi | Høy |
 | Konkurranseverdi | Middels til høy. Personlig takk er sjelden i kategorien. |

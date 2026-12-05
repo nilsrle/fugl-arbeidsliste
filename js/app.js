@@ -189,8 +189,37 @@ function render() {
   }
   if (state) materialize(state, today());
   root.classList.toggle("child-tabs", ui.authView === "app" && !!state && (role() === "child" || ui.preview));
+  const focus = focusKey();
   root.innerHTML = renderApp(viewModel());
-  if (ui.celebrate) startConfetti();
+  restoreFocus(focus);
+  if (ui.celebrate) {
+    const overlay = root.querySelector(".overlay");
+    if (overlay && !overlay.contains(document.activeElement)) overlay.querySelector("[data-action='close-celebrate']")?.focus({ preventScroll: true });
+    startConfetti();
+  }
+}
+
+// Hele appen tegnes på nytt ved hver handling. Fokuset settes tilbake på samme knapp eller felt,
+// så den som bruker tastatur, bryter eller skjermleser, ikke havner øverst på siden igjen.
+const FOCUS_KEYS = ["action", "id", "tab", "child", "period", "criterion", "role", "email", "position", "field", "accept"];
+function focusKey() {
+  const element = document.activeElement;
+  if (!element || element === document.body || !root.contains(element)) return null;
+  if (element.id) return { selector: `#${CSS.escape(element.id)}`, start: element.selectionStart, end: element.selectionEnd };
+  if (!element.dataset?.action) return null;
+  const parts = FOCUS_KEYS.filter((key) => element.dataset[key] !== undefined)
+    .map((key) => `[data-${key}="${CSS.escape(element.dataset[key])}"]`);
+  return { selector: parts.join("") };
+}
+
+function restoreFocus(key) {
+  if (!key || root.contains(document.activeElement) && document.activeElement !== root) return;
+  const element = root.querySelector(key.selector);
+  if (!element) return;
+  element.focus({ preventScroll: true });
+  if (typeof key.start === "number" && typeof element.setSelectionRange === "function") {
+    try { element.setSelectionRange(key.start, key.end); } catch { /* ikke alle felt har markering */ }
+  }
 }
 
 function remember() {
@@ -312,27 +341,42 @@ async function tell(topicList, message) {
   if (!sent) ui.notice = "Lagret, men varselet kom ikke frem.";
 }
 
-function celebrate(title, text) {
-  ui.celebrate = { title, text };
+// En hilsen fra en forelder blir stående til barnet lukker feiringen selv.
+function celebrate(title, text, quote = "") {
+  ui.celebrate = { title, text, quote };
   clearTimeout(celebrateTimer);
+  if (quote) return;
   celebrateTimer = setTimeout(() => {
     ui.celebrate = null;
     render();
   }, 4200);
 }
 
+// Utbetalingene barnet allerede har sett feiringen for. En ødelagt verdi skal ikke stoppe appen.
+function seenPayouts() {
+  try {
+    const list = JSON.parse(localStorage.getItem("fugl-sett-utbetaling") || "[]");
+    return new Set(Array.isArray(list) ? list : []);
+  } catch {
+    return new Set();
+  }
+}
+
+const CELEBRATE_WITHIN_MS = 1000 * 60 * 60 * 24 * 7;
 function maybeCelebrateApproval() {
   if (role() !== "child" && !ui.preview) return;
   const child = activeChild();
   if (!child) return;
-  const seen = new Set(JSON.parse(localStorage.getItem("fugl-sett-utbetaling") || "[]"));
+  const seen = seenPayouts();
+  // Feiringen vises én gang per godkjenning, neste gang barnet åpner appen innen en uke.
   const fresh = state.payouts.filter((item) =>
-    item.childId === child.id && !seen.has(item.id) && Date.now() - Date.parse(item.createdAt) < 1000 * 60 * 60 * 18);
+    item.childId === child.id && !seen.has(item.id) && Date.now() - Date.parse(item.createdAt) < CELEBRATE_WITHIN_MS);
   if (!fresh.length) return;
   const amount = fresh.reduce((sum, item) => sum + item.amountKr, 0);
+  const thanks = fresh.filter((item) => item.thanks).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0]?.thanks || "";
   fresh.forEach((item) => seen.add(item.id));
   localStorage.setItem("fugl-sett-utbetaling", JSON.stringify([...seen]));
-  celebrate("Godkjent!", `Du fikk ${formatKr(amount)}.`);
+  celebrate("Godkjent!", `Du fikk ${formatKr(amount)}.`, thanks);
 }
 
 async function boot() {
@@ -340,6 +384,8 @@ async function boot() {
     mode = "local";
     state = loadLocal();
     ui.authView = "app";
+    // I prøvemodus vises feiringen også, så den kan prøves ved å bytte til barnet.
+    maybeCelebrateApproval();
     render();
     return;
   }
@@ -365,9 +411,26 @@ async function boot() {
   }
   await queueRefresh();
   bootstrapping = false;
-  client.channel("fugl-live")
-    .on("postgres_changes", { event: "*", schema: "public" }, () => scheduleReload())
-    .subscribe();
+}
+
+// Sanntid bare for familien som er åpen, og bare for tabellene appen viser.
+// E-postlisten og medlemskapene er ikke med: slettinger der filtreres ikke av RLS.
+const LIVE_TABLES = ["families", "adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "missions"];
+let liveChannel = null;
+let liveFamily = null;
+
+function subscribeFamily(family) {
+  if (!client || family === liveFamily) return;
+  if (liveChannel) client.removeChannel(liveChannel);
+  liveChannel = null;
+  liveFamily = family || null;
+  if (!family) return;
+  const channel = client.channel(`fugl-${family}`);
+  for (const table of LIVE_TABLES) {
+    const filter = table === "families" ? `id=eq.${family}` : `family_id=eq.${family}`;
+    channel.on("postgres_changes", { event: "*", schema: "public", table, filter }, () => scheduleReload());
+  }
+  liveChannel = channel.subscribe();
 }
 
 function queueRefresh() {
@@ -388,6 +451,7 @@ async function refreshMember() {
 
 async function refreshMemberBody() {
   if (!session) {
+    subscribeFamily(null);
     member = null;
     state = null;
     baseline = null;
@@ -431,6 +495,7 @@ async function refreshMemberBody() {
   const data = pickMembership(rows);
   member = { ...data, childId: data.child_id || null };
   localStorage.setItem(FAMILY_KEY, data.family_id);
+  subscribeFamily(data.family_id);
   ui.memberName = data.display_name || data.email;
   if (data.role === "child") {
     if (!member.childId) {
@@ -484,13 +549,15 @@ function typing() {
 // Noe er skrevet i et skjema, men ikke sendt, for eksempel et anbud. Da lastes ikke siden på nytt.
 function unsavedInput() {
   if (document.querySelector("[data-form='save-chore'], [data-form='save-duty'], [data-form='save-child']")) return true;
-  return [...document.querySelectorAll("form input, form textarea, form select")].some((field) => {
-    // Uten selected i HTML er det første valget standard.
-    if (field.tagName === "SELECT") return field.selectedIndex !== Math.max(0, [...field.options].findIndex((option) => option.defaultSelected));
-    if (field.type === "checkbox" || field.type === "radio") return field.checked !== field.defaultChecked;
-    if (field.type === "file") return field.files?.length > 0;
-    return field.value !== field.defaultValue;
-  });
+  return [...document.querySelectorAll("form input, form textarea, form select")].some(fieldChanged);
+}
+
+function fieldChanged(field) {
+  // Uten selected i HTML er det første valget standard.
+  if (field.tagName === "SELECT") return field.selectedIndex !== Math.max(0, [...field.options].findIndex((option) => option.defaultSelected));
+  if (field.type === "checkbox" || field.type === "radio") return field.checked !== field.defaultChecked;
+  if (field.type === "file") return field.files?.length > 0;
+  return field.value !== field.defaultValue;
 }
 
 function shrinkImage(file) {
@@ -644,6 +711,7 @@ async function onAction(button) {
     ui.preview = false;
     localStorage.setItem("fugl-rolle", ui.roleLocal);
     if (button.dataset.child) chooseChild(button.dataset.child);
+    maybeCelebrateApproval();
     render();
     return;
   }
@@ -744,6 +812,8 @@ async function onAction(button) {
   if (action === "toggle") {
     if (cloudChild()) {
       const instance = state.instances.find((item) => item.id === button.dataset.id);
+      // Etter en omlasting kan oppgaven være borte. Da er det ingenting å huke av.
+      if (!instance) return;
       await commit(() => childDo("set_checked", { instance_id: button.dataset.id, checked: !instance.checked }));
       return;
     }
@@ -817,9 +887,18 @@ async function onAction(button) {
     return;
   }
   if (action === "duplicate-chore") {
+    const edited = [...(button.form?.elements || [])].some((field) => ["INPUT", "TEXTAREA", "SELECT"].includes(field.tagName) && fieldChanged(field));
+    if (edited && !confirm("Kopien får det som er lagret nå. Endringer du ikke har lagret, blir ikke med. Lage kopien likevel?")) return;
+    let copy = null;
     await commit(() => {
-      if (!changed(duplicateChore(state, button.dataset.id))) return false;
-      ui.notice = "Lagt til en gang til. Du kan endre beløp og tekst på kopien.";
+      const result = duplicateChore(state, button.dataset.id);
+      if (!changed(result)) return false;
+      copy = result.chore.id;
+      ui.notice = "Kopien er laget. Endre det som skal være annerledes, og trykk Lagre.";
+    }, () => {
+      // Kopien åpnes først når den er lagret, så forelderen kan endre det som skal være annerledes.
+      const chore = state.chores.find((item) => item.id === copy);
+      if (chore) ui.screen = { type: "chore", chore };
     });
     return;
   }
@@ -832,6 +911,7 @@ async function onAction(button) {
     return;
   }
   if (action === "delete-duty") {
+    if (!confirm("Slette plikten? Den forsvinner fra listen til barna.")) return;
     await commit(() => {
       deleteDuty(state, button.dataset.id);
       ui.screen = null;
@@ -900,26 +980,10 @@ async function onAction(button) {
     });
     return;
   }
-  if (action === "approve") {
-    await commit(async () => {
-      const result = approvePending(state, button.dataset.period, today());
-      if (!changed(result)) return false;
-      const payout = result.payout;
-      const period = state.periods[payout.periodId];
-      const child = planFor(state, period);
-      const detail = payout.detail.map((item) => `${item.title}: ${formatKr(item.amountKr)}`).join("\n");
-      const bonus = payout.bonusKr ? `\nBonus: ${formatKr(payout.bonusKr)}` : "";
-      await tell([adultById(state, payout.payer)?.ntfyTopic], {
-        title: `${child.name} skal ha penger`,
-        body: `Godkjent for ${formatRange(period.start, period.end)}.\n\n${detail}${bonus}\n\nÅ betale: ${formatKr(payout.amountKr)}. ${payerName(payout.payer, adultsOf(state))} betaler.`,
-        tags: "moneybag",
-      });
-      await tell([child.ntfyTopic], {
-        title: "Godkjent",
-        body: `Så fint! Du fikk ${formatKr(payout.amountKr)}.`,
-        tags: "tada",
-      });
-    });
+  if (action === "send-back-one") {
+    const form = button.closest("form");
+    const note = form?.elements.namedItem(`note-${button.dataset.id}`)?.value || "";
+    await sendBackItems(button.dataset.period, [button.dataset.id], note);
     return;
   }
   if (action === "withdraw-mission") {
@@ -1040,6 +1104,55 @@ async function onAction(button) {
     }
     render();
   }
+}
+
+// Varslene sendes først når godkjenningen er lagret.
+async function approveWeek(periodId, thanks) {
+  let messages = [];
+  await commit(async () => {
+    const result = approvePending(state, periodId, today(), new Date().toISOString(), thanks);
+    if (!changed(result)) return false;
+    const payout = result.payout;
+    const period = state.periods[payout.periodId];
+    const child = planFor(state, period);
+    const payer = payerName(payout.payer, adultsOf(state));
+    const detail = payout.detail.map((item) => `${item.title}: ${formatKr(item.amountKr)}`).join("\n");
+    const bonus = payout.bonusKr ? `\nBonus: ${formatKr(payout.bonusKr)}` : "";
+    ui.notice = `Godkjent. ${payer} betaler ${formatKr(payout.amountKr)}.`;
+    messages = [
+      [[adultById(state, payout.payer)?.ntfyTopic], {
+        title: `${child.name} skal ha penger`,
+        body: `Godkjent for ${formatRange(period.start, period.end)}.\n\n${detail}${bonus}\n\nÅ betale: ${formatKr(payout.amountKr)}. ${payer} betaler.`,
+        tags: "moneybag",
+      }],
+      // Takken står ikke i varselet. Barnet ser den i appen.
+      [[child.ntfyTopic], {
+        title: "Godkjent",
+        body: `Så fint! Du fikk ${formatKr(payout.amountKr)}.${payout.thanks ? " Åpne appen, du har fått en hilsen." : ""}`,
+        tags: "tada",
+      }],
+    ];
+  }, async () => {
+    for (const [list, message] of messages) await tell(list, message);
+  });
+}
+
+async function sendBackItems(periodId, ids, note) {
+  let message = null;
+  let topic = null;
+  await commit(async () => {
+    const result = sendBack(state, periodId, ids, note, today());
+    if (!changed(result)) return false;
+    const child = planFor(state, state.periods[periodId]);
+    const weekItems = state.instances.filter((item) => item.periodId === periodId);
+    const names = result.instances.map((item) => occurrenceLabel(item, weekItems, state.chores)).join(", ");
+    const ending = result.missed ? " Uken er over, så dette gir ingen penger." : " Du kan rette det og sende inn på nytt.";
+    ui.notice = result.missed ? `${names} er avvist og gir ingen penger.` : `${names} er sendt tilbake til ${child.name}.`;
+    topic = child.ntfyTopic;
+    message = { title: "Se på oppgaven igjen", body: `${result.note}\n\nGjelder: ${names}.${ending}`, tags: "pencil" };
+  }, async () => {
+    if (message) await tell([topic], message);
+  });
 }
 
 function confirmSubmit(periodId) {
@@ -1234,29 +1347,20 @@ async function onSubmit(form) {
     });
     return;
   }
-  if (kind === "send-back") {
-    const ids = [...form.querySelectorAll("input[name=back]:checked")].map((input) => input.value);
-    await commit(async () => {
-      const result = sendBack(state, form.dataset.period, ids, form.note.value, today());
-      if (!changed(result)) return false;
-      const child = planFor(state, state.periods[form.dataset.period]);
-      const weekItems = state.instances.filter((item) => item.periodId === form.dataset.period);
-      const names = result.instances.map((item) => occurrenceLabel(item, weekItems, state.chores)).join(", ");
-      const ending = result.missed ? " Uken er over, så dette gir ingen penger." : " Du kan rette det og sende inn på nytt.";
-      await tell([child.ntfyTopic], {
-        title: "Se på oppgaven igjen",
-        body: `${result.note}\n\nGjelder: ${names}.${ending}`,
-        tags: "pencil",
-      });
-      ui.notice = result.missed ? "Uken er over. Oppgavene gir ingen penger." : `Sendt tilbake til ${child.name}.`;
-    });
+  if (kind === "approve") {
+    // En beskjed er skrevet på en rad, men ikke sendt. Spør før alt godkjennes.
+    const unsent = [...form.querySelectorAll("textarea[name^='note-']")].some((field) => field.value.trim());
+    if (unsent && !confirm("Du har skrevet en beskjed på en oppgave, men ikke sendt den tilbake. Godkjenne alt likevel?")) return;
+    await approveWeek(form.dataset.period, form.thanks?.value || "");
   }
 }
 
+// Mer har to skjemaer som lagres på samme måte. Felt som ikke står i skjemaet, beholdes.
 function readSettings(form) {
+  const field = (name) => form.elements.namedItem(name);
   return {
-    reminderWeekday: form.reminderWeekday.value,
-    reminderHour: form.reminderHour.value,
+    reminderWeekday: field("reminderWeekday")?.value ?? state.settings.reminderWeekday,
+    reminderHour: field("reminderHour")?.value ?? state.settings.reminderHour,
   };
 }
 
