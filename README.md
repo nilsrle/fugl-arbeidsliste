@@ -130,7 +130,7 @@ Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker. Reiret fylles med én
 
 ## Arkitektur
 
-Alt brukeren ser, er statiske filer: `index.html`, `css/app.css` og `js/`. Det er ikke noe byggesteg. Reglene for uker, penger, streak og stenging ligger i `js/logic.js`, og testes med `node --test`.
+Alt brukeren ser, er statiske filer: `index.html`, `personvern.html`, `css/app.css`, `js/` og ikonene. Byggesteget kopierer bare de filene til mappen som publiseres (`scripts/build-site.mjs`). Reglene for uker, penger, streak og stenging ligger i `js/logic.js`, og testes med `node --test`.
 
 Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google eller en engangskode på e-post, via Supabase Auth. Et barn kan også logge inn med en kode fra en voksen, uten e-post. Bare e-postadresser i `allowed_emails` og telefoner som har brukt en kode, får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
 
@@ -348,7 +348,7 @@ For at påminnelsen skal gå uten at noen har appen åpen:
 3. Legg inn `SUPABASE_SERVICE_ROLE_KEY` fra Supabase → Project Settings → API Keys. Det er den eldre `service_role`-nøkkelen eller en secret-nøkkel (`sb_secret_...`). Dette er den hemmelige nøkkelen. Den skal bare ligge her, aldri i `js/config.js`.
 4. Oppdraget «Påminnelse» kjører to ganger i timen, 17 og 47 minutter over. GitHub kan starte det sent eller hoppe over en kjøring. Derfor sendes påminnelsen fra timen som er valgt og inntil to timer etter. Du kan også kjøre det manuelt med Run workflow. Da sendes et testvarsel hvis det finnes åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag. Påminnelsen om betaling følger alltid den vanlige regelen, også når oppdraget kjøres manuelt.
 
-Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen. Den planlagte kjøringen feiler da med rødt under Actions, så det synes. En manuell kjøring får bare et gult varsel. Loggen viser antall varsler som er sendt, ikke barnas navn.
+Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen. Den planlagte kjøringen feiler da med rødt under Actions, så det synes. En manuell kjøring får bare et gult varsel. Loggen viser antall varsler som er sendt, ikke barnas navn. Er repoet offentlig, kan alle lese loggen. Feiler et kall til Supabase, står bare tabellen eller funksjonen, HTTP-statusen og feilkoden der, for eksempel `children → 403 (42501)`, aldri svaret fra Supabase.
 
 Feiler kjøringen, står årsaken i loggen på linjen med rødt merke:
 
@@ -358,7 +358,7 @@ Feiler kjøringen, står årsaken i loggen på linjen med rødt merke:
 
 ## Endre oppgaver, beløp og ukeplan
 
-Alt gjøres i appen, på en telefon som er logget inn som forelder. Under Mer → Konto og personvern står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Prøvemodus · lagres bare her» i en gul stripe øverst. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase. Etter en ny versjon: lukk hjemskjerm-appen helt og åpne den igjen, så telefonen ikke bruker et gammelt eksemplar.
+Alt gjøres i appen, på en telefon som er logget inn som forelder. Endrer noen noe på en annen telefon mens du skriver i et skjema eller lagrer, lastes endringen inn når du er ferdig. Det du har skrevet, blir stående. Under Mer → Konto og personvern står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Prøvemodus · lagres bare her» i en gul stripe øverst. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase. Etter en ny versjon: lukk hjemskjerm-appen helt og åpne den igjen, så telefonen ikke bruker et gammelt eksemplar.
 
 ## Sikkerhetskopi
 

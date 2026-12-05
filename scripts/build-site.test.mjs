@@ -30,7 +30,7 @@ test("GitHub Pages får bare appens filer, og alt sidene peker på, er med (FUGL
 });
 
 test("listen over filer i bygget har alle skriptene appen laster", () => {
-  for (const file of ["js/app.js", "js/logic.js", "js/render.js", "js/storage.js", "js/map.js", "js/notify.js", "js/bird.js", "js/config.js"]) {
+  for (const file of ["js/app.js", "js/logic.js", "js/render.js", "js/storage.js", "js/map.js", "js/notify.js", "js/bird.js", "js/config.js", "js/live.js"]) {
     assert.ok(SITE_FILES.includes(file), file);
   }
   assert.ok(!SITE_FILES.some((file) => file.includes(".test.")), "Ingen tester");

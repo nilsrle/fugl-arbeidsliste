@@ -54,6 +54,7 @@ import {
   isAppleTouch,
 } from "./logic.js";
 import { publish } from "./notify.js";
+import { createReloadQueue } from "./live.js";
 import { renderApp } from "./render.js";
 import { exportFamily, payoutsCsv } from "./map.js";
 import {
@@ -131,6 +132,14 @@ let member = null;
 const FAMILY_KEY = "fugl-familie";
 let session = null;
 let quietUntil = 0;
+// Familien lastes ikke på nytt mens appen lagrer, rett etter en lagring (quietUntil), mens et skjema
+// er åpent, eller når noe er skrevet uten å være sendt. Da venter innlastingen her til det er trygt,
+// i stedet for å bli forkastet (FUGL-04). Flere hendelser blir én innlasting. Se js/live.js.
+const reloads = createReloadQueue({
+  blocked: () => ui.busy || Date.now() < quietUntil || !!ui.screen || typing() || unsavedInput(),
+  currentFamily: () => familyId(),
+  reload: () => queueRefresh(),
+});
 let celebrateTimer = null;
 let birdTimer = null;
 let baseline = null;
@@ -511,6 +520,8 @@ let liveFamily = null;
 
 function subscribeFamily(family) {
   if (!client || family === liveFamily) return;
+  // En endring som venter, gjelder familien som var åpen. Ved bytte og utlogging glemmes den (FUGL-04).
+  reloads.forget();
   if (liveChannel) client.removeChannel(liveChannel);
   liveChannel = null;
   liveFamily = family || null;
@@ -680,13 +691,9 @@ async function loadCodeMembers() {
   }));
 }
 
+// Se reloads øverst i filen (FUGL-04).
 function scheduleReload() {
-  if (ui.busy || Date.now() < quietUntil || ui.screen || typing() || unsavedInput()) return;
-  clearTimeout(scheduleReload.timer);
-  scheduleReload.timer = setTimeout(() => {
-    if (ui.busy || Date.now() < quietUntil || ui.screen || typing() || unsavedInput()) return;
-    queueRefresh();
-  }, 500);
+  reloads.request();
 }
 
 function typing() {
@@ -1643,6 +1650,7 @@ async function createFamily(form) {
 async function switchFamily(id) {
   const family = ui.families.find((item) => item.id === id);
   if (!family || id === familyId()) return;
+  reloads.forget();
   localStorage.setItem(FAMILY_KEY, id);
   Object.assign(ui, { childId: null, tab: "oppgaver", screen: null, joinCode: null, preview: false, reorder: false, expandedId: null, error: "" });
   ui.notice = family.name ? `Du ser nå ${family.name}.` : "";

@@ -20,6 +20,24 @@ Godkjenning og tilbakesending fra to telefoner (FUGL-02):
 - Nye databasetester i `13-tilbakesending.sql` med den oppdiktede familien Fjell: tilgang, gyldig tilbakesending, begge rekkefølgene, uke som er over, vanlig lagring som prøver å overstyre, og at godkjente oppgaver og utbetalinger stemmer. `supabase/test/samtidig/` kjører to tilkoblinger samtidig, der den ene holder en lås. Prøvemodus lagrer som før.
 - `schema.sql` må kjøres i Supabase → SQL Editor **før** appen publiseres. 1.12.0 av appen virker med den nye databasen. Med den gamle databasen kan 1.13.0 av appen ikke sende tilbake.
 
+Loggen fra påminnelsen har ikke svar fra Supabase (FUGL-03):
+
+- Feiler et kall, skriver `scripts/remind.mjs` bare tabellen eller funksjonen, HTTP-statusen og feilkoden, for eksempel `children → 403 (42501)`, og hintet som før. Før kom hele svaret fra Supabase med i feilmeldingen, og loggen i Actions er offentlig. Et svar som ikke er JSON, og andre feil, skrives uten tekst fra svaret. Kjøringen blir fortsatt rød.
+- `scripts/remind.test.mjs` kjører påminnelsen mot en falsk Supabase som svarer med feil og oppdiktede verdier, og sjekker at koden og hintet står i loggen, men ikke verdiene eller nøkkelen.
+
+Endringer fra en annen telefon kommer frem (FUGL-04):
+
+- Kom en endring fra sanntid mens appen lagret, rett etter en lagring, eller mens et skjema var åpent, ble den forkastet. Da så telefonen den ikke før neste endring. Nå venter én innlasting til det er trygt, og flere endringer blir én innlasting. Det som er skrevet i skjemaet, blir stående. Byttes familien, eller logger noen ut, glemmes den.
+- Den nye `js/live.js` holder køen. `js/live.test.js` tester den med en falsk klokke.
+
+Bare Fugleappens egne cacher slettes (FUGL-05):
+
+- Når en ny versjon tar over, sletter `sw.js` bare de gamle `fugl-v`-cachene. Før slettet den alle cacher på adressen, også cachene til andre GitHub Pages-sider på samme adresse. `scripts/sw.test.mjs` tester det med falske cacher.
+
+Annet:
+
+- Hurtigbufferen er `fugl-v25`, og skriptene hentes som `?v=25`. `js/live.js` er med i importkartet, i `sw.js` og i bygget.
+
 ## 1.12.0 – 2026-12-05
 
 Sletting av en familie kan angres i sju dager, og telefonen laster ned alt familien har før noe slettes (DATA-03 i `CODE_REVIEW.md`). Den nye kodegjennomgangen av 1.11.0 er med.
