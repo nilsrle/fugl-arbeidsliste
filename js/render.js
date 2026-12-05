@@ -139,7 +139,7 @@ function loginView(vm) {
   return `
     <main class="login">
       ${birdButton("logo", `<img class="logo login-logo" src="./icons/icon-512.png" alt="">`, vm.birdHello === "logo")}
-      <h1>Fugleappen</h1>
+      <h1>KryssAv</h1>
       ${loginIntro()}
       ${installBlock(vm)}
       <label class="field"><span>E-post</span><input id="login-email" type="email" autocomplete="username" value="${e(vm.pendingEmail || "")}" placeholder="navn@gmail.com"></label>
@@ -297,7 +297,7 @@ function installBlock(vm, card = false) {
       <ol>
         <li>Trykk på Del-knappen, firkanten med pil opp. Ser du den ikke, trykk på «…» først.</li>
         <li>Velg «Legg til på Hjem-skjerm», og trykk «Legg til».</li>
-        <li>Åpne Fugleappen fra ikonet på hjemskjermen.</li>
+        <li>Åpne KryssAv fra ikonet på hjemskjermen.</li>
       </ol>
       <p class="tiny">Logg inn fra ikonet. Innlogging i Safari blir ikke med til appen.</p>
     </details>`;

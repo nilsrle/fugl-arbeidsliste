@@ -1,7 +1,8 @@
-const CACHE = "fugl-v27";
-// Alle Fugleappens cacher har hett fugl-v og et tall. Andre apper på samme adresse (for eksempel
-// andre GitHub Pages-sider på nilsrle.github.io) har sine egne cacher, og dem rører vi ikke (FUGL-05).
-const OWN_CACHE = /^fugl-v\d+$/;
+const CACHE = "kryssav-v28";
+// Appens cacher heter kryssav-v og et tall. Før 1.16.0 het de fugl-v og et tall, og de slettes også.
+// Andre apper på samme adresse (for eksempel andre GitHub Pages-sider på nilsrle.github.io) har
+// sine egne cacher, og dem rører vi ikke (FUGL-05).
+const OWN_CACHE = /^(kryssav|fugl)-v\d+$/;
 const ASSETS = [
   "./",
   "./index.html",

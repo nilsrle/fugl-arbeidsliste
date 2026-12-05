@@ -1,5 +1,5 @@
 // Service workeren med falske cacher (FUGL-05). sw.js kjøres i en sandkasse med sin egen self og caches.
-// Når den nye workeren tar over, skal bare Fugleappens gamle cacher slettes. En annen app på samme
+// Når den nye workeren tar over, skal bare appens gamle cacher slettes. En annen app på samme
 // adresse beholder sin.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -45,16 +45,19 @@ function worker(names) {
   };
 }
 
-test("bare Fugleappens gamle cacher slettes når en ny worker tar over", async () => {
-  const sw = worker(["fugl-v1", "fugl-v23", "fugl-v24", CACHE, "annen-app-v3", "workbox-precache-v2", "fugl-notater", "fugl-v2-ekstra"]);
+test("bare appens gamle cacher slettes når en ny worker tar over", async () => {
+  // fugl-v… er cachene fra før appen het KryssAv.
+  const old = ["fugl-v1", "fugl-v23", "fugl-v27", "kryssav-v1", "kryssav-v27"];
+  const others = ["annen-app-v3", "workbox-precache-v2", "fugl-notater", "fugl-v2-ekstra", "kryssav-notater", "kryssav-v2-ekstra"];
+  const sw = worker([...old, CACHE, ...others]);
   await sw.activate();
-  assert.deepEqual(sw.deleted.sort(), ["fugl-v1", "fugl-v23", "fugl-v24"].filter((name) => name !== CACHE).sort());
+  assert.deepEqual(sw.deleted.sort(), old.filter((name) => name !== CACHE).sort());
   assert.ok(sw.stored.has(CACHE), "Den gjeldende cachen beholdes");
-  for (const other of ["annen-app-v3", "workbox-precache-v2", "fugl-notater", "fugl-v2-ekstra"]) {
+  for (const other of others) {
     assert.ok(sw.stored.has(other), `${other} beholdes`);
   }
 });
 
-test("den gjeldende cachen heter fugl-v og et tall", () => {
-  assert.match(CACHE, /^fugl-v\d+$/);
+test("den gjeldende cachen heter kryssav-v og et tall", () => {
+  assert.match(CACHE, /^kryssav-v\d+$/);
 });

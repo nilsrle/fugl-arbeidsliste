@@ -1,5 +1,21 @@
 # Endringslogg
 
+## 1.16.0 – 2026-12-05
+
+Appen heter KryssAv. Den skal flytte til kryssav.no når domenet er på plass.
+
+- Navnet står i fanen i nettleseren, under ikonet på hjemskjermen, øverst på innloggingssiden, i veiledningen for Hjem-skjerm, i personvernerklæringen og i testvarselet. Maskoten heter fortsatt fuglen, og «Hei, {navn}» bruker barnets navn som før.
+- Filene som lastes ned, heter `kryssav-{dag}.json`, `kryssav-utbetalinger-{dag}.csv` og `kryssav-{dag}-for-sletting.json`.
+- Beskrivelsen i manifestet er «Oppgaver, godkjenning og lommepenger for barna.».
+- Navnene brukerne ikke ser, er også byttet, fordi ingen brukte appen ennå. Det som lagres på telefonen, heter `kryssav-v1`, `kryssav-familie`, `kryssav-barn`, `kryssav-rolle` og `kryssav-sett-utbetaling`. Det som var lagret under `fugl-`-navnene, blir ikke flyttet, så prøvedata og valgt familie og barn er borte første gang 1.16.0 åpnes. Innloggingen blir stående.
+- Hurtigbufferen heter `kryssav-v28`, og skriptene hentes som `?v=28`. De gamle `fugl-v…`-cachene slettes når den nye service workeren tar over.
+- Oppsettet i `js/config.js` heter `window.KRYSSAV_CONFIG`, og eksportformatet er `kryssav-eksport`.
+- Nye emner i ntfy begynner med `kryssav-`, og sanntidskanalen heter `kryssav-{familie}`. Emnene som allerede er lagret, virker som før.
+- Workeren heter `kryssav-paminnelse` i `worker/wrangler.jsonc`. Den som ligger i Cloudflare, virker som før. README sier hvordan den kan få nytt navn uten at påminnelsen starter to ganger.
+- Nye tester: navnet står riktig i sidene, manifestet, innloggingen og testvarselet, og verken «Fugleappen», `FUGL_CONFIG` eller navn som begynner med `fugl-`, står i filene som publiseres. Service workeren sletter både `fugl-v…` og `kryssav-v…`, men ikke andre cacher.
+- Databasen er uendret. `schema.sql` har bare fått nytt navn i første linje, og trenger ikke kjøres. Databasen bruker fortsatt `fugl.` i noen interne innstillinger.
+- Utenfor repoet: bytt appnavnet i Google (Branding), og i e-postene i Supabase hvis det gamle navnet står der. Se README, «Navnet KryssAv».
+
 ## 1.15.0 – 2026-12-05
 
 Innloggingen og kodene for å bli med, etter funn i `CODE_REVIEW.md`.

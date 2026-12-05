@@ -418,7 +418,7 @@ export function tablesFromState(state) {
 // Familiens data til nedlasting under Konto og personvern. Radene har samme form som tabellene,
 // så de kan legges tilbake i Supabase (docs/sikkerhetskopi.md). Bare det som er lastet, er med:
 // én familie, og bare det kontoen får lese.
-export const EXPORT_FORMAT = "fugleappen-eksport";
+export const EXPORT_FORMAT = "kryssav-eksport";
 
 export function exportFamily(state, nowIso) {
   return {

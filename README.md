@@ -1,4 +1,4 @@
-# Fugleappen
+# KryssAv
 
 En enkel, mobil arbeidsliste for barna i familien. Fugl var den første. Barna huker av oppgaver på telefonen sin. Mamma og Nils godkjenner, ser hva som er tjent, og kan endre listen fra sin egen telefon.
 
@@ -7,6 +7,8 @@ En familie kan ha flere barn. Hvert barn har sin egen ukeplan, sine egne oppgave
 Siden er statisk og skal ligge på GitHub Pages:
 
 https://nilsrle.github.io/fugl-arbeidsliste/
+
+Appen skal flytte til kryssav.no når domenet er på plass. Den het Fugleappen til og med 1.15.0. Se [Navnet KryssAv](#navnet-kryssav).
 
 Før Supabase er koblet på, virker appen i prøvemodus. Da lagres alt bare på den telefonen du bruker.
 
@@ -240,7 +242,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 8. Lim dem inn i `js/config.js` i feltet `supabaseAnonKey`:
 
 ```js
-window.FUGL_CONFIG = {
+window.KRYSSAV_CONFIG = {
   supabaseUrl: "https://DITT-PROSJEKT.supabase.co",
   supabaseAnonKey: "sb_publishable_...",
   codeLogin: false,
@@ -281,7 +283,7 @@ Fra 1.11.0 kan innloggingen med e-postkode og med kode fra en voksen ha en sjekk
 
 Rekkefølgen er viktig. Lim inn secret key i Supabase før site key er publisert, og stopper Supabase all innlogging med e-post og kode. Feiler Turnstile i nettleseren, sender appen innloggingen uten token. Da virker den så lenge secret key ikke er lagt inn i Supabase, og avvises etterpå.
 
-Fugleappen har gjort alle fire stegene: site key for `nilsrle.github.io` ligger i `js/config.js` fra 1.11.0, og secret key er lagt inn i Supabase. En eldre versjon av appen sender ikke token, så e-postkoden og koden fra en voksen virker ikke der før 1.11.0 er publisert. Google-innloggingen virker.
+KryssAv har gjort alle fire stegene: site key for `nilsrle.github.io` ligger i `js/config.js` fra 1.11.0, og secret key er lagt inn i Supabase. En eldre versjon av appen sender ikke token, så e-postkoden og koden fra en voksen virker ikke der før 1.11.0 er publisert. Google-innloggingen virker.
 
 1. Cloudflare → Turnstile → Add widget. Legg inn vertsnavnet appen ligger på, for eksempel `nilsrle.github.io`, og `localhost` hvis du tester lokalt. Velg **Managed**.
 2. Kopier **site key** inn i `turnstileSiteKey` i `js/config.js`, og push. Site key er offentlig.
@@ -294,7 +296,7 @@ Vil du slå det av igjen, gjør det i motsatt rekkefølge: først Supabase, så 
 
 - Et barn: Mer → Barna, trykk på barnet og «Slett …» nederst. Ukene, utbetalingene, anbudene, sparemålene, kontoene og oppgavene bare barnet har, slettes. Felles oppgaver blir. Har barnet tatt en felles oppgave i en uke som ikke er stengt, blir den ledig for søsknene igjen. Det siste barnet kan ikke slettes alene.
 - Hele familien: Mer → Konto og personvern → «Slett hele familien». Skriv familiens navn. Fra 1.12.0 kommer ingen inn i familien lenger, kodene slettes, og de voksne med emne får varsel. I sju dager ser foreldrene «Slettet familie» med «Angre sletting» når de logger inn. Den som trykker, henter tilbake familien med alle som var med. Etter sju dager slettes alt for godt, også kontoene i familien. Det skjer neste gang noen logger inn eller påminnelsen kjører. Kontoene i Supabase blir, men er ikke lenger med i noen familie.
-- Før et barn eller familien slettes, laster telefonen ned alt familien har som en JSON-fil (`fugleappen-…-for-sletting.json`), slik som «Last ned» under Mer → Konto og personvern. Et barn kan ikke hentes tilbake i appen, men alt barnet hadde, står i filen.
+- Før et barn eller familien slettes, laster telefonen ned alt familien har som en JSON-fil (`kryssav-…-for-sletting.json`), slik som «Last ned» under Mer → Konto og personvern. Et barn kan ikke hentes tilbake i appen, men alt barnet hadde, står i filen.
 - En forelder som vil skade, kan fortsatt slette rader én og én. Ta derfor sikkerhetskopi som beskrevet i [docs/sikkerhetskopi.md](docs/sikkerhetskopi.md).
 
 ### Personvern
@@ -304,7 +306,7 @@ Vil du slå det av igjen, gjør det i motsatt rekkefølge: først Supabase, så 
 ## Google-innlogging
 
 1. Gå til https://console.cloud.google.com og lag et prosjekt, eller bruk et du har.
-2. APIs & Services → OAuth consent screen. Velg External. Fyll inn appnavnet «Fugleappen» og din e-post.
+2. APIs & Services → OAuth consent screen. Velg External. Fyll inn appnavnet «KryssAv» og din e-post.
 3. Mens appen står i test, legg inn de tre Gmail-adressene som testbrukere. Da slipper du Google-verifisering.
 4. APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.
 5. Under Authorized redirect URIs, legg inn nøyaktig:
@@ -339,7 +341,7 @@ E-postadressen må stå i familielisten, og den må være bekreftet. Første gan
 ## Varsling og påminnelse
 
 1. Installer appen ntfy på telefonene som skal få beskjed.
-2. I Fugleappen, under Mer → Varsler → «Avansert: emner i ntfy», trykk Lag ved emnet til hver voksen, og trykk Lagre varsler. Det lager et langt, tilfeldig navn. Barnas emner står på hvert barn under Mer → Barna.
+2. I KryssAv, under Mer → Varsler → «Avansert: emner i ntfy», trykk Lag ved emnet til hver voksen, og trykk Lagre varsler. Det lager et langt, tilfeldig navn. Barnas emner står på hvert barn under Mer → Barna.
 3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, hvert barn på sitt. Barna ser ikke emnene til de voksne.
 4. Trykk «Send testvarsel». Det går til alle emnene. Varslene når barnet sender inn uken eller et anbud, kommer fra databasen og krever pg_net (se over). Står det en gul stripe om pg_net, kommer de ikke.
 5. Standard påminnelse er tirsdag klokken 18, norsk tid. En forelder kan gi et barn en annen tid under Mer → Barna, og barnet kan velge selv under Meg. Beskjeden går til barnet og de voksne, hvis emnene er fylt inn, og bare når barnet fortsatt har åpne oppgaver i en uke det er hos Mamma og Nils. Hvert barn får sin egen påminnelse.
@@ -370,11 +372,11 @@ GitHub starter planlagte oppdrag sent eller ikke i det hele tatt (OPS-03 i [CODE
 Sett den opp når 1.14.0 er på `main`. Før det tar ikke oppdraget imot starten fra workeren.
 
 1. Lag et token i GitHub: profilbildet → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
-   - Gi det et navn, for eksempel «Fugleappen påminnelse», og en utløpsdato. Skriv datoen i kalenderen. Når tokenet er utløpt, stopper påminnelsen, og foreldrene får den gule stripen etter tre timer.
+   - Gi det et navn, for eksempel «KryssAv påminnelse», og en utløpsdato. Skriv datoen i kalenderen. Når tokenet er utløpt, stopper påminnelsen, og foreldrene får den gule stripen etter tre timer.
    - Repository access: «Only select repositories», og velg bare dette repoet.
    - Repository permissions: «Actions: Read and write». Ingenting annet. «Metadata: Read-only» kommer med av seg selv.
    - Kopier tokenet. Det vises bare én gang.
-2. Cloudflare → Workers & Pages → Create application → Start with Hello World!. Kall den `fugleappen-paminnelse`, og trykk Deploy.
+2. Cloudflare → Workers & Pages → Create application → Start with Hello World!. Kall den `kryssav-paminnelse`, og trykk Deploy. Navnet står også i `worker/wrangler.jsonc`. Bruker du Wrangler, må navnet der være det samme som i Cloudflare. Ellers får du to workere, og påminnelsen starter to ganger.
 3. Trykk Edit code. Erstatt alt med innholdet i [`worker/remind.js`](worker/remind.js), og trykk Deploy. Trykk Raw på GitHub for å kopiere filen uten linjenumre.
 4. I workeren: Settings → Variables and Secrets → Add. Velg typen Secret, skriv navnet `GITHUB_TOKEN`, og lim inn tokenet. Lagre. Heter repoet noe annet enn `nilsrle/fugl-arbeidsliste`, legg også inn `GITHUB_REPO` som tekst, for eksempel `eier/repo`.
 5. Under Settings, legg til en Cron Trigger med `8,38 * * * *`. Det er 8 og 38 minutter over hver time.
@@ -412,6 +414,28 @@ Ikon: velg et av ikonene, eller «Auto». Med «Auto» gjetter appen ut fra navn
 Valggruppe: skriv samme gruppenavn på oppgavene barnet kan velge mellom, og hvor mange det skal velge. Tallet du lagrer, gjelder alle oppgavene i gruppen. La feltet stå tomt hvis oppgaven alltid skal med.
 
 Et nytt barn starter med uken det er i nå. Setter du første dag i første uke tilbake i tid for å treffe samværet, lages ingen gamle uker.
+
+## Navnet KryssAv
+
+Appen het Fugleappen til og med 1.15.0. Fra 1.16.0 heter den KryssAv. Navnet står i fanen i nettleseren, under ikonet på hjemskjermen, øverst på innloggingssiden, i personvernerklæringen, i testvarselet og i navnet på filene som lastes ned. Maskoten heter fortsatt fuglen.
+
+Navnene brukerne ikke ser, er også byttet, fordi ingen brukte appen ennå:
+
+- Det som lagres på telefonen, heter `kryssav-v1`, `kryssav-familie`, `kryssav-barn`, `kryssav-rolle` og `kryssav-sett-utbetaling`. Det som var lagret under de gamle `fugl-`-navnene, blir ikke flyttet. Prøvedata og valgt familie og barn er derfor borte første gang 1.16.0 åpnes. Innloggingen blir stående, fordi Supabase lagrer den under sitt eget navn.
+- Hurtigbufferen heter `kryssav-v…`. De gamle `fugl-v…`-cachene slettes.
+- Oppsettet i `js/config.js` heter `window.KRYSSAV_CONFIG`.
+- Eksportfilene har formatet `kryssav-eksport`.
+- Nye emner i ntfy begynner med `kryssav-`. Emnene som allerede er lagret, virker som før.
+- Workeren i `worker/wrangler.jsonc` heter `kryssav-paminnelse`.
+
+Repoet heter fortsatt `fugl-arbeidsliste`, og databasen bruker fortsatt `fugl.` i noen interne innstillinger. Barnet Fugl har id-en `fugl`.
+
+Dette må du endre selv:
+
+1. Google Cloud: velg prosjektet øverst, åpne ☰ → APIs & Services → OAuth consent screen (i nyere utgaver Google Auth Platform) → Branding. Skriv «KryssAv» i App name, og trykk Save. Navnet står på Googles side der brukeren gir appen tilgang. Når brukeren velger konto, viser Google ofte Supabase-adressen (`…supabase.co`) i stedet.
+2. Supabase → Authentication → Emails: står Fugleappen i emnet eller teksten i en av e-postene, bytt det til KryssAv.
+3. Workeren `fugleappen-paminnelse` i Cloudflare virker som før, og navnet vises ingen steder. Vil du ha det nye navnet, åpne workeren → Settings. Kan navnet endres der, skriv `kryssav-paminnelse`, og lim inn `worker/remind.js` på nytt. Ellers lag en ny worker med stegene i [Start påminnelsen fra Cloudflare](#start-påminnelsen-fra-cloudflare). Den trenger et nytt token, fordi Cloudflare ikke viser det gamle. Når den nye har startet påminnelsen, slett den gamle workeren og det gamle tokenet. La aldri begge stå, for da starter påminnelsen to ganger.
+4. På iPhone står det gamle navnet under ikonet til appen legges på Hjem-skjerm på nytt. På Android kan Chrome oppdatere navnet av seg selv etter en stund. Vent gjerne med å legge appen på nytt til den har flyttet til kryssav.no. Da må den legges på nytt uansett, fordi adressen er ny.
 
 ## Flytte til Vercel eller Netlify
 

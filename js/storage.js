@@ -13,9 +13,9 @@ import {
   tablesFromState,
 } from "./map.js";
 
-export const LOCAL_KEY = "fugl-arbeidsliste-v1";
+export const LOCAL_KEY = "kryssav-v1";
 
-export function isConfigured(config = globalThis.FUGL_CONFIG) {
+export function isConfigured(config = globalThis.KRYSSAV_CONFIG) {
   const url = String(config?.supabaseUrl || "").trim();
   const key = String(config?.supabaseAnonKey || "").trim();
   if (!url || !key) return false;

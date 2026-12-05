@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,7 @@ import { buildSite, missingReferences, SITE_FILES } from "./build-site.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("GitHub Pages får bare appens filer, og alt sidene peker på, er med (FUGL-01)", () => {
-  const out = mkdtempSync(join(tmpdir(), "fugl-site-"));
+  const out = mkdtempSync(join(tmpdir(), "kryssav-site-"));
   try {
     const files = buildSite(root, out);
     for (const needed of ["index.html", "personvern.html", "manifest.webmanifest", "sw.js", "css/app.css", "js/app.js", "icons/icon-192.png"]) {
@@ -26,6 +26,26 @@ test("GitHub Pages får bare appens filer, og alt sidene peker på, er med (FUGL
     assert.deepEqual(missingReferences(out), ["icons/icon-512.png", "js/bird.js"]);
   } finally {
     rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("appen heter KryssAv i fanen, på hjemskjermen, på innloggingen og i personvernerklæringen", () => {
+  const read = (file) => readFileSync(join(root, file), "utf8");
+  assert.match(read("index.html"), /<title>KryssAv<\/title>/);
+  assert.match(read("index.html"), /name="apple-mobile-web-app-title" content="KryssAv"/);
+  const manifest = JSON.parse(read("manifest.webmanifest"));
+  assert.equal(manifest.name, "KryssAv");
+  assert.equal(manifest.short_name, "KryssAv");
+  assert.match(read("personvern.html"), /<title>Personvern – KryssAv<\/title>[\s\S]*<h1>Personvern i KryssAv<\/h1>/);
+  assert.match(read("js/render.js"), /<h1>KryssAv<\/h1>/);
+  assert.match(read("js/app.js"), /title: "Test fra KryssAv"/);
+
+  // Det gamle navnet står ingen steder, heller ikke i nøklene på telefonen, cachen eller eksportformatet.
+  for (const file of SITE_FILES) {
+    const text = read(file);
+    assert.ok(!/fugleappen/i.test(text), `${file} har ikke det gamle navnet`);
+    assert.ok(!/["'`]fugl-/.test(text), `${file} har ingen navn som begynner med fugl-`);
+    assert.ok(!/FUGL_CONFIG/.test(text), `${file} bruker KRYSSAV_CONFIG`);
   }
 });
 

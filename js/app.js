@@ -99,9 +99,9 @@ const ui = {
   reorder: false,
   // Forklaringene bak «?» som er åpne.
   helpOpen: new Set(),
-  roleLocal: localStorage.getItem("fugl-rolle") || "child",
+  roleLocal: localStorage.getItem("kryssav-rolle") || "child",
   // Barnet forelderen ser på, eller barnet som prøves i prøvemodus.
-  childId: localStorage.getItem("fugl-barn") || null,
+  childId: localStorage.getItem("kryssav-barn") || null,
   busy: false,
   authView: "loading",
   email: "",
@@ -134,11 +134,11 @@ let client = null;
 let mode = "local";
 // Medlemskapet i familien som er åpen. En konto kan være med i flere familier.
 let member = null;
-const FAMILY_KEY = "fugl-familie";
+const FAMILY_KEY = "kryssav-familie";
 // Det telefonen husker om familien etter en innlogging. Det fjernes ved utlogging, så den neste som logger
 // inn på telefonen, ikke får den forrige familien, det forrige barnet eller hvilke utbetalinger som er sett
-// (CODE-04). Prøvedataene (LOCAL_KEY) og valget i prøvemodus («fugl-rolle») er ikke familiens og blir stående.
-const SIGNED_IN_KEYS = [FAMILY_KEY, "fugl-barn", "fugl-sett-utbetaling"];
+// (CODE-04). Prøvedataene (LOCAL_KEY) og valget i prøvemodus («kryssav-rolle») er ikke familiens og blir stående.
+const SIGNED_IN_KEYS = [FAMILY_KEY, "kryssav-barn", "kryssav-sett-utbetaling"];
 
 function forgetSignedIn() {
   for (const key of SIGNED_IN_KEYS) {
@@ -232,7 +232,7 @@ function viewModel() {
     pendingEmail: ui.pendingEmail,
     birdHello: ui.birdHello,
     missionDraft: ui.missionDraft,
-    codeLogin: window.FUGL_CONFIG?.codeLogin === true,
+    codeLogin: window.KRYSSAV_CONFIG?.codeLogin === true,
     codeOpen: ui.codeOpen,
     anonymous: ui.anonymous,
     openFamilies: ui.openFamilies,
@@ -475,7 +475,7 @@ function celebrate(title, text, quote = "") {
 // Utbetalingene barnet allerede har sett feiringen for. En ødelagt verdi skal ikke stoppe appen.
 function seenPayouts() {
   try {
-    const list = JSON.parse(localStorage.getItem("fugl-sett-utbetaling") || "[]");
+    const list = JSON.parse(localStorage.getItem("kryssav-sett-utbetaling") || "[]");
     return new Set(Array.isArray(list) ? list : []);
   } catch {
     return new Set();
@@ -495,7 +495,7 @@ function maybeCelebrateApproval() {
   const amount = fresh.reduce((sum, item) => sum + item.amountKr, 0);
   const thanks = fresh.filter((item) => item.thanks).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0]?.thanks || "";
   fresh.forEach((item) => seen.add(item.id));
-  localStorage.setItem("fugl-sett-utbetaling", JSON.stringify([...seen]));
+  localStorage.setItem("kryssav-sett-utbetaling", JSON.stringify([...seen]));
   celebrate("Godkjent!", `Du fikk ${formatKr(amount)}.`, thanks);
 }
 
@@ -511,7 +511,7 @@ async function boot() {
   }
   mode = "cloud";
   try {
-    client = await createClient(window.FUGL_CONFIG.supabaseUrl.trim(), window.FUGL_CONFIG.supabaseAnonKey.trim());
+    client = await createClient(window.KRYSSAV_CONFIG.supabaseUrl.trim(), window.KRYSSAV_CONFIG.supabaseAnonKey.trim());
   } catch (error) {
     ui.authView = "login";
     ui.error = "Fikk ikke kontakt med innloggingen. Prøv igjen.";
@@ -549,7 +549,7 @@ function subscribeFamily(family) {
   liveChannel = null;
   liveFamily = family || null;
   if (!family) return;
-  const channel = client.channel(`fugl-${family}`);
+  const channel = client.channel(`kryssav-${family}`);
   for (const table of LIVE_TABLES) {
     const filter = table === "families" ? `id=eq.${family}` : `family_id=eq.${family}`;
     channel.on("postgres_changes", { event: "*", schema: "public", table, filter }, () => scheduleReload());
@@ -918,7 +918,7 @@ async function onAction(button) {
   if (action === "role") {
     ui.roleLocal = button.dataset.role;
     ui.preview = false;
-    localStorage.setItem("fugl-rolle", ui.roleLocal);
+    localStorage.setItem("kryssav-rolle", ui.roleLocal);
     if (button.dataset.child) chooseChild(button.dataset.child);
     maybeCelebrateApproval();
     render();
@@ -982,7 +982,7 @@ async function onAction(button) {
   }
   if (action === "topic") {
     const bytes = crypto.getRandomValues(new Uint8Array(9));
-    const topic = `fugl-${[...bytes].map((item) => item.toString(16).padStart(2, "0")).join("")}`;
+    const topic = `kryssav-${[...bytes].map((item) => item.toString(16).padStart(2, "0")).join("")}`;
     const input = button.parentElement.querySelector("input");
     if (input) input.value = topic;
     return;
@@ -1294,9 +1294,9 @@ async function onAction(button) {
     if (!state) return;
     const day = today();
     if (action === "export-data") {
-      download(`fugleappen-${day}.json`, JSON.stringify(exportFamily(state, new Date().toISOString()), null, 2), "application/json");
+      download(`kryssav-${day}.json`, JSON.stringify(exportFamily(state, new Date().toISOString()), null, 2), "application/json");
     } else {
-      download(`fugleappen-utbetalinger-${day}.csv`, payoutsCsv(state), "text/csv;charset=utf-8");
+      download(`kryssav-utbetalinger-${day}.csv`, payoutsCsv(state), "text/csv;charset=utf-8");
     }
     ui.error = "";
     ui.notice = "Filen er lastet ned. Den har navn, e-poster og beløp, så legg den et trygt sted.";
@@ -1359,7 +1359,7 @@ async function onAction(button) {
       }
       await persist(before);
       const sent = await publish(topics(...adultTopics(state), ...childrenOf(state).map((child) => child.ntfyTopic)), {
-        title: "Test fra Fugleappen",
+        title: "Test fra KryssAv",
         body: "Varslet virker. Da er telefonen klar.",
         tags: "hatched_chick",
       });
@@ -1485,7 +1485,7 @@ function readMissionForm(form) {
 async function signIn(action) {
   try {
     if (!client) {
-      client = await createClient(window.FUGL_CONFIG.supabaseUrl.trim(), window.FUGL_CONFIG.supabaseAnonKey.trim());
+      client = await createClient(window.KRYSSAV_CONFIG.supabaseUrl.trim(), window.KRYSSAV_CONFIG.supabaseAnonKey.trim());
     }
   } catch (error) {
     ui.error = "Fikk ikke kontakt med innloggingen. Prøv igjen om litt.";
@@ -1577,7 +1577,7 @@ function loadTurnstile() {
 }
 
 function captchaToken() {
-  const sitekey = String(window.FUGL_CONFIG?.turnstileSiteKey || "").trim();
+  const sitekey = String(window.KRYSSAV_CONFIG?.turnstileSiteKey || "").trim();
   if (!sitekey) return Promise.resolve(undefined);
   const next = captchaQueue.then(() => solveCaptcha(sitekey)).catch(() => undefined);
   captchaQueue = next;
@@ -1636,7 +1636,7 @@ async function joinWithCode(raw) {
   bootstrapping = true;
   let message = "";
   try {
-    if (!client) client = await createClient(window.FUGL_CONFIG.supabaseUrl.trim(), window.FUGL_CONFIG.supabaseAnonKey.trim());
+    if (!client) client = await createClient(window.KRYSSAV_CONFIG.supabaseUrl.trim(), window.KRYSSAV_CONFIG.supabaseAnonKey.trim());
     if (!session) {
       const captcha = await captchaToken();
       const { data, error } = await client.auth.signInAnonymously({ options: { captchaToken: captcha } });
@@ -1843,7 +1843,7 @@ async function restoreFamily(family, name) {
 function downloadBeforeDelete() {
   if (!state) return;
   const data = JSON.stringify(exportFamily(state, new Date().toISOString()), null, 2);
-  download(`fugleappen-${today()}-for-sletting.json`, data, "application/json");
+  download(`kryssav-${today()}-for-sletting.json`, data, "application/json");
 }
 
 function clockTime(iso) {
@@ -2064,7 +2064,7 @@ function applySettingsForm(form) {
 function chooseChild(id) {
   if (!id) return;
   ui.childId = id;
-  localStorage.setItem("fugl-barn", id);
+  localStorage.setItem("kryssav-barn", id);
 }
 
 function startConfetti() {

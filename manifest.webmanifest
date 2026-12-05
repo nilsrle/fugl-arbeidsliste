@@ -1,7 +1,7 @@
 {
-  "name": "Fugleappen",
-  "short_name": "Fugleappen",
-  "description": "Oppgaver, godkjenning og premie for Fugl.",
+  "name": "KryssAv",
+  "short_name": "KryssAv",
+  "description": "Oppgaver, godkjenning og lommepenger for barna.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
