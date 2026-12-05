@@ -1,5 +1,5 @@
 // Service workeren med falske cacher (FUGL-05). sw.js kjøres i en sandkasse med sin egen self og caches.
-// Når den nye workeren tar over, skal bare Fugleappens gamle cacher slettes. En annen app på samme
+// Når den nye workeren tar over, skal bare appens gamle cacher slettes. En annen app på samme
 // adresse beholder sin.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -45,7 +45,7 @@ function worker(names) {
   };
 }
 
-test("bare Fugleappens gamle cacher slettes når en ny worker tar over", async () => {
+test("bare appens gamle cacher slettes når en ny worker tar over", async () => {
   const sw = worker(["fugl-v1", "fugl-v23", "fugl-v24", CACHE, "annen-app-v3", "workbox-precache-v2", "fugl-notater", "fugl-v2-ekstra"]);
   await sw.activate();
   assert.deepEqual(sw.deleted.sort(), ["fugl-v1", "fugl-v23", "fugl-v24"].filter((name) => name !== CACHE).sort());

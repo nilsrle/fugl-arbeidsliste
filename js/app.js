@@ -1294,9 +1294,9 @@ async function onAction(button) {
     if (!state) return;
     const day = today();
     if (action === "export-data") {
-      download(`fugleappen-${day}.json`, JSON.stringify(exportFamily(state, new Date().toISOString()), null, 2), "application/json");
+      download(`kryssav-${day}.json`, JSON.stringify(exportFamily(state, new Date().toISOString()), null, 2), "application/json");
     } else {
-      download(`fugleappen-utbetalinger-${day}.csv`, payoutsCsv(state), "text/csv;charset=utf-8");
+      download(`kryssav-utbetalinger-${day}.csv`, payoutsCsv(state), "text/csv;charset=utf-8");
     }
     ui.error = "";
     ui.notice = "Filen er lastet ned. Den har navn, e-poster og beløp, så legg den et trygt sted.";
@@ -1359,7 +1359,7 @@ async function onAction(button) {
       }
       await persist(before);
       const sent = await publish(topics(...adultTopics(state), ...childrenOf(state).map((child) => child.ntfyTopic)), {
-        title: "Test fra Fugleappen",
+        title: "Test fra KryssAv",
         body: "Varslet virker. Da er telefonen klar.",
         tags: "hatched_chick",
       });
@@ -1843,7 +1843,7 @@ async function restoreFamily(family, name) {
 function downloadBeforeDelete() {
   if (!state) return;
   const data = JSON.stringify(exportFamily(state, new Date().toISOString()), null, 2);
-  download(`fugleappen-${today()}-for-sletting.json`, data, "application/json");
+  download(`kryssav-${today()}-for-sletting.json`, data, "application/json");
 }
 
 function clockTime(iso) {

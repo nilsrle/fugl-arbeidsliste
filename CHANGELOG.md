@@ -1,5 +1,18 @@
 # Endringslogg
 
+## 1.16.0 – 2026-12-05
+
+Appen heter KryssAv. Den skal flytte til kryssav.no når domenet er på plass.
+
+- Navnet står i fanen i nettleseren, under ikonet på hjemskjermen, øverst på innloggingssiden, i veiledningen for Hjem-skjerm, i personvernerklæringen og i testvarselet. Maskoten heter fortsatt fuglen, og «Hei, {navn}» bruker barnets navn som før.
+- Filene som lastes ned, heter `kryssav-{dag}.json`, `kryssav-utbetalinger-{dag}.csv` og `kryssav-{dag}-for-sletting.json`.
+- Beskrivelsen i manifestet er «Oppgaver, godkjenning og lommepenger for barna.».
+- Navn brukerne ikke ser, er uendret, fordi lagrede data og oppsett er knyttet til dem: repoet, nøklene på telefonen, cachen `fugl-v…`, eksportformatet `fugleappen-eksport` og workeren `fugleappen-paminnelse`.
+- Ny test: navnet står riktig i sidene, manifestet, innloggingen og testvarselet, og det gamle navnet står ikke igjen i filene som publiseres.
+- Databasen er uendret. `schema.sql` har bare fått nytt navn i første linje, og trenger ikke kjøres.
+- Utenfor repoet: bytt appnavnet i Googles OAuth consent screen, og i e-postene i Supabase hvis det gamle navnet står der. Se README, «Navnet KryssAv».
+- Hurtigbufferen er `fugl-v28`, og skriptene hentes som `?v=28`.
+
 ## 1.15.0 – 2026-12-05
 
 Innloggingen og kodene for å bli med, etter funn i `CODE_REVIEW.md`.

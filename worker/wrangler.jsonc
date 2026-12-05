@@ -1,6 +1,8 @@
 // Oppsett for den som bruker Wrangler i stedet for dashbordet (npx wrangler deploy i denne mappen).
 // Tokenet legges inn med «npx wrangler secret put GITHUB_TOKEN», aldri i denne filen.
 {
+  // Navnet workeren har i Cloudflare, fra før appen het KryssAv. Et nytt navn her gir en ny worker
+  // ved siden av den gamle, og da starter påminnelsen to ganger.
   "name": "fugleappen-paminnelse",
   "main": "remind.js",
   "compatibility_date": "2026-12-01",

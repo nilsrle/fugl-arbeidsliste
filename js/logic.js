@@ -1,5 +1,5 @@
 /**
- * Ren domenelogikk for Fugleappen.
+ * Ren domenelogikk for KryssAv.
  * Ingen DOM, nettverk eller lagring — den kan kjøres i nettleser og i tester.
  *
  * Begreper:
