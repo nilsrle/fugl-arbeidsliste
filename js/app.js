@@ -1246,7 +1246,7 @@ async function onAction(button) {
     }, () => tell([childById(state, mission.childId)?.ntfyTopic], counter
       ? {
         title: "Ny pris på arbeidsoppgaven din",
-        body: `${mission.title}: ${formatKr(mission.offerKr)} i stedet for ${formatKr(mission.priceKr)}.${mission.parentNote ? `\n\n${mission.parentNote}` : ""}\n\nSvar under Arbeidsoppgaver.`,
+        body: `${mission.title}: ${formatKr(mission.offerKr)} i stedet for ${formatKr(mission.priceKr)}.${mission.parentNote ? `\n\n${mission.parentNote}` : ""}\n\nSvar under Oppdrag.`,
         tags: "speech_balloon",
       }
       : {

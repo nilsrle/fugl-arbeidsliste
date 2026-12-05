@@ -369,7 +369,7 @@ function childView(vm) {
     <main>${page}</main>
     <nav class="dock two three" aria-label="Sider">
       ${dockButton("oppgaver", "Oppgaver", tab)}
-      ${dockButton("oppdrag", `<span class="soft">Arbeids&shy;oppgaver</span>${offers ? ` <span class="dot">${offers}</span>` : ""}`, tab, true)}
+      ${dockButton("oppdrag", `Oppdrag${offers ? ` <span class="dot">${offers}</span>` : ""}`, tab, true)}
       ${dockButton("meg", "Meg", tab)}
     </nav>
   `;
@@ -424,7 +424,8 @@ const MISSION_LINE = {
 };
 
 // Barnets egne oppdrag: foreslå et oppdrag, svar på en ny pris, se hva som har skjedd.
-// Barnet ser ordene «arbeidsoppgave», «forslag» og «ny pris». Foreldrene ser «oppdrag», «anbud» og «motbud».
+// Fanen heter Oppdrag. Inne i fanen ser barnet ordene «arbeidsoppgave», «forslag» og «ny pris».
+// Foreldrene ser «oppdrag», «anbud» og «motbud».
 function childMissions(vm) {
   const { state, child } = vm;
   const missions = missionsFor(state, child.id);

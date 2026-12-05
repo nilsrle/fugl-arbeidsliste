@@ -2,18 +2,18 @@
 
 ## 1.17.1 – 2026-12-05
 
-Barnas side for egne oppdrag heter nå Arbeidsoppgaver, og den sier ikke lenger «anbud» og «motbud». Barna skjønte ikke ordene.
+Barnas fane Oppdrag sier ikke lenger «anbud» og «motbud». Barna skjønte ikke ordene. Inne i fanen heter det nå «arbeidsoppgave».
 
-- Fanen heter «Arbeidsoppgaver». Den er bredere enn «Oppgaver» og «Meg», og på smal skjerm deles ordet som «Arbeids-oppgaver».
+- Fanen heter fortsatt «Oppdrag».
 - Skjemaet heter «Foreslå en arbeidsoppgave». Under står «Ser du noe hjemme som bør fikses? Si hva du vil gjøre, og hvor mye du vil ha for det.» Feltene heter «Hva vil du fikse?», «Hva er galt?», «Hvordan vil du fikse det?» og «Hvor mange kroner vil du ha?». Knappen heter «Send forslaget».
 - Et motbud heter «Ny pris» hos barnet: «Du ba om 50 kr. En voksen vil gi deg 40 kr. Vil du gjøre det for 40 kr?»
 - Listen heter «Arbeidsoppgavene dine». «En forelder ser på anbudet ditt» er nå «En voksen ser på forslaget ditt».
 - I barnets liste under Oppgaver er raden merket «Din arbeidsoppgave», ikke «Ditt oppdrag».
 - Forklaringen bak «?», beskjedene etter sending, trekking og svar, feilmeldingene i appen og «Dette vet appen om meg» bruker de samme ordene.
-- Varslene til barnet heter «Du fikk ja til arbeidsoppgaven», «Ny pris på arbeidsoppgaven din», «Du fikk nei til arbeidsoppgaven» og «Arbeidsoppgaven er avlyst». «Svar under Oppdrag» er «Svar under Arbeidsoppgaver».
+- Varslene til barnet heter «Du fikk ja til arbeidsoppgaven», «Ny pris på arbeidsoppgaven din», «Du fikk nei til arbeidsoppgaven» og «Arbeidsoppgaven er avlyst». Varselet om ny pris sier fortsatt «Svar under Oppdrag».
 - Foreldrene ser fortsatt «oppdrag», «anbud» og «motbud» under Godkjenn, og varslene til de voksne er de samme.
 - Noen sjeldne feilmeldinger kommer fra databasen (`child_action`) og sier fortsatt «anbud», «motbud» eller «oppdraget». Barnet ser dem bare etter 20 forslag på ett døgn, eller når skjermen er gammel. De er ikke endret, fordi det krever at schema.sql kjøres på nytt.
-- Ny test: barnets Arbeidsoppgaver, Oppgaver og Meg sier aldri «oppdrag», «anbud» eller «motbud», i alle utfallene.
+- Ny test: fanen heter Oppdrag, og innholdet i Oppdrag, Oppgaver og Meg sier aldri «oppdrag», «anbud» eller «motbud», i alle utfallene.
 - Hurtigbufferen heter `kryssav-v30`, og skriptene hentes som `?v=30`. Databasen er uendret.
 
 ## 1.17.0 – 2026-12-05
