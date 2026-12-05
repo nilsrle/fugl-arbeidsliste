@@ -1,5 +1,12 @@
 # Endringslogg
 
+## Ikke utgitt
+
+Bare dokumentasjon. Appen og databasen er ikke endret.
+
+- `CODE_REVIEW.md` er skrevet på nytt for 1.11.0, med modenhet per område, funn etter alvor (P0, P1, P2) og en handlingsplan med fem steg. De tre kritiske: påminnelsen har bare kjørt én til to ganger i døgnet fra GitHub Actions, så de fleste påminnelsene blir aldri sendt (OPS-03). E-postkoden kommer bare frem til medlemmer av Supabase-teamet uten egen SMTP, og det må sjekkes (OPS-04). Sletting av et barn eller en familie kan ikke angres, og det finnes ingen automatisk sikkerhetskopi (DATA-03). Funnene fra 1.5.0 står med status i vedlegg A, med de samme ID-ene.
+- `PRODUCT_ANALYSIS.md` viser til handlingsplanen i den nye gjennomgangen i stedet for fasene A, B og C, og sier at CAPTCHA kom i 1.11.0.
+
 ## 1.11.0 – 2026-12-05
 
 Den siste delen før andre familier kan slippe til: ingen blir med i en familie uten å svare ja (SEC-06), en forelder kan slette et barn eller hele familien (P-02), appen har en personvernerklæring, og innloggingen kan ha en sjekk mot roboter med Cloudflare Turnstile (SEC-08). Brukeren valgte Turnstile.
