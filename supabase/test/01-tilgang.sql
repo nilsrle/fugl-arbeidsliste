@@ -32,6 +32,15 @@ select test.throws($$select public.child_action('maintain', '{}'::jsonb)$$, 'ano
 select test.throws('select public.set_my_reminder(1, 18)', 'anon endrer påminnelsen');
 select test.throws('select public.claim_membership()', 'anon kaller claim_membership');
 select test.throws('select public.member_role()', 'anon kaller member_role');
+select test.throws('select count(*) from public.app_settings', 'anon leser innstillingene for appen');
+select test.throws('select count(*) from public.join_codes', 'anon leser kodene');
+select test.throws('select count(*) from public.code_attempts', 'anon leser forsøkene med kode');
+select test.throws($$select public.create_family('A', 'B', 'C')$$, 'anon kaller create_family');
+select test.throws($$select public.create_join_code('f-1', 'parent')$$, 'anon kaller create_join_code');
+select test.throws($$select public.redeem_code('AAAAA-AAAAA')$$, 'anon kaller redeem_code');
+select test.throws($$select public.remove_code_member('f-1', '11111111-1111-1111-1111-111111111111')$$, 'anon kaller remove_code_member');
+select test.throws($$select public.normalize_code('a')$$, 'anon kaller normalize_code');
+select test.throws($$select public.code_hash('a')$$, 'anon kaller code_hash');
 reset role;
 select test.logout();
 

@@ -136,3 +136,16 @@ En oppgave, plikt eller et barn som finnes, kan alltid endres, også når grense
 ## Varsler og emner
 
 Barna ser ikke emnene til de voksne. De får varsler om alle barna, så et barn kunne ellers fulgt med på søsknene sine. Når barnet sender inn uken, sender et anbud eller svarer på et motbud, sender databasen varselet til de voksne. Det en forelder gjør, varsles fra forelderens telefon.
+
+## Nye familier og koder
+
+Brukeren bestemte at alle som logger inn, kan opprette en familie, og at et barn kan logge inn både med en kode fra en voksen og med e-post eller Google.
+
+- Opprett en ny familie er av til den er slått på i Supabase (`app_settings.open_families`). Da kan alle som logger inn med en bekreftet e-post, opprette en familie. Den som oppretter, blir forelder. Barnet som skrives inn, blir det første barnet, med uke fra i dag hver uke. Den nye familien har ingen oppgaver.
+- En konto kan opprette høyst 3 familier, og det kan lages høyst 30 nye familier i timen til sammen. Familiens navn kan ha 60 tegn, den voksne og barnet 40.
+- En forelder lager en kode under Mer → Konto og personvern, for et barn eller en voksen. Koden har 10 tegn, gjelder i 15 minutter og kan brukes én gang. Den vises bare der og da.
+- Koden kan skrives med små bokstaver, mellomrom og O i stedet for 0.
+- En voksen må logge inn med e-post eller Google før koden brukes. E-posten havner i familielisten.
+- Et barn kan bruke koden etter å ha logget inn med e-post eller Google, eller uten e-post rett fra innloggingssiden. Uten e-post er telefonen med til en forelder fjerner den under «Telefoner som logget inn med kode». Logger barnet ut, trengs en ny kode. Appen spør først.
+- Den som skriver feil kode 10 ganger i løpet av en time, må vente. En riktig kode virker heller ikke da.
+- Den som er med i flere familier, for eksempel et barn med to hjem, bytter familie under Mer eller Meg. Rollen kan være forskjellig i hver familie.

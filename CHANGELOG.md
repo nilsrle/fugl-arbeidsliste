@@ -1,5 +1,36 @@
 # Endringslogg
 
+## 1.10.0 – 2026-12-05
+
+Nye familier kan komme i gang uten hjelp (P-04). En forelder kan opprette en familie i appen, lage koder for å bli med, og et barn kan logge inn med kode uten e-post. Den som er med i flere familier, kan bytte. Brukeren bestemte at alle som logger inn, kan opprette en familie, og at barnet kan bruke både kode og e-post.
+
+Opprett en familie:
+
+- `create_family` lager familien, én voksen, det første barnet med uke fra i dag hver uke, og forelderens konto. Den nye familien har ingen oppgaver.
+- Det er av til det slås på i SQL Editor: `update public.app_settings set open_families = true;`. Da ser den som ikke er med i noen familie, «Opprett en ny familie». Forelderen ser det også under Mer.
+- Bare en konto med bekreftet e-post kan opprette en familie. Høyst 3 per konto og 30 i timen til sammen.
+
+Koder:
+
+- Under Mer → Konto og personvern lager forelderen en kode for et barn eller en voksen. Koden har 10 tegn uten I, L, O og U, gjelder i 15 minutter og kan brukes én gang. Den lagres bare som en hash (`join_codes`). Høyst 20 koder per familie i døgnet.
+- Den som ikke er med i noen familie, ser «Ikke med ennå» med feltet for koden. Under Mer og Meg står «Bli med i en annen familie med kode».
+- En voksen må ha logget inn med e-post eller Google. E-posten legges i familielisten. Et barn med e-post havner også der.
+- Et barn uten e-post kan logge inn med koden rett fra innloggingssiden når `codeLogin: true` står i `js/config.js` og Anonymous Sign-Ins er slått på i Supabase. Telefonen blir med som `via = 'code'`, og forelderen kan fjerne den under «Telefoner som logget inn med kode». Appen spør før en slik telefon logger ut.
+- Etter 10 feil forsøk på en konto i timen, eller 300 til sammen på 10 minutter, avvises alle koder en stund (`code_attempts`).
+- `claim_membership` beholder medlemskap fra en kode. En konto uten e-post og uten familie blir bedt om koden.
+
+Flere familier:
+
+- Den som er med i flere familier, bytter under Mer (forelder) eller Meg (barn). Rollen kan være forskjellig i hver familie.
+- «Hva appen lagrer» og «Dette vet appen om meg» sier hva som lagres om telefoner som logget inn med kode.
+
+Ellers:
+
+- `members` har `created_at`, og `families` har `created_by`. To telefoner uten e-post kan være med i samme familie.
+- Nye tester: `supabase/test/11-familier-og-koder.sql`, flere sjekker for `anon` i `01-tilgang.sql` og `99-etter-ny-kjoring.sql`, og tester av skjermene og feilmeldingene i `js/render.test.js` og `js/storage.test.js`.
+- Hurtigbufferen er `fugl-v22`, og skriptene hentes som `?v=22`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor. Til den er kjørt, sier appen at databasen ikke kjenner koder og nye familier ennå. Resten virker som før.
+
 ## 1.9.0 – 2026-12-05
 
 Grunnmuren før flere familier kan ta appen i bruk: barna ser ikke lenger emnene til de voksne (SEC-02), databasen har grenser mot misbruk (SEC-08), og nye familier får ikke Fugl, Mamma og Nils i tekstene (CODE-01).

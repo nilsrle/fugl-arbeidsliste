@@ -65,8 +65,10 @@ import {
   missingChoreAmount,
   outdatedDatabase,
   approveCloud,
+  codeLoginError,
   databaseWarning,
   missingFunction,
+  OUTDATED_CODES,
   notifyWarning,
   schemaInfo,
   redirectUrl,
@@ -101,6 +103,18 @@ const ui = {
   birdHello: false,
   // Det barnet har skrevet i et anbud, så teksten ikke forsvinner hvis sendingen feiler.
   missionDraft: null,
+  // Innlogget med kode, uten e-post (Anonymous Sign-Ins i Supabase).
+  anonymous: false,
+  // Om appen tar imot nye familier (app_settings), og for hvilken innlogging det ble lest.
+  openFamilies: false,
+  settingsUser: null,
+  // Familiene kontoen er med i, når den er med i flere: [{ id, name, role }].
+  families: [],
+  // Koden forelderen nettopp laget, og telefonene som logget inn med kode.
+  joinCode: null,
+  codeMembers: [],
+  // Feltet for koden på innloggingssiden er åpent.
+  codeOpen: false,
 };
 
 let state = null;
@@ -182,6 +196,14 @@ function viewModel() {
     pendingEmail: ui.pendingEmail,
     birdHello: ui.birdHello,
     missionDraft: ui.missionDraft,
+    codeLogin: window.FUGL_CONFIG?.codeLogin === true,
+    codeOpen: ui.codeOpen,
+    anonymous: ui.anonymous,
+    openFamilies: ui.openFamilies,
+    families: ui.families,
+    familyId: familyId(),
+    joinCode: ui.joinCode,
+    codeMembers: ui.codeMembers,
     install: {
       standalone: standalone(),
       canPrompt: !!installPrompt,
@@ -515,11 +537,14 @@ async function refreshMemberBody() {
     member = null;
     state = null;
     baseline = null;
+    Object.assign(ui, { anonymous: false, openFamilies: false, settingsUser: null, families: [], joinCode: null, codeMembers: [] });
     ui.authView = "login";
     render();
     return;
   }
   ui.email = session.user.email || "";
+  ui.anonymous = session.user.is_anonymous === true;
+  await loadAppSettings();
   const claim = await client.rpc("claim_membership");
   if (claim.error) {
     member = null;
@@ -553,6 +578,7 @@ async function refreshMemberBody() {
   }
   if (rows.some((row) => !row.family_id)) throw new Error(OUTDATED_DATABASE);
   const data = pickMembership(rows);
+  await loadFamilies(rows);
   member = { ...data, childId: data.child_id || null };
   localStorage.setItem(FAMILY_KEY, data.family_id);
   subscribeFamily(data.family_id);
@@ -577,8 +603,10 @@ async function refreshMemberBody() {
   if (data.role === "parent") {
     const info = await schemaInfo(client).catch(() => ({ version: null, notify: null }));
     ui.dbWarning = databaseWarning(info.version) || notifyWarning(info);
+    await loadCodeMembers();
   } else {
     ui.dbWarning = "";
+    ui.codeMembers = [];
   }
   if (data.role === "parent") {
     const loaded = structuredClone(state);
@@ -597,6 +625,39 @@ async function refreshMemberBody() {
   }
   maybeCelebrateApproval();
   render();
+}
+
+// Om appen tar imot nye familier. Leses én gang per innlogging. En eldre database har ikke tabellen, og da er svaret nei.
+async function loadAppSettings() {
+  if (ui.settingsUser === session.user.id) return;
+  try {
+    const { data, error } = await client.from("app_settings").select("open_families").limit(1);
+    ui.openFamilies = !error && data?.[0]?.open_families === true;
+  } catch {
+    ui.openFamilies = false;
+  }
+  ui.settingsUser = session.user.id;
+}
+
+// Navnene på familiene kontoen er med i, til «Bytt familie». Bare når den er med i flere.
+async function loadFamilies(rows) {
+  if (rows.length < 2) {
+    ui.families = [];
+    return;
+  }
+  const { data, error } = await client.from("families").select("id, name").in("id", rows.map((row) => row.family_id));
+  const names = new Map((error ? [] : data || []).map((family) => [family.id, family.name]));
+  ui.families = rows.map((row) => ({ id: row.family_id, role: row.role, name: names.get(row.family_id) || "" }));
+}
+
+// Telefonene som logget inn med kode i familien som er åpen. Bare foreldrene ser dem.
+async function loadCodeMembers() {
+  const { data, error } = await client.from("members").select("user_id, child_id, created_at").eq("family_id", familyId()).eq("via", "code").order("created_at");
+  ui.codeMembers = error ? [] : (data || []).map((row) => ({
+    userId: row.user_id,
+    childId: row.child_id,
+    since: row.created_at ? osloToday(new Date(row.created_at)) : "",
+  }));
 }
 
 function scheduleReload() {
@@ -769,8 +830,24 @@ async function onAction(button) {
     return;
   }
   if (action === "logout") {
+    // En telefon som logget inn med kode, har ingen e-post å logge inn med igjen.
+    if (ui.anonymous && !confirm("Du logget inn med kode. Logger du ut, trenger du en ny kode fra en voksen for å komme inn igjen. Vil du logge ut?")) return;
     ui.preview = false;
     if (client) await client.auth.signOut();
+    return;
+  }
+  if (action === "remove-code-member") {
+    const name = button.dataset.name || "barnet";
+    if (!confirm(`Fjerne telefonen til ${name}? Den trenger en ny kode for å komme inn igjen.`)) return;
+    const { error } = await client.rpc("remove_code_member", { p_family: familyId(), p_user: button.dataset.user });
+    if (error) {
+      ui.error = missingFunction(error) ? OUTDATED_CODES : sentence(error.message);
+    } else {
+      ui.error = "";
+      ui.notice = `Telefonen til ${name} er fjernet.`;
+    }
+    await loadCodeMembers();
+    render();
     return;
   }
   if (action === "role") {
@@ -791,6 +868,7 @@ async function onAction(button) {
     ui.tab = button.dataset.tab;
     ui.screen = null;
     ui.reorder = false;
+    ui.joinCode = null;
     render();
     return;
   }
@@ -1379,8 +1457,132 @@ async function signIn(action) {
   }
 }
 
+// Kode fra en voksen. Uten innlogging blir telefonen først en konto uten e-post.
+// Feiler koden, er telefonen fortsatt logget inn, og kan prøve igjen uten å lage en ny konto.
+async function joinWithCode(raw) {
+  const code = String(raw || "").trim();
+  ui.codeOpen = true;
+  if (!code) {
+    ui.error = "Skriv koden du har fått.";
+    render();
+    return;
+  }
+  if (ui.busy) return;
+  ui.busy = true;
+  bootstrapping = true;
+  let message = "";
+  try {
+    if (!client) client = await createClient(window.FUGL_CONFIG.supabaseUrl.trim(), window.FUGL_CONFIG.supabaseAnonKey.trim());
+    if (!session) {
+      const { data, error } = await client.auth.signInAnonymously();
+      if (error || !data?.session) message = codeLoginError(error);
+      else session = data.session;
+    }
+    if (session) {
+      const { data, error } = await client.rpc("redeem_code", { p_code: code });
+      if (error) message = missingFunction(error) ? OUTDATED_CODES : sentence(error.message);
+      else if (!data?.ok) message = data?.message || "Koden virket ikke. Be en voksen om en ny kode.";
+      else {
+        localStorage.setItem(FAMILY_KEY, data.family_id);
+        Object.assign(ui, { childId: null, tab: "oppgaver", screen: null, joinCode: null, codeOpen: false, error: "" });
+        ui.notice = data.role === "parent" ? "Du er med i familien som forelder." : "Du er med i familien.";
+      }
+    }
+  } catch {
+    message = "Fikk ikke kontakt med innloggingen. Prøv igjen om litt.";
+  } finally {
+    bootstrapping = false;
+    ui.busy = false;
+  }
+  if (session) await queueRefresh();
+  if (message) {
+    ui.error = message;
+    render();
+  }
+}
+
+// Ny familie. Den som oppretter den, blir forelder, og barnet blir det første barnet.
+async function createFamily(form) {
+  if (ui.busy) return;
+  const field = (name) => String(form.elements.namedItem(name)?.value || "").trim();
+  const name = field("familyName");
+  const child = field("childName");
+  ui.busy = true;
+  try {
+    const { data, error } = await client.rpc("create_family", { p_name: name, p_adult: field("adultName"), p_child: child });
+    if (error) {
+      ui.error = missingFunction(error) ? OUTDATED_CODES : sentence(error.message);
+      render();
+      return;
+    }
+    localStorage.setItem(FAMILY_KEY, data);
+    Object.assign(ui, { childId: null, tab: "oppgaver", screen: null, joinCode: null, preview: false, error: "" });
+    ui.notice = `${name} er opprettet. Legg inn oppgavene til ${child} under Oppgaver.`;
+  } finally {
+    ui.busy = false;
+  }
+  await queueRefresh();
+}
+
+// Bytter til en annen familie kontoen er med i. Rollen kan være en annen der.
+async function switchFamily(id) {
+  const family = ui.families.find((item) => item.id === id);
+  if (!family || id === familyId()) return;
+  localStorage.setItem(FAMILY_KEY, id);
+  Object.assign(ui, { childId: null, tab: "oppgaver", screen: null, joinCode: null, preview: false, reorder: false, expandedId: null, error: "" });
+  ui.notice = family.name ? `Du ser nå ${family.name}.` : "";
+  await queueRefresh();
+}
+
+// En kode for et barn eller en voksen. Den vises én gang og gjelder i 15 minutter.
+async function makeCode(who) {
+  if (ui.busy || !familyId()) return;
+  const parent = who === "parent";
+  const child = parent ? null : childById(state, who);
+  if (!parent && !child) {
+    ui.error = "Velg hvem koden er for.";
+    render();
+    return;
+  }
+  ui.busy = true;
+  try {
+    const params = parent ? { p_family: familyId(), p_role: "parent" } : { p_family: familyId(), p_role: "child", p_child: child.id };
+    const { data, error } = await client.rpc("create_join_code", params);
+    if (error) {
+      ui.joinCode = null;
+      ui.error = missingFunction(error) ? OUTDATED_CODES : sentence(error.message);
+    } else {
+      ui.error = "";
+      ui.joinCode = { code: data.code, role: parent ? "parent" : "child", label: parent ? "en voksen" : child.name, until: clockTime(data.expires_at) };
+    }
+  } finally {
+    ui.busy = false;
+  }
+  render();
+}
+
+function clockTime(iso) {
+  return new Date(iso).toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Oslo" });
+}
+
 async function onSubmit(form) {
   const kind = form.dataset.form;
+  if (kind === "join-code") {
+    await joinWithCode(form.elements.namedItem("code")?.value);
+    return;
+  }
+  if (kind === "create-family") {
+    await createFamily(form);
+    return;
+  }
+  if (kind === "switch-family") {
+    await switchFamily(form.elements.namedItem("family")?.value);
+    return;
+  }
+  if (kind === "make-code") {
+    await makeCode(form.elements.namedItem("who")?.value);
+    return;
+  }
   if (kind === "propose-mission") {
     if (ui.preview) {
       ui.notice = "Dette er bare en forhåndsvisning. Ingenting lagres.";

@@ -581,6 +581,26 @@ button.kid-card.on { border-color: var(--ink); }
 .login .login-logo { width: 148px; height: 148px; border-radius: 34px; margin: 4px 0 12px; }
 .login .field { display: block; margin-bottom: 14px; }
 .login .code-field { margin-top: 18px; }
+.login .join, .login > .card { margin-top: 18px; text-align: left; }
+.login > .card h2 { margin: 0; font-size: 1.15rem; }
+.login > .card .field { margin-bottom: 0; }
+.login > .ghost { width: 100%; margin-top: 18px; }
+.join-code {
+  margin: 10px 0;
+  padding: 12px;
+  border: 2px dashed var(--line);
+  border-radius: 14px;
+  text-align: center;
+}
+.join-code .tiny { margin: 0; }
+.code-big {
+  margin: 6px 0;
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
 .or {
   display: flex;
   align-items: center;
