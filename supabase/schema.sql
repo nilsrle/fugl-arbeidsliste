@@ -515,6 +515,15 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 revoke all on all tables in schema public from anon;
 
+-- Påminnelsen i GitHub Actions (scripts/remind.mjs) bruker service-nøkkelen. Nyere Supabase-prosjekter
+-- gir ikke service_role tilgang til tabellene av seg selv, så den får her det skriptet trenger:
+-- lese familiene, de voksne, barna, oppgavene og ukene, og skrive i påminnelsesloggen.
+-- service_role går forbi RLS og brukes aldri i nettleseren.
+grant usage on schema public to service_role;
+grant select on public.families, public.adults, public.children, public.chores, public.periods,
+  public.chore_instances, public.reminder_log to service_role;
+grant insert on public.reminder_log to service_role;
+
 -- Alt er per familie. is_parent(family_id) er en forelder i radens familie, is_member(family_id) alle i den.
 drop policy if exists members_read on public.members;
 create policy members_read on public.members

@@ -113,7 +113,8 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `supabase/test/migrering/` | `01-gammel.sql` legger inn data og kontoer slik 1.0.12 hadde dem. `02-sjekk.sql` sjekker at alt er blitt Fugls og familien `f-1` etter at den nye `schema.sql` er kjørt. |
 | `supabase/test/99-etter-ny-kjoring.sql` | Kjøres etter at `schema.sql` er kjørt på nytt oppå data. Sjekker at ingenting er tilbakestilt. |
 | `scripts/test-db.sh` | Lager databasen `fugl_test`, kjører `schema.sql` to ganger, testene, `schema.sql` igjen og `*etter-ny-kjoring*`. Deretter `fugl_migrering`: 1.0.12, gamle data, ny `schema.sql` og `migrering/02-sjekk.sql`, to ganger. Sletter databasene. |
-| `scripts/remind.mjs` | Påminnelse fra GitHub Actions, én per barn i hver familie. Bruker service role bare her, aldri i nettleseren. Mangler hemmelighetene, feiler en planlagt kjøring med `::error::`, og en manuell kjøring skriver `::warning::`. Loggen har bare antall, aldri barnas navn. Leser tabellene side for side med `readAllPages` og deler radene opp etter `family_id`. |
+| `scripts/remind.mjs` | Påminnelse fra GitHub Actions, én per barn i hver familie. Bruker service role bare her, aldri i nettleseren. `schema.sql` gir `service_role` bare `select` på tabellene skriptet leser og `insert` i `reminder_log`, fordi nyere Supabase-prosjekter ikke gir den noe av seg selv. Mangler hemmelighetene, feiler en planlagt kjøring med `::error::`, og en manuell kjøring skriver `::warning::`. Loggen har bare antall, aldri barnas navn. Leser tabellene side for side med `readAllPages` og deler radene opp etter `family_id`. |
+| `scripts/rest.mjs`, `scripts/rest.test.mjs` | `restBase` lager adressen til REST-API-et og tåler `/rest/v1/` til slutt i `SUPABASE_URL`. `restErrorHint` gir en norsk forklaring i loggen når Supabase svarer med feil. |
 | `.github/workflows/pages.yml` | Publiserer rotmappen til GitHub Pages ved push til `main`, etter at `npm test` og `npm run test:db` har gått gjennom. Opplasting og publisering er to jobber i samme kjøring. Bare publiseringsjobben har `pages: write` og `id-token: write`. Dette er den eneste publiseringen. |
 | `.github/workflows/reminder.yml` | Kjører `scripts/remind.mjs` 17 og 47 minutter over hver time. To kjøringer går aldri samtidig (`concurrency: reminder`). Har bare `contents: read`. |
 | `.github/workflows/test.yml` | `npm test` og `npm run test:db` mot en Postgres 16-tjeneste, ved push til `main` og i pull requests. `checkout` og `setup-node` er låst til commit-SHA i alle arbeidsflytene. |
@@ -171,7 +172,7 @@ npm run test:db
 npm start
 ```
 
-`npm test` er `node --test` og tar med `js/logic.test.js` og `js/storage.test.js`. `npm run test:db` trenger en lokal Postgres (standard `postgres`/`postgres` på localhost, ellers `PGHOST`, `PGUSER`, `PGPASSWORD`). Kjør den når du endrer `supabase/schema.sql`. Åpne http://127.0.0.1:4173/ . På localhost virker `?dato=2026-12-02`. Det virker ikke på GitHub Pages.
+`npm test` er `node --test` og tar med `js/logic.test.js`, `js/storage.test.js` og `scripts/rest.test.mjs`. `npm run test:db` trenger en lokal Postgres (standard `postgres`/`postgres` på localhost, ellers `PGHOST`, `PGUSER`, `PGPASSWORD`). Kjør den når du endrer `supabase/schema.sql`. Åpne http://127.0.0.1:4173/ . På localhost virker `?dato=2026-12-02`. Det virker ikke på GitHub Pages.
 
 Prøvemodus lokalt krever tom `supabaseUrl` og `supabaseAnonKey`. Den publiserte `js/config.js` er fylt ut, så den vanlige serveren viser innlogging. Ikke tøm nøkkelen i en commit for å teste.
 

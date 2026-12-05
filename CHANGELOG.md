@@ -1,5 +1,16 @@
 # Endringslogg
 
+## 1.6.1 – 2026-12-05
+
+Påminnelsen i GitHub Actions virker i nyere Supabase-prosjekter.
+
+- `schema.sql` gir `service_role` det påminnelsen trenger: lese familiene, de voksne, barna, oppgavene og ukene, og skrive i påminnelsesloggen. Nyere Supabase-prosjekter gir ikke service-nøkkelen tilgang til tabellene av seg selv, og påminnelsen stoppet med «permission denied for table children».
+- `SUPABASE_URL` virker også med `/rest/v1/` til slutt, slik adressen står under Data API i Supabase. Før ga det feilen `PGRST125`.
+- Feiler påminnelsen, sier loggen hva som er galt: feil adresse, feil nøkkel, manglende tilgang eller en database som ikke er oppdatert. Før sa den «Databasen er ikke oppdatert» om nesten alt.
+- Databasetestene gir ikke lenger `service_role` tilgang av seg selv, som i et nytt Supabase-prosjekt, og sjekker at service-nøkkelen kan lese og skrive det påminnelsen trenger, men ikke slette.
+- Nye tester i `scripts/rest.test.mjs` for adressen og feilmeldingene.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor. Filen virker også med 1.6.0.
+
 ## 1.6.0 – 2026-12-05
 
 Første runde med tiltak fra `CODE_REVIEW.md` og `PRODUCT_ANALYSIS.md`: tryggere drift, universell utforming, tydeligere skjermer for barnet, en ny Godkjenn-skjerm med takk, og en roligere foreldrevisning.

@@ -131,13 +131,23 @@ select test.ok((select reminder_weekday from public.children where id = 'fugl') 
 reset role;
 select test.logout();
 
--- Påminnelsesskriptet bruker service-nøkkelen.
+-- Påminnelsesskriptet bruker service-nøkkelen. Den leser de samme tabellene som scripts/remind.mjs
+-- og skriver i påminnelsesloggen, også når Supabase ikke har gitt service_role tilgang av seg selv.
 set role service_role;
 select test.login(null, 'service_role');
 select public.maintain_periods();
 select test.ok((select count(*) from public.chores) = 7, 'Service-nøkkelen ser oppgavene');
+select test.ok((select count(*) from public.families) >= 1, 'Service-nøkkelen ser familiene');
+select test.ok((select count(*) from public.adults) >= 1, 'Service-nøkkelen ser de voksne');
+select test.ok((select count(*) from public.children) >= 1, 'Service-nøkkelen ser barna');
+select test.ok((select count(*) from public.periods) >= 1, 'Service-nøkkelen ser ukene');
+select test.ok((select count(*) from public.chore_instances) >= 1, 'Service-nøkkelen ser oppgavene i uken');
+insert into public.reminder_log (family_id, child_id, day) values ('f-1', 'fugl', '2000-01-01') on conflict do nothing;
+select test.ok((select count(*) from public.reminder_log where day = '2000-01-01') = 1, 'Service-nøkkelen skriver i påminnelsesloggen');
+select test.throws($$delete from public.chores where id = 'bad'$$, 'Service-nøkkelen sletter en oppgave');
 reset role;
 select test.logout();
+delete from public.reminder_log where day = '2000-01-01';
 
 -- SQL Editor i Supabase har ingen innlogging, men skal kunne kjøre vedlikeholdet.
 select public.maintain_periods();

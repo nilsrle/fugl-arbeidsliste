@@ -54,12 +54,14 @@ begin
   end if;
 end $$;
 
--- Supabase gir anon, authenticated og service_role tilgang til alt nytt i public.
+-- Supabase gir anon og authenticated tilgang til alt nytt i public.
 -- Uten dette ville testene ikke sett at anon kan kalle funksjonene.
-grant usage on schema public to anon, authenticated, service_role;
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+-- Nyere prosjekter gir ikke service_role den samme tilgangen, så det gjør ikke testene heller.
+-- Da må schema.sql selv gi påminnelsen det den trenger.
+grant usage on schema public to anon, authenticated;
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on functions to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;
 
 -- Hjelpere for testene.
 create schema if not exists test;

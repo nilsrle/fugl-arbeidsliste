@@ -2,6 +2,7 @@ import { osloHour, osloToday, reminderPlan, weekdayOf } from "../js/logic.js";
 import { stateFromTables } from "../js/map.js";
 import { publish } from "../js/notify.js";
 import { PAGE_SIZE, readAllPages } from "../js/storage.js";
+import { restBase, restErrorHint } from "./rest.mjs";
 
 const url = process.env.SUPABASE_URL || "";
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -15,8 +16,10 @@ if (!url || !key) {
   process.exit(scheduled ? 1 : 0);
 }
 
+const api = restBase(url);
+
 async function rest(path, options = {}) {
-  const response = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${path}`, {
+  const response = await fetch(`${api}/${path}`, {
     ...options,
     headers: {
       apikey: key,
@@ -36,7 +39,7 @@ async function rest(path, options = {}) {
 function restAll(table, order) {
   return readAllPages(async (from) => {
     const path = `${table}?select=*&order=${order}&offset=${from}&limit=${PAGE_SIZE}`;
-    const response = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${path}`, {
+    const response = await fetch(`${api}/${path}`, {
       headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: "count=exact" },
     });
     if (!response.ok) throw new Error(`${path} → ${response.status} ${await response.text()}`);
@@ -45,7 +48,14 @@ function restAll(table, order) {
   });
 }
 
-await rest("rpc/maintain_periods", { method: "POST", body: "{}" });
+// Skriver en forklaring i loggen og stopper med rødt.
+function explain(error) {
+  const hint = restErrorHint(error?.message);
+  if (hint) console.log(`::error::${hint}`);
+  throw error;
+}
+
+await rest("rpc/maintain_periods", { method: "POST", body: "{}" }).catch(explain);
 
 let rows;
 try {
@@ -59,10 +69,7 @@ try {
     restAll("reminder_log", "child_id,day"),
   ]);
 } catch (error) {
-  if (/children|child_id|families|family_id|adults/.test(error.message)) {
-    console.log("::error::Databasen er ikke oppdatert. Kjør hele supabase/schema.sql på nytt i Supabase → SQL Editor.");
-  }
-  throw error;
+  explain(error);
 }
 const [families, adults, children, chores, periods, instances, reminders] = rows;
 

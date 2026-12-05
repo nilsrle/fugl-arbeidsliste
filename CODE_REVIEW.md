@@ -80,7 +80,7 @@ Status på funnene:
 
 | ID | Tittel | Kategori | Grad | Status |
 | --- | --- | --- | --- | --- |
-| OPS-01 | Påminnelsen virker ikke i produksjon og feiler stille | Produksjon | **High** | Delvis rettet i 1.6.0: feiler nå synlig. Hemmelighetene må legges inn i GitHub. |
+| OPS-01 | Påminnelsen virker ikke i produksjon og feiler stille | Produksjon | **High** | Delvis rettet i 1.6.0: feiler nå synlig. 1.6.1 gir `service_role` tilgang til tabellene og tydelige feilmeldinger. Virker når `schema.sql` er kjørt på nytt. |
 | SEC-01 | Slettinger i sanntid sender e-poster og id-er til alle familier | Sikkerhet, personvern | Medium | Rettet i 1.6.0 |
 | SEC-02 | Barn kan lese de voksnes ntfy-emner og dermed søskens varsler | Tilgangskontroll | Medium | Bekreftet i kode |
 | SEC-03 | Supabase-biblioteket lastes fra esm.sh uten integritetskontroll | Leverandørkjede | Medium | Bekreftet i kode |

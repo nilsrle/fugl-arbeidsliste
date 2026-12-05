@@ -266,11 +266,17 @@ E-postadressen må stå i familielisten, og den må være bekreftet. En ubekreft
 For at påminnelsen skal gå uten at noen har appen åpen:
 
 1. GitHub-repoet → Settings → Secrets and variables → Actions.
-2. Legg inn `SUPABASE_URL` (samme Project URL).
+2. Legg inn `SUPABASE_URL`. Det er Project URL, den samme som i `js/config.js`, for eksempel `https://xxxx.supabase.co`. Står det `/rest/v1/` til slutt, virker den også.
 3. Legg inn `SUPABASE_SERVICE_ROLE_KEY` fra Supabase → Project Settings → API Keys. Det er den eldre `service_role`-nøkkelen eller en secret-nøkkel (`sb_secret_...`). Dette er den hemmelige nøkkelen. Den skal bare ligge her, aldri i `js/config.js`.
 4. Oppdraget «Påminnelse» kjører to ganger i timen, 17 og 47 minutter over. GitHub kan starte det sent eller hoppe over en kjøring. Derfor sendes påminnelsen fra timen som er valgt og inntil to timer etter. Du kan også kjøre det manuelt med Run workflow. Da sendes et testvarsel hvis det finnes åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag.
 
 Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen. Den planlagte kjøringen feiler da med rødt under Actions, så det synes. En manuell kjøring får bare et gult varsel. Loggen viser antall varsler som er sendt, ikke barnas navn.
+
+Feiler kjøringen, står årsaken i loggen på linjen med rødt merke:
+
+- «Adressen i SUPABASE_URL ser feil ut»: lim inn Project URL på nytt.
+- «Supabase avviste nøkkelen»: `SUPABASE_SERVICE_ROLE_KEY` er den offentlige nøkkelen eller skrevet feil.
+- «Service-nøkkelen får ikke lese tabellene» eller «Databasen er ikke oppdatert»: kjør hele `supabase/schema.sql` på nytt i Supabase → SQL Editor.
 
 ## Endre oppgaver, beløp og ukeplan
 
