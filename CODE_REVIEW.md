@@ -96,7 +96,7 @@ Status på funnene:
 | SEC-05 | Ingen Content Security Policy og ikke noe vern mot innramming | Sikkerhet | Low | Bekreftet |
 | SEC-06 | Tilgang gis med e-post: en forelder kan legge inn og fjerne hvem som helst | Tilgangskontroll | Low | Rettet i 1.11.0: invitasjonen må godtas, og de voksne får varsel når en forelder fjernes |
 | SEC-07 | Varsler med barnas data går i klartekst via ntfy.sh | Personvern | Low | Bekreftet i kode |
-| SEC-08 | Ingen grenser mot misbruk når appen åpnes for alle | Misbruk, ressurser | Low | Rettet i 1.9.0 og 1.11.0: grenser for lengde og antall, og Turnstile (CAPTCHA) i appen. Må slås på i Cloudflare og Supabase |
+| SEC-08 | Ingen grenser mot misbruk når appen åpnes for alle | Misbruk, ressurser | Low | Rettet i 1.9.0 og 1.11.0: grenser for lengde og antall, og Turnstile (CAPTCHA) i appen og i Supabase |
 | ARC-02 | Databaseendringer: én fil kjøres for hånd, uten versjon og med døde definisjoner | Teknisk gjeld | Low | Rettet i 1.7.0: `schema_version` og ingen døde definisjoner. Filen kjøres fortsatt for hånd. |
 | ARC-03 | Id-ene til barn, oppgaver og plikter er felles for alle familier | Datamodell | Low | Bekreftet |
 | PERF-02 | Alt lastes på nytt ved hver sanntidshendelse, og `materialize` kjører ved hver tegning | Ytelse | Low | Bekreftet i kode |
@@ -578,7 +578,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   - Begrens antall barn, oppgaver og plikter per familie med en trigger.
   - Slå på CAPTCHA i Supabase Auth før åpning.
 - **Arbeidsmengde:** S
-- **Status:** Delvis rettet i 1.9.0. Sjekkregler på lengden (`*_size_check`, bildet høyst 400 000 tegn), `guard_family_size` på antall per familie, og høyst 20 anbud og sparemål per barn i døgnet. Appen har de samme antallene (`LIMITS`). I 1.11.0 kan appen sende et Turnstile-token med e-postkoden og innloggingen med kode (`turnstileSiteKey` i `js/config.js`). Det virker først når site key er lagt inn i appen og secret key i Supabase → Authentication → Attack Protection. Google-innloggingen har ingen CAPTCHA, men Google har sin egen sjekk.
+- **Status:** Delvis rettet i 1.9.0. Sjekkregler på lengden (`*_size_check`, bildet høyst 400 000 tegn), `guard_family_size` på antall per familie, og høyst 20 anbud og sparemål per barn i døgnet. Appen har de samme antallene (`LIMITS`). I 1.11.0 kan appen sende et Turnstile-token med e-postkoden og innloggingen med kode (`turnstileSiteKey` i `js/config.js`). Site key ligger i appen, og secret key er lagt inn i Supabase → Authentication → Attack Protection. Google-innloggingen har ingen CAPTCHA, men Google har sin egen sjekk.
 
 ### ARC-02 · Databaseendringer: én fil kjøres for hånd, uten versjon og med døde definisjoner
 

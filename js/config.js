@@ -11,5 +11,5 @@ window.FUGL_CONFIG = {
   supabaseUrl: "https://qjkeohhskmhglyeozoxo.supabase.co",
   supabaseAnonKey: "sb_publishable_UveDfzoDHSjepCYntsyW5w_WRDCAaHd",
   codeLogin: true,
-  turnstileSiteKey: "",
+  turnstileSiteKey: "0x4AAAAAAGhD04jTkiWrs0W0",
 };

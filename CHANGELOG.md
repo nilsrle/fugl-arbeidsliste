@@ -24,8 +24,8 @@ Personvern:
 
 CAPTCHA (SEC-08):
 
-- `turnstileSiteKey` i `js/config.js`. Tom streng betyr av, og slik er det nå. Med en site key får e-postkoden og innloggingen med kode et token fra Turnstile. De fleste ser ingenting. Vil Cloudflare at personen trykker, kommer en liten boks nederst på skjermen.
-- Rekkefølgen står i README: site key i appen først, så secret key i Supabase → Authentication → Attack Protection. Ellers stopper Supabase innloggingen med e-post og kode.
+- `turnstileSiteKey` i `js/config.js`. Tom streng betyr av. Site key fra brukerens Cloudflare-konto er lagt inn. Med en site key får e-postkoden og innloggingen med kode et token fra Turnstile. Feiler Turnstile, sendes innloggingen uten token, og Supabase avgjør. De fleste ser ingenting. Vil Cloudflare at personen trykker, kommer en liten boks nederst på skjermen.
+- Rekkefølgen står i README: site key i appen først, så secret key i Supabase → Authentication → Attack Protection. Ellers stopper Supabase innloggingen med e-post og kode. Brukeren har lagt inn begge.
 
 Innloggingssiden:
 

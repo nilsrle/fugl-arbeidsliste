@@ -269,7 +269,9 @@ Kjør det i SQL Editor. Da viser appen «Opprett en ny familie» til den som ikk
 
 Fra 1.11.0 kan innloggingen med e-postkode og med kode fra en voksen ha en sjekk mot roboter. Den er av til `turnstileSiteKey` i `js/config.js` har en verdi. De fleste ser ingenting. Vil Cloudflare at personen trykker, dukker en liten boks opp nederst på skjermen. Google-innloggingen har ingen slik sjekk.
 
-Rekkefølgen er viktig. Lim inn secret key i Supabase først, og stopper Supabase all innlogging med e-post og kode.
+Rekkefølgen er viktig. Lim inn secret key i Supabase før site key er publisert, og stopper Supabase all innlogging med e-post og kode. Feiler Turnstile i nettleseren, sender appen innloggingen uten token. Da virker den så lenge secret key ikke er lagt inn i Supabase, og avvises etterpå.
+
+Fugleappen har gjort alle fire stegene: site key for `nilsrle.github.io` ligger i `js/config.js` fra 1.11.0, og secret key er lagt inn i Supabase. En eldre versjon av appen sender ikke token, så e-postkoden og koden fra en voksen virker ikke der før 1.11.0 er publisert. Google-innloggingen virker.
 
 1. Cloudflare → Turnstile → Add widget. Legg inn vertsnavnet appen ligger på, for eksempel `nilsrle.github.io`, og `localhost` hvis du tester lokalt. Velg **Managed**.
 2. Kopier **site key** inn i `turnstileSiteKey` i `js/config.js`, og push. Site key er offentlig.

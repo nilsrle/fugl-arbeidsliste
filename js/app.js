@@ -1459,14 +1459,7 @@ async function signIn(action) {
       render();
       return;
     }
-    let captcha;
-    try {
-      captcha = await captchaToken();
-    } catch {
-      ui.error = codeLoginError({ message: "captcha" });
-      render();
-      return;
-    }
+    const captcha = await captchaToken();
     const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: true, captchaToken: captcha } });
     ui.pendingEmail = email;
     ui.codeSent = !error;
@@ -1485,6 +1478,8 @@ async function signIn(action) {
 
 // Cloudflare Turnstile (CAPTCHA) foran e-postkoden og koden fra en voksen.
 // Av når turnstileSiteKey i config.js er tom. Hvert token brukes bare én gang, så hver innlogging får et nytt.
+// Feiler Turnstile, sendes innloggingen uten token, og Supabase avgjør. Er CAPTCHA på der, avvises den
+// med en feil som nevner captcha. Er den ikke på ennå, virker innloggingen som før.
 const TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 let turnstileScript = null;
 let captchaPending = null;
@@ -1512,9 +1507,11 @@ function captchaToken() {
   const sitekey = String(window.FUGL_CONFIG?.turnstileSiteKey || "").trim();
   if (!sitekey) return Promise.resolve(undefined);
   if (!captchaPending) {
-    captchaPending = solveCaptcha(sitekey).finally(() => {
-      captchaPending = null;
-    });
+    captchaPending = solveCaptcha(sitekey)
+      .catch(() => undefined)
+      .finally(() => {
+        captchaPending = null;
+      });
   }
   return captchaPending;
 }
@@ -1538,17 +1535,21 @@ async function solveCaptcha(sitekey) {
     };
     const fail = finish(() => reject(new Error("captcha")));
     const timer = setTimeout(fail, 120000);
-    widget = turnstile.render(box, {
-      sitekey,
-      appearance: "interaction-only",
-      callback: finish(resolve),
-      "error-callback": () => {
-        fail();
-        return true;
-      },
-      "expired-callback": fail,
-      "timeout-callback": fail,
-    });
+    try {
+      widget = turnstile.render(box, {
+        sitekey,
+        appearance: "interaction-only",
+        callback: finish(resolve),
+        "error-callback": () => {
+          fail();
+          return true;
+        },
+        "expired-callback": fail,
+        "timeout-callback": fail,
+      });
+    } catch {
+      fail();
+    }
   });
 }
 
@@ -1569,17 +1570,10 @@ async function joinWithCode(raw) {
   try {
     if (!client) client = await createClient(window.FUGL_CONFIG.supabaseUrl.trim(), window.FUGL_CONFIG.supabaseAnonKey.trim());
     if (!session) {
-      let captcha;
-      try {
-        captcha = await captchaToken();
-      } catch {
-        message = codeLoginError({ message: "captcha" });
-      }
-      if (!message) {
-        const { data, error } = await client.auth.signInAnonymously({ options: { captchaToken: captcha } });
-        if (error || !data?.session) message = codeLoginError(error);
-        else session = data.session;
-      }
+      const captcha = await captchaToken();
+      const { data, error } = await client.auth.signInAnonymously({ options: { captchaToken: captcha } });
+      if (error || !data?.session) message = codeLoginError(error);
+      else session = data.session;
     }
     if (session) {
       const { data, error } = await client.rpc("redeem_code", { p_code: code });
