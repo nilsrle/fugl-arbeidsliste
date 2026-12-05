@@ -369,7 +369,7 @@ function childView(vm) {
     <main>${page}</main>
     <nav class="dock two three" aria-label="Sider">
       ${dockButton("oppgaver", "Oppgaver", tab)}
-      ${dockButton("oppdrag", `Oppdrag${offers ? ` <span class="dot">${offers}</span>` : ""}`, tab, true)}
+      ${dockButton("oppdrag", `<span class="soft">Arbeids&shy;oppgaver</span>${offers ? ` <span class="dot">${offers}</span>` : ""}`, tab, true)}
       ${dockButton("meg", "Meg", tab)}
     </nav>
   `;
@@ -415,8 +415,8 @@ const MISSION_PILL = {
 
 const MISSION_LINE = {
   proposed: "En voksen ser på forslaget ditt.",
-  waiting: "Oppdraget kommer i listen din når neste uke hos {home} starter.",
-  open: "Oppdraget ligger i listen din under Oppgaver. Huk det av og send det inn med uken.",
+  waiting: "Arbeidsoppgaven kommer i listen din når neste uke hos {home} starter.",
+  open: "Arbeidsoppgaven ligger i listen din under Oppgaver. Huk den av og send den inn med uken.",
   pending: "Sendt inn. Venter på godkjenning.",
   approved: "Godkjent og betalt med uken.",
   missed: "Ble ikke gjort, så det ga ingen penger. Streaken din er ikke brutt.",
@@ -424,7 +424,7 @@ const MISSION_LINE = {
 };
 
 // Barnets egne oppdrag: foreslå et oppdrag, svar på en ny pris, se hva som har skjedd.
-// Barnet ser ordene «forslag» og «ny pris». Foreldrene ser «anbud» og «motbud».
+// Barnet ser ordene «arbeidsoppgave», «forslag» og «ny pris». Foreldrene ser «oppdrag», «anbud» og «motbud».
 function childMissions(vm) {
   const { state, child } = vm;
   const missions = missionsFor(state, child.id);
@@ -445,9 +445,9 @@ function childMissions(vm) {
         <button class="ghost" type="button" data-action="answer-offer" data-accept="0" data-id="${e(mission.id)}" ${locked}>Nei takk</button>
       </article>`).join("")}
     ${full
-      ? `<section class="card">${helpTitle("Foreslå et oppdrag", "oppdrag", vm)}${missionHelp(vm)}<p>Du har ${MAX_OPEN_MISSIONS} forslag som venter på svar. Vent til en voksen har svart før du sender flere.</p></section>`
+      ? `<section class="card">${helpTitle("Foreslå en arbeidsoppgave", "oppdrag", vm)}${missionHelp(vm)}<p>Du har ${MAX_OPEN_MISSIONS} forslag som venter på svar. Vent til en voksen har svart før du sender flere.</p></section>`
       : `<form class="card stack" data-form="propose-mission">
-      ${helpTitle("Foreslå et oppdrag", "oppdrag", vm)}
+      ${helpTitle("Foreslå en arbeidsoppgave", "oppdrag", vm)}
       <p class="tiny">Ser du noe hjemme som bør fikses? Si hva du vil gjøre, og hvor mye du vil ha for det.</p>
       ${missions.length ? "" : `<ul class="examples">
         <li><strong>Noe er ødelagt.</strong> En løs knott eller en sykkel med flatt dekk.</li>
@@ -461,7 +461,7 @@ function childMissions(vm) {
       <label class="field"><span>Hvor mange kroner vil du ha?</span><input name="price" inputmode="numeric" value="${e(draft.priceKr || "")}" placeholder="30" ${locked}></label>
       <button class="primary" type="submit" ${locked}>Send forslaget</button>
     </form>`}
-    ${rest.length ? `<h2 class="section-title">Oppdragene dine</h2>${rest.map((mission) => {
+    ${rest.length ? `<h2 class="section-title">Arbeidsoppgavene dine</h2>${rest.map((mission) => {
       const stage = missionStage(state, mission);
       const price = mission.status === "accepted" ? mission.amountKr : mission.priceKr;
       const line = mission.status === "rejected" ? (mission.parentNote || "") : (MISSION_LINE[stage] || "").replace("{home}", homeName(state));
@@ -479,8 +479,8 @@ function childMissions(vm) {
 function missionHelp(vm) {
   return helpBox("oppdrag", vm, [
     "Skriv hva som er galt, hvordan du vil fikse det og hvor mye du vil ha for det. En voksen sier ja, foreslår en annen pris eller sier nei.",
-    `Sier en voksen ja, kommer oppdraget som en ekstra oppgave i listen din, denne uken eller neste gang du er hos ${homeName(vm.state)}. Du sender det inn sammen med uken, og det teller mot bonusen.`,
-    "Oppdrag er ekstra. Du trenger dem ikke for å få en hel uke. Blir oppdraget ikke gjort, får du ikke penger for det, men streaken din fortsetter.",
+    `Sier en voksen ja, kommer arbeidsoppgaven som en ekstra oppgave i listen din, denne uken eller neste gang du er hos ${homeName(vm.state)}. Du sender den inn sammen med uken, og den teller mot bonusen.`,
+    "Arbeidsoppgavene er ekstra. Du trenger dem ikke for å få en hel uke. Blir arbeidsoppgaven ikke gjort, får du ikke penger for den, men streaken din fortsetter.",
   ]);
 }
 
@@ -780,7 +780,7 @@ function choreRow(item, vm, interactive, isNext = false) {
   // Beløpet står først på linjen under navnet, så navnet får hele bredden på en smal skjerm.
   const kr = item.status === "missed" ? "" : formatKr(item.amountKr);
   const sub = [
-    item.missionId ? "Ditt oppdrag" : item.egetOmrade ? "Ditt område" : item.shared ? "Felles" : "",
+    item.missionId ? "Din arbeidsoppgave" : item.egetOmrade ? "Ditt område" : item.shared ? "Felles" : "",
     criteria.length && open ? `${item.criteriaDone.length} av ${criteria.length} punkter` : "",
     item.choiceGroup ? "Valgt av deg" : "",
   ].filter(Boolean).join(" · ");
@@ -1493,11 +1493,11 @@ function aboutMe(vm) {
         <li>Navnet ditt, og e-posten du logger inn med hvis du har en.</li>
         <li>Hvilke uker du er hos ${e(home)}.</li>
         <li>Oppgavene dine, hva du har huket av, og beskjedene du har fått.</li>
-        <li>Oppdragene du har foreslått.</li>
+        <li>Arbeidsoppgavene du har foreslått.</li>
         <li>Sparemålet ditt, og de du har hatt før.</li>
         <li>Pengene du har tjent, og takken du har fått.</li>
       </ul>
-      <p class="tiny">De voksne i familien kan se alt dette. Søsknene dine kan ikke se oppgavene, pengene, oppdragene eller sparemålet ditt. Vil du at noe skal slettes, spør en voksen. <a href="./personvern.html">Personvern</a></p>
+      <p class="tiny">De voksne i familien kan se alt dette. Søsknene dine kan ikke se oppgavene, pengene, arbeidsoppgavene eller sparemålet ditt. Vil du at noe skal slettes, spør en voksen. <a href="./personvern.html">Personvern</a></p>
     </details>`;
 }
 

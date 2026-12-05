@@ -425,15 +425,19 @@ test("logoene og fuglen er bilder, ikke knapper, og ingen sier «Du er en fugl!�
   }
 });
 
-test("barnet ser «forslag» og «ny pris», ikke «anbud» og «motbud»", () => {
+test("barnet ser «arbeidsoppgave», «forslag» og «ny pris», ikke «oppdrag», «anbud» og «motbud»", () => {
   const fresh = () => materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
   const quiet = { role: "child", notice: "", error: "", dbWarning: "", missionDraft: null };
-  const words = /anbud|motbud/i;
+  // Bare teksten barnet ser. Fanen og forklaringen heter fortsatt «oppdrag» i koden (data-tab og help).
+  const visible = (html) => html.replace(/<[^>]*>/g, " ");
+  const words = { test: (html) => /anbud|motbud|oppdrag/i.test(visible(html)) };
   const propose = (state, title) => proposeMission(state, "fugl", { title, problem: "Den er løs", solution: "Skru den fast", priceKr: 50 }).mission;
 
   // Før det første forslaget: skjemaet med eksemplene.
   const empty = renderApp(viewModel(fresh(), { ...quiet, tab: "oppdrag" }));
-  assert.ok(empty.includes("Foreslå et oppdrag") && empty.includes("Send forslaget") && empty.includes("Hvor mange kroner vil du ha?"));
+  assert.ok(empty.includes("Foreslå en arbeidsoppgave") && empty.includes("Send forslaget") && empty.includes("Hvor mange kroner vil du ha?"));
+  // Den myke bindestreken deler ordet som «Arbeids-oppgaver» når fanen er smal.
+  assert.ok(/data-tab="oppdrag"[^>]*><span class="soft">Arbeids&shy;oppgaver<\/span>/.test(empty), "Fanen heter Arbeidsoppgaver");
   assert.ok(!words.test(empty), "Skjemaet sier ikke anbud");
 
   // Alle utfallene: venter, ny pris, nei, trukket og godkjent.
@@ -450,19 +454,23 @@ test("barnet ser «forslag» og «ny pris», ikke «anbud» og «motbud»", () =
   const tab = renderApp(viewModel(state, { ...quiet, tab: "oppdrag" }));
   assert.ok(tab.includes(">Ny pris<"), "Merket for motbud heter Ny pris");
   assert.ok(tab.includes("En voksen vil gi deg <strong>40 kr</strong>. Vil du gjøre det for 40 kr?"));
-  assert.ok(tab.includes("Oppdragene dine") && tab.includes("En voksen ser på forslaget ditt.") && tab.includes("Du trakk tilbake forslaget."));
+  assert.ok(tab.includes("Arbeidsoppgavene dine") && tab.includes("En voksen ser på forslaget ditt.") && tab.includes("Du trakk tilbake forslaget."));
+  assert.ok(tab.includes("Arbeidsoppgaven ligger i listen din under Oppgaver."));
   assert.ok(tab.includes("Svar fra en voksen:"));
-  assert.ok(!words.test(tab), "Oppdrag sier ikke anbud eller motbud");
+  assert.ok(!words.test(tab), "Fanen sier ikke oppdrag, anbud eller motbud");
 
   // Fem som venter: beskjeden i stedet for skjemaet.
   const full = fresh();
-  for (const n of [1, 2, 3, 4, 5]) propose(full, `Oppdrag ${n}`);
+  for (const n of [1, 2, 3, 4, 5]) propose(full, `Jobb ${n}`);
   const fullTab = renderApp(viewModel(full, { ...quiet, tab: "oppdrag" }));
   assert.ok(fullTab.includes("Du har 5 forslag som venter på svar."));
   assert.ok(!words.test(fullTab));
 
-  // «Dette vet appen om meg» på Meg.
-  assert.ok(!words.test(renderApp(viewModel(state, { ...quiet, tab: "meg" }))), "Meg sier ikke anbud");
+  // «Dette vet appen om meg» på Meg, og raden i listen under Oppgaver.
+  assert.ok(!words.test(renderApp(viewModel(state, { ...quiet, tab: "meg" }))), "Meg sier ikke oppdrag eller anbud");
+  const list = renderApp(viewModel(state, { ...quiet, tab: "oppgaver" }));
+  assert.ok(list.includes("Din arbeidsoppgave"), "Raden er merket Din arbeidsoppgave");
+  assert.ok(!words.test(list), "Oppgaver sier ikke oppdrag");
 
   // Foreldrene beholder ordene sine under Godkjenn.
   const withBid = fresh();

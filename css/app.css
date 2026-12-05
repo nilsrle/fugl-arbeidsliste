@@ -584,8 +584,11 @@ button.row-main:hover { background: rgba(23, 46, 45, 0.04); }
   padding: 6px 6px calc(10px + env(safe-area-inset-bottom));
 }
 .dock.two button { font-size: 1.05rem; min-height: 56px; padding: 10px 8px; }
-.dock.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Barnets faner: «Arbeidsoppgaver» i midten trenger mer plass enn «Meg». */
+.dock.three { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.75fr); }
 .dock.three button { font-size: var(--text-md); padding: 10px 4px; }
+/* Lange ord i fanene deles bare ved den myke bindestreken: «Arbeids-oppgaver», ikke «Arbeidsopp-gaver». */
+.dock .soft { hyphens: manual; }
 .mission h3 { margin: 0; }
 .examples { margin: 0; padding-left: 18px; display: grid; gap: var(--space-1); }
 .mission p { margin: 0; }

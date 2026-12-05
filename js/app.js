@@ -1226,7 +1226,7 @@ async function onAction(button) {
       if (!changed(approveMission(state, mission.id, today()))) return false;
       ui.notice = `${mission.title} er godkjent. ${mission.instanceId ? "Det ligger i listen denne uken." : "Det kommer i listen neste uke."}`;
     }, () => tell([childById(state, mission.childId)?.ntfyTopic], {
-      title: "Du fikk ja til oppdraget",
+      title: "Du fikk ja til arbeidsoppgaven",
       body: `${mission.title}: ${formatKr(mission.amountKr)}. ${mission.instanceId ? "Det ligger i listen din nå." : "Det kommer i listen din neste uke."}`,
       tags: "tada",
     }));
@@ -1245,12 +1245,12 @@ async function onAction(button) {
       ui.notice = counter ? "Motbudet er sendt." : "Svaret er sendt.";
     }, () => tell([childById(state, mission.childId)?.ntfyTopic], counter
       ? {
-        title: "Ny pris på oppdraget ditt",
-        body: `${mission.title}: ${formatKr(mission.offerKr)} i stedet for ${formatKr(mission.priceKr)}.${mission.parentNote ? `\n\n${mission.parentNote}` : ""}\n\nSvar under Oppdrag.`,
+        title: "Ny pris på arbeidsoppgaven din",
+        body: `${mission.title}: ${formatKr(mission.offerKr)} i stedet for ${formatKr(mission.priceKr)}.${mission.parentNote ? `\n\n${mission.parentNote}` : ""}\n\nSvar under Arbeidsoppgaver.`,
         tags: "speech_balloon",
       }
       : {
-        title: "Du fikk nei til oppdraget",
+        title: "Du fikk nei til arbeidsoppgaven",
         body: `${mission.title}\n\n${mission.parentNote}`,
         tags: "speech_balloon",
       }));
@@ -1263,7 +1263,7 @@ async function onAction(button) {
       if (!changed(cancelMission(state, mission.id))) return false;
       ui.notice = "Oppdraget er avlyst.";
     }, () => tell([childById(state, mission.childId)?.ntfyTopic], {
-      title: "Oppdraget er avlyst",
+      title: "Arbeidsoppgaven er avlyst",
       body: mission.title,
       tags: "speech_balloon",
     }));
@@ -1458,7 +1458,7 @@ function childName(id) {
 
 function missionPlacedText(id) {
   const mission = findMission(id);
-  return mission?.instanceId ? "Oppdraget ligger i listen din under Oppgaver." : "Oppdraget kommer i listen din neste uke.";
+  return mission?.instanceId ? "Arbeidsoppgaven ligger i listen din under Oppgaver." : "Arbeidsoppgaven kommer i listen din neste uke.";
 }
 
 function readMissionForm(form) {

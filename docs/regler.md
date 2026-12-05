@@ -43,7 +43,7 @@ Med brukerens ord: barna skal selv kunne lage arbeidsoppgaver, «gjenkjenne et p
 - Oppdraget gir beløpet som ble avtalt, og teller mot bonusen.
 - Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det 0 kr, men det bryter ikke rekken. Det flyttes ikke til neste uke.
 - En forelder kan avlyse et godkjent oppdrag til det er sendt inn.
-- Barna skjønner ikke ordet «anbud». Barnet ser derfor «forslag» og «ny pris». Foreldrene ser «anbud» og «motbud».
+- Barna skjønner ikke ordet «anbud». Barnet ser derfor «arbeidsoppgave», «forslag» og «ny pris». Foreldrene ser «oppdrag», «anbud» og «motbud».
 
 ## Uken stenges
 
@@ -104,7 +104,7 @@ Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgav
 
 ## Hva barnet ser
 
-Startsiden har «Hei» og barnets navn med fuglen, deretter ukesbanneret med siste dag for å sende inn, hva som er tjent og gjort («150 av 370 kr», «2 av 7 gjort») og gjøremålene. Er noe ikke huket av, sier knappen hva som sendes inn og hva som blir stengt: «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det». Rekkefølgen endres med «Endre rekkefølge». Fanene Oppgaver, Oppdrag og Meg ligger fast nederst. Under Oppdrag sender barnet anbud og svarer på motbud. Fuglen med neste antrekk, uker på rad, lommeboken, reiret, sparemålet, «Det jeg har fått til», «Slik virker uken» og påminnelse ligger under Meg. Før første hele uke står det hvilket antrekk den gir, ikke «0 uker på rad». Det som gjelder uken nå, står synlig. Reglene og andre lange forklaringer ligger bak en «?».
+Startsiden har «Hei» og barnets navn med fuglen, deretter ukesbanneret med siste dag for å sende inn, hva som er tjent og gjort («150 av 370 kr», «2 av 7 gjort») og gjøremålene. Er noe ikke huket av, sier knappen hva som sendes inn og hva som blir stengt: «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det». Rekkefølgen endres med «Endre rekkefølge». Fanene Oppgaver, Arbeidsoppgaver og Meg ligger fast nederst. Under Arbeidsoppgaver foreslår barnet arbeidsoppgaver og svarer på en ny pris. Fuglen med neste antrekk, uker på rad, lommeboken, reiret, sparemålet, «Det jeg har fått til», «Slik virker uken» og påminnelse ligger under Meg. Før første hele uke står det hvilket antrekk den gir, ikke «0 uker på rad». Det som gjelder uken nå, står synlig. Reglene og andre lange forklaringer ligger bak en «?».
 
 Lommeboken viser det barnet har til gode: alt som er godkjent og ikke betalt. Under det står hva barnet har tjent denne uken (eller forrige uke, når barnet ikke er her), i måneden og totalt. Måneden er måneden da en forelder godkjente. Det som venter på godkjenning, står for seg og er ikke med i tallet.
 

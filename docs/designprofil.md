@@ -95,7 +95,7 @@ Oppgaveraden (`choreRow` i `js/render.js`, `.chore` i `css/app.css`) er mønster
 - Merkelapper (`.pill`, `.price`): `green` er godkjent, `wait` er lys oransje for det som venter, `coral` er rødt, `grey` er dempet.
 - Kort (`.card`): hvitt, 1 px kant, 16 px hjørner.
 - Beskjeder (`.note`): lys oransje. En feil (`role="alert"`) er lys rød med rød kant til venstre. Det som gikk bra (`.ok`), er lys grønt.
-- Faner (`.dock`): hvit stripe nederst. Den aktive fanen er petrol med hvit tekst. Tellere er oransje med blekk.
+- Faner (`.dock`): hvit stripe nederst. Den aktive fanen er petrol med hvit tekst. Tellere er oransje med blekk. Barnets midterste fane, «Arbeidsoppgaver», er bredere enn de to andre (`.dock.three`). Et langt ord står i `<span class="soft">` med myk bindestrek, så det deles som «Arbeids-oppgaver».
 - Felt: hvite, 1,5 px kant i `--color-border-strong`, 44 px høye. Fokus gir petrol kant og fokusramme.
 - Dialog (`.overlay`, `.celebrate`): mørk petrol bak, hvit boks med 20 px hjørner.
 - Tomme tilstander: kort tekst i et kort eller rett på bakgrunnen, for eksempel «Ingen oppgaver denne uken».
