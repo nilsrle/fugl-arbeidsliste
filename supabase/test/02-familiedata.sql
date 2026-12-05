@@ -17,6 +17,9 @@ order by start_date
 limit 1;
 select test.ok((select paid from public.payouts where id like 'pay-%-test'), 'Nils betaler ukeslønnen');
 select test.ok((select family_id from public.payouts where id like 'pay-%-test') = 'f-1', 'Ukeslønnen hører til familien');
+update public.payouts set thanks = 'Takk for at du tok badet så grundig!' where id like 'pay-%-test';
+select test.ok((select thanks from public.payouts where id like 'pay-%-test') like 'Takk for%', 'Nils skriver en takk på utbetalingen');
+select test.throws($$update public.payouts set thanks = repeat('x', 201) where id like 'pay-%-test'$$, 'En takk som er for lang');
 
 update public.chores set icon = '🧽' where id = 'bad';
 select test.ok((select icon from public.chores where id = 'bad') = '🧽', 'Nils velger et ikon for badet');

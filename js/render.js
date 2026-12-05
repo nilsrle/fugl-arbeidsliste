@@ -7,6 +7,7 @@ import {
   choreIcon,
   choresFor,
   coinCount,
+  diffDays,
   dutiesFor,
   dutyDone,
   effectiveReminder,
@@ -19,6 +20,7 @@ import {
   instanceIcon,
   occurrenceLabel,
   adultsOf,
+  approvalPreview,
   homeName,
   instanceSort,
   isHere,
@@ -35,6 +37,7 @@ import {
   periodSummaries,
   safeImage,
   streakInfo,
+  THANKS_MAX,
   walletFor,
   weekdayName,
   weekdayOf,
@@ -75,6 +78,14 @@ function dayLabel(iso) {
   return `${weekdayName(weekdayOf(iso))} ${formatDate(iso)}`;
 }
 
+// Siste dag for å sende inn er periodens siste dag. Dagen etter stenges uken av seg selv.
+export function deadlineText(today, end) {
+  const days = diffDays(today, end);
+  if (days <= 0) return "Siste dag i dag";
+  if (days === 1) return "Siste dag i morgen";
+  return `Siste dag ${weekdayName(weekdayOf(end))}, om ${days} dager`;
+}
+
 export function renderApp(vm) {
   if (vm.authView === "loading") return `<main class="login"><p>Laster…</p></main>`;
   if (vm.authView === "login") return `${notice(vm)}${loginView(vm)}`;
@@ -89,11 +100,12 @@ function celebrateOverlay(vm) {
   const bird = birdProgress(streakInfo(vm.state, vm.today, vm.child?.id).completedWeeks);
   return `
     <div class="overlay">
-      <div class="celebrate">
+      <div class="celebrate" role="dialog" aria-modal="true" aria-label="${e(vm.celebrate.title)}">
         <canvas id="confetti"></canvas>
         ${birdMarkup(bird.current.id, "happy")}
         <h2>${e(vm.celebrate.title)}</h2>
         <p>${e(vm.celebrate.text)}</p>
+        ${vm.celebrate.quote ? `<blockquote class="thanks"><p>«${e(vm.celebrate.quote)}»</p><footer>Hilsen fra en forelder</footer></blockquote>` : ""}
         <button class="primary" type="button" data-action="close-celebrate">Hurra</button>
       </div>
     </div>`;
@@ -173,26 +185,28 @@ function deniedView(vm) {
 
 function notice(vm) {
   const local = vm.mode === "local"
-    ? `<div class="local-banner"><strong>Ikke innlogget.</strong> Prøvemodus: endringer lagres bare på denne telefonen, ikke i Supabase.
-        <div class="roles">
+    ? `<div class="local-banner"><span><strong>Prøvemodus</strong> · lagres bare her</span>
+        <div class="roles" aria-label="Bytt rolle">
           ${(vm.children || []).map((child) => `<button type="button" data-action="role" data-role="child" data-child="${e(child.id)}" class="${vm.role === "child" && !vm.preview && vm.child?.id === child.id ? "on" : ""}">${e(child.name)}</button>`).join("")}
           <button type="button" data-action="role" data-role="parent" class="${vm.role === "parent" && !vm.preview ? "on" : ""}">Forelder</button>
         </div>
       </div>`
     : "";
-  const error = vm.error && vm.authView !== "denied" ? `<div class="note">${e(vm.error)}</div>` : "";
-  const ok = vm.notice ? `<div class="note ok">${e(vm.notice)}</div>` : "";
+  const error = vm.error && vm.authView !== "denied" ? `<div class="note" role="alert">${e(vm.error)}</div>` : "";
+  const ok = vm.notice ? `<div class="note ok" role="status">${e(vm.notice)}</div>` : "";
   return local + error + ok;
 }
 
-function weekBanner(child, today, role, home) {
+function weekBanner(child, today, role, home, state = null) {
   if (!child) return "";
   const here = isHere(today, child);
   const current = periodForDate(today, child);
   const next = nextPeriodStart(today, child);
   const who = role === "parent" ? `${child.name} er` : "Du er";
   if (here && current) {
-    return `<section class="banner"><strong>${e(who)} hos ${e(home)} denne uken</strong><p>${e(formatRange(current.start, current.end))}</p></section>`;
+    const closed = state?.periods?.[current.id]?.closed;
+    const when = closed ? "Uken er sendt inn" : deadlineText(today, current.end);
+    return `<section class="banner"><strong>${e(who)} hos ${e(home)} denne uken</strong><p>${e(formatRange(current.start, current.end))} · ${e(when)}</p></section>`;
   }
   if (today < child.anchorDate) {
     return `<section class="banner away"><strong>Første uke har ikke startet</strong><p>Den starter ${e(dayLabel(child.anchorDate))}.</p></section>`;
@@ -208,7 +222,7 @@ function childView(vm) {
   const page = tab === "meg" ? childMine(vm) : tab === "oppdrag" ? childMissions(vm) : childTasks(vm);
   const offers = missionsFor(vm.state, vm.child.id).filter((mission) => mission.status === "countered").length;
   return `
-    ${page}
+    <main>${page}</main>
     <nav class="dock two three" aria-label="Sider">
       ${dockButton("oppgaver", "Oppgaver", tab)}
       ${dockButton("oppdrag", `Oppdrag${offers ? ` <span class="dot">${offers}</span>` : ""}`, tab, true)}
@@ -231,20 +245,20 @@ function childTasks(vm) {
   return `
     ${childHeader(vm)}
     ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button>` : ""}
-    ${weekBanner(child, today, "child", homeName(state)).replace('class="banner', 'class="banner compact')}
+    ${weekBanner(child, today, "child", homeName(state), state).replace('class="banner', 'class="banner compact')}
     ${period?.feedback ? `<div class="note"><strong>Fra en forelder</strong><p>${e(period.feedback)}</p></div>` : ""}
     ${here && period ? childLists(vm, period, open, pending, missed, approved) : ""}
   `;
 }
 
 const MISSION_PILL = {
-  proposed: `<span class="pill coral">Venter på svar</span>`,
-  countered: `<span class="pill coral">Motbud</span>`,
+  proposed: `<span class="pill wait">Venter på svar</span>`,
+  countered: `<span class="pill">Motbud</span>`,
   rejected: `<span class="pill grey">Ikke godkjent</span>`,
   withdrawn: `<span class="pill grey">Trukket</span>`,
   waiting: `<span class="pill green">Godkjent</span>`,
   open: `<span class="pill green">I listen din</span>`,
-  pending: `<span class="pill coral">Sendt inn</span>`,
+  pending: `<span class="pill wait">Sendt inn</span>`,
   approved: `<span class="pill green">Ferdig</span>`,
   missed: `<span class="pill grey">Ikke gjort</span>`,
 };
@@ -284,6 +298,11 @@ function childMissions(vm) {
       : `<form class="card stack" data-form="propose-mission">
       ${helpTitle("Nytt anbud", "oppdrag", vm)}
       <p class="tiny">Ser du noe som bør fikses? Gi et anbud.</p>
+      ${missions.length ? "" : `<ul class="examples">
+        <li><strong>Noe er ødelagt.</strong> En løs knott eller en sykkel med flatt dekk.</li>
+        <li><strong>Noe er skittent.</strong> Vinduene, bilen eller grillen.</li>
+        <li><strong>Noe kan bli bedre.</strong> Boden, bokhylla eller lekekassa.</li>
+      </ul>`}
       ${missionHelp(vm)}
       <label class="field"><span>Hva vil du fikse?</span><input name="title" maxlength="80" value="${e(draft.title || "")}" placeholder="Den løse knotten på skapet" ${locked}></label>
       <label class="field"><span>Hva er problemet?</span><textarea name="problem" rows="3" maxlength="500" placeholder="Knotten faller av hver gang noen åpner skapet." ${locked}>${e(draft.problem || "")}</textarea></label>
@@ -326,31 +345,40 @@ function childMine(vm) {
   const open = current ? state.instances.filter((item) => item.periodId === current.id && item.status === "open") : [];
   const unchecked = open.filter((item) => !item.checked);
   const failed = current?.closed && missed.length > 0;
-  return `
-    ${childHeader(vm)}
-    ${vm.mode === "cloud" && !vm.preview ? `<button class="text-btn" type="button" data-action="logout">Logg ut</button>` : ""}
-    ${accountLine(vm)}
-    ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button><div class="note">Forhåndsvisning. Ingenting lagres.</div>` : ""}
-    ${walletCard(wallet, "Til gode")}
-    <section class="hero single">
+  // Fuglen og neste antrekk først, så lommeboken. Første dag møter barnet et mål, ikke en null.
+  const goal = !bird.next ? "Alle antrekkene er låst opp."
+    : streak.completedWeeks === 0 ? `Første hele uke gir fuglen et nytt antrekk: ${bird.next.name}.`
+    : `Neste antrekk: ${bird.next.name} etter ${bird.remaining} hele ${bird.remaining === 1 ? "uke" : "uker"} til.`;
+  const run = streak.completedWeeks === 0 ? ""
+    : streak.streak > 0 ? `
       <article class="stat streak">
         <div class="badge">${flameMarkup()}<b>${streak.streak}</b></div>
-        <div><p class="muted">uker på rad</p><p class="tiny">${streak.completedWeeks === 0 ? "ingen hel uke" : streak.completedWeeks === 1 ? "1 hel uke" : `${streak.completedWeeks} hele uker`}</p></div>
-      </article>
-    </section>
+        <div><p class="muted">${streak.streak === 1 ? "uke" : "uker"} på rad</p><p class="tiny">${streak.completedWeeks === 1 ? "1 hel uke" : `${streak.completedWeeks} hele uker`} totalt</p></div>
+      </article>`
+    : `<p class="tiny">${streak.completedWeeks === 1 ? "1 hel uke" : `${streak.completedWeeks} hele uker`} totalt. Neste hele uke starter en ny rekke.</p>`;
+  return `
+    ${childHeader(vm, false)}
+    ${vm.preview ? `<button class="text-btn" type="button" data-action="preview">Tilbake til forelder</button><div class="note">Forhåndsvisning. Ingenting lagres.</div>` : ""}
     <section class="mascot">
       ${birdMarkup(bird.current.id, "calm", true)}
       <div>
         ${bird.current.name === "Fuglen" ? "" : `<p class="lede">${e(bird.current.name)}</p>`}
-        <p class="tiny">${bird.next ? `Neste antrekk: ${e(bird.next.name)} etter ${bird.remaining} hele ${bird.remaining === 1 ? "uke" : "uker"}.` : "Alle antrekkene er låst opp."}</p>
+        <p class="tiny">${e(goal)}</p>
+        ${run}
         ${bonusBlock(bonus, 0)}
-        ${nestMarkup(coinCount(wallet.earned))}
       </div>
+    </section>
+    ${walletCard(wallet, "Til gode")}
+    <section class="card nest-card">
+      ${nestMarkup(coinCount(wallet.earned))}
+      <p class="tiny">${wallet.earned ? `Reiret fylles med en mynt for hver 100 kr du har tjent. Du har tjent ${e(formatKr(wallet.earned))} til sammen.` : "Reiret fylles med mynter når du tjener penger. Den første kommer når en uke er godkjent."}</p>
     </section>
     ${payoutList(vm.state, wallet.payouts)}
     ${weekRules(vm, current, unchecked, failed, streak)}
     ${vm.role === "parent" ? "" : reminderCard(state, child)}
     ${installBlock(vm, true)}
+    ${accountLine(vm)}
+    ${vm.mode === "cloud" && !vm.preview ? `<button class="text-btn" type="button" data-action="logout">Logg ut</button>` : ""}
   `;
 }
 
@@ -381,20 +409,20 @@ function payoutList(state, payouts) {
       <ul class="pay-list">
         ${payouts.slice(0, PAYOUTS_SHOWN).map((payout) => {
           const period = state.periods[payout.periodId];
-          return `<li><span><strong>${e(formatKr(payout.amountKr))}</strong><span class="tiny">${period ? e(formatRange(period.start, period.end)) : ""}${payout.bonusKr ? ` · med bonus ${e(formatKr(payout.bonusKr))}` : ""}</span></span><span class="pill ${payout.paid ? "green" : "coral"}">${payout.paid ? "Betalt" : "Ikke betalt"}</span></li>`;
+          return `<li><span><strong>${e(formatKr(payout.amountKr))}</strong><span class="tiny">${period ? e(formatRange(period.start, period.end)) : ""}${payout.bonusKr ? ` · med bonus ${e(formatKr(payout.bonusKr))}` : ""}</span></span><span class="pill ${payout.paid ? "green" : "wait"}">${payout.paid ? "Betalt" : "Ikke betalt"}</span></li>`;
         }).join("")}
       </ul>
       ${payouts.length > PAYOUTS_SHOWN ? `<p class="tiny">Viser de ${PAYOUTS_SHOWN} siste.</p>` : ""}
     </section>`;
 }
 
-function childHeader(vm) {
+// Én fugl i toppen. På Meg står den store fuglen lenger ned, så der vises bare hilsenen.
+function childHeader(vm, mascot = true) {
   const bird = birdProgress(streakInfo(vm.state, vm.today, vm.child?.id).completedWeeks);
   return `
     <header class="top compact">
-      ${birdButton("logo", `<img class="logo" src="./icons/icon-192.png" alt="">`, vm.birdHello === "logo")}
       <div><h1>Hei, ${e(vm.child?.name || "du")}</h1></div>
-      ${birdButton("mascot", birdMarkup(bird.current.id, vm.celebrate ? "happy" : "calm", true), vm.birdHello === "mascot")}
+      ${mascot ? birdButton("mascot", birdMarkup(bird.current.id, vm.celebrate ? "happy" : "calm", true), vm.birdHello === "mascot") : ""}
     </header>
   `;
 }
@@ -412,7 +440,10 @@ function weekRules(vm, current, unchecked, failed, streak) {
   return `<section class="card">${helpTitle("Slik virker uken", "uke", vm)}
     ${helpBox("uke", vm, [
       "En hel uke teller når alt er sendt inn innen siste dag i uken og godkjent.",
-      "Det du har huket av, sendes til en forelder med Fullfør uke. Det som ikke er huket av når uken er over, blir stengt og gir ingen penger.",
+      "Det du har huket av, sendes til en forelder med Fullfør uke. Det som ikke er huket av, blir stengt og gir ingen penger.",
+      vm.state.settings?.autoSubmit
+        ? "Glemmer du å trykke, sendes det du har huket av, inn av seg selv når uken er over. Det som ikke er huket av, gir ingen penger."
+        : "Glemmer du å trykke før uken er over, stenges hele uken. Da gir heller ikke det du har huket av, penger.",
       "Neste uke starter med en helt ny liste. Ingenting blir med fra forrige uke.",
     ])}
     ${lines.map((line) => `<p class="tiny">${e(line)}</p>`).join("")}</section>`;
@@ -432,6 +463,7 @@ function childLists(vm, current, open, pending, missed, approved) {
   const closed = current.closed;
   const checked = open.filter((item) => item.checked);
   const sum = checked.reduce((total, item) => total + item.amountKr, 0);
+  const left = open.length - checked.length;
   return `
     ${weekProgress(vm, open, pending, missed, approved)}
     ${open.map((item) => choreRow(item, vm, !vm.preview)).join("")}
@@ -440,24 +472,38 @@ function childLists(vm, current, open, pending, missed, approved) {
     ${approved.length ? `<h2 class="section-title">Godkjent</h2>${approved.map((item) => choreRow(item, vm, false)).join("")}` : ""}
     ${missed.length ? `<h2 class="section-title">Ikke gjort</h2>${missed.map((item) => choreRow(item, vm, false)).join("")}` : ""}
     ${dutiesBlock(vm)}
-    ${closed || vm.preview || !open.length ? "" : `<button class="primary sticky above-dock" type="button" data-action="submit-week" data-period="${e(current.id)}" ${checked.length ? "" : "disabled"}>
-      ${checked.length ? `Fullfør uke · ${e(formatKr(sum))}` : "Huk av det du har gjort"}
-    </button>`}
+    ${closed || vm.preview || !open.length ? "" : submitButton(current, checked, left, sum)}
   `;
+}
+
+// Fremdriften viser kroner først, fordi det er det barnet jobber for.
+// Knappen sier hva som sendes inn, og hva som blir stengt og gir 0 kr.
+function submitButton(current, checked, left, sum) {
+  if (!checked.length) {
+    return `<button class="primary sticky above-dock" type="button" data-action="submit-week" data-period="${e(current.id)}" disabled>Huk av det du har gjort</button>`;
+  }
+  const label = left
+    ? `Send inn ${checked.length} av ${checked.length + left} · ${formatKr(sum)}`
+    : `Fullfør uke · ${formatKr(sum)}`;
+  const note = left ? `<span class="btn-note">${left} ${left === 1 ? "oppgave blir stengt" : "oppgaver blir stengt"} og gir 0 kr</span>` : "";
+  return `<button class="primary sticky above-dock" type="button" data-action="submit-week" data-period="${e(current.id)}">${e(label)}${note}</button>`;
 }
 
 function weekProgress(vm, open, pending, missed, approved) {
   const total = open.length + pending.length + missed.length + approved.length;
   if (!total) return "";
-  const done = open.filter((item) => item.checked).length + pending.length + approved.length;
+  const doneItems = [...open.filter((item) => item.checked), ...pending, ...approved];
+  const done = doneItems.length;
+  const doneKr = doneItems.reduce((sum, item) => sum + item.amountKr, 0);
+  const totalKr = [...open, ...pending, ...missed, ...approved].reduce((sum, item) => sum + item.amountKr, 0);
   const canMove = !vm.preview && open.length > 1;
   return `
     <section class="progress">
       <div class="progress-top">
-        <strong>${done} av ${total} gjort</strong>
+        <span><strong>${e(formatKr(doneKr).replace(" kr", ""))} av ${e(formatKr(totalKr))}</strong><span class="tiny progress-count">${done} av ${total} gjort</span></span>
         ${canMove ? `<button class="text-btn" type="button" data-action="reorder" aria-pressed="${vm.reorder ? "true" : "false"}">${vm.reorder ? "Ferdig" : "Endre rekkefølge"}</button>` : ""}
       </div>
-      <progress max="${total}" value="${done}" aria-label="${done} av ${total} gjort"></progress>
+      <progress max="${totalKr || total}" value="${totalKr ? doneKr : done}" aria-label="${e(formatKr(doneKr))} av ${e(formatKr(totalKr))}, ${done} av ${total} gjort"></progress>
     </section>`;
 }
 
@@ -494,7 +540,7 @@ function choreRow(item, vm, interactive) {
   const expanded = hasMore && !reorder && vm.expandedId === item.id;
   const end = reorder
     ? `<span class="moves"><button class="tiny-btn" type="button" data-action="up" data-id="${e(item.id)}" aria-label="Flytt opp: ${e(title)}">↑</button><button class="tiny-btn" type="button" data-action="down" data-id="${e(item.id)}" aria-label="Flytt ned: ${e(title)}">↓</button></span>`
-    : item.status === "pending" ? `<span class="pill coral">Venter</span>`
+    : item.status === "pending" ? `<span class="pill wait">Venter</span>`
     : item.status === "approved" ? `<span class="pill green">Godkjent</span>`
     : item.status === "missed" ? `<span class="pill grey">Ikke gjort</span>`
     : `<span class="price">${e(formatKr(item.amountKr))}</span>`;
@@ -567,9 +613,9 @@ function reminderCard(state, child) {
 }
 
 function parentView(vm) {
-  if (vm.screen?.type === "chore") return `${accountLine(vm)}${choreEditor(vm.screen.chore, vm)}`;
-  if (vm.screen?.type === "duty") return `${accountLine(vm)}${dutyEditor(vm.screen.duty, vm)}`;
-  if (vm.screen?.type === "child") return `${accountLine(vm)}${childEditor(vm.screen.child, vm)}`;
+  if (vm.screen?.type === "chore") return `<main>${accountLine(vm)}${choreEditor(vm.screen.chore, vm)}</main>`;
+  if (vm.screen?.type === "duty") return `<main>${accountLine(vm)}${dutyEditor(vm.screen.duty, vm)}</main>`;
+  if (vm.screen?.type === "child") return `<main>${accountLine(vm)}${childEditor(vm.screen.child, vm)}</main>`;
   const tabs = {
     oppgaver: choresTab,
     godkjenning: approveTab,
@@ -587,17 +633,16 @@ function parentView(vm) {
     <header class="top">
       ${birdButton("logo", `<img class="logo" src="./icons/icon-192.png" alt="">`, vm.birdHello === "logo")}
       <div>
-        <h1>Forelder</h1>
-        <p class="lede">${e(vm.memberName || homeName(vm.state))}</p>
-        ${vm.mode === "cloud" ? "" : `<p class="tiny">Ikke innlogget · prøver som forelder</p>`}
+        <h1>${e(homeName(vm.state))}</h1>
+        <p class="lede">Forelder${vm.memberName && !vm.memberName.includes("@") ? ` · ${e(vm.memberName)}` : ""}</p>
       </div>
     </header>
-    ${accountLine(vm)}
-    ${many && perChild ? childPicker(vm) : ""}
+    <main>
+    ${perChild ? childCards(vm, many) : ""}
     ${vm.child && perChild ? `<button class="text-btn" type="button" data-action="preview">Se ${e(possessive(vm.child.name))} side</button>` : ""}
-    ${perChild ? weekBanner(vm.child, vm.today, "parent", homeName(vm.state)) : ""}
     ${tab(vm)}
-    <nav class="dock">
+    </main>
+    <nav class="dock" aria-label="Sider">
       ${dockButton("oppgaver", "Oppgaver", vm.tab)}
       ${dockButton("godkjenning", `Godkjenn${pending ? ` <span class="dot">${pending}</span>` : ""}`, vm.tab, true)}
       ${dockButton("penger", "Penger", vm.tab)}
@@ -612,15 +657,38 @@ export function possessive(name) {
   return /[sxz]$/i.test(text) ? `${text}'` : `${text}s`;
 }
 
-function childPicker(vm) {
-  return `
-    <nav class="kids" aria-label="Velg barn">
-      ${vm.children.map((child) => `<button type="button" data-action="pick-child" data-child="${e(child.id)}" class="${vm.child?.id === child.id ? "on" : ""}" aria-pressed="${vm.child?.id === child.id ? "true" : "false"}">${e(child.name)}</button>`).join("")}
-    </nav>`;
+// Ett kort per barn: her eller borte, frist, hva som er gjort, hva som venter og hva barnet har til gode.
+// Med flere barn er kortene også barnevelgeren.
+function childCards(vm, many) {
+  const cards = (vm.children || []).map((child) => {
+    const current = periodForDate(vm.today, child);
+    const period = current ? vm.state.periods[current.id] : null;
+    const week = current ? vm.state.instances.filter((item) => item.periodId === current.id && item.status !== "taken") : [];
+    const done = week.filter((item) => item.checked || item.status === "pending" || item.status === "approved").length;
+    const total = week.filter((item) => item.status !== "missed").length;
+    const waiting = vm.state.instances.filter((item) => item.childId === child.id && item.status === "pending").length;
+    const owed = walletFor(vm.state, child.id, vm.today).owed;
+    const where = current
+      ? `Hos ${homeName(vm.state)} · ${period?.closed ? "sendt inn" : deadlineText(vm.today, current.end).replace("Siste dag", "siste dag")}`
+      : vm.today < child.anchorDate ? `Første uke starter ${dayLabel(child.anchorDate)}`
+      : `Ikke hos ${homeName(vm.state)} nå · neste uke starter ${dayLabel(nextPeriodStart(vm.today, child))}`;
+    const counts = [current ? `${done} av ${total} gjort` : "", waiting ? `${waiting} venter` : ""].filter(Boolean).join(" · ");
+    const inner = `
+      <span class="kid-top"><strong>${e(child.name)}</strong><span class="kid-owed">${owed ? `${e(formatKr(owed))} til gode` : ""}</span></span>
+      <span class="tiny">${e(where)}</span>
+      ${counts ? `<span class="tiny">${e(counts)}</span>` : ""}`;
+    const on = vm.child?.id === child.id;
+    return many
+      ? `<button type="button" class="kid-card ${on ? "on" : ""}" data-action="pick-child" data-child="${e(child.id)}" aria-pressed="${on ? "true" : "false"}">${inner}</button>`
+      : `<div class="kid-card on">${inner}</div>`;
+  });
+  if (!cards.length) return "";
+  return many ? `<nav class="kid-cards" aria-label="Velg barn">${cards.join("")}</nav>` : `<section class="kid-cards">${cards.join("")}</section>`;
 }
 
 function dockButton(tab, label, current, html = false) {
-  return `<button type="button" data-action="tab" data-tab="${tab}" class="${current === tab ? "on" : ""}">${html ? label : e(label)}</button>`;
+  const on = current === tab;
+  return `<button type="button" data-action="tab" data-tab="${tab}" class="${on ? "on" : ""}"${on ? ' aria-current="page"' : ""}>${html ? label : e(label)}</button>`;
 }
 
 function choresTab(vm) {
@@ -637,21 +705,25 @@ function choresTab(vm) {
     <section class="card">
       ${helpTitle(many ? `${possessive(child.name)} oppgaver` : "Oppgaver", "oppgaver", vm)}
       ${helpBox("oppgaver", vm, [
-        "Endringer i åpne oppgaver sees med en gang. En innsendt eller stengt uke endres ikke. Neste uke får en ny liste.",
-        "Trykk «En gang til» for å ha samme oppgave to ganger. De vises som (1/2) og (2/2).",
+        "Trykk på en oppgave for å endre den. Endringer i åpne oppgaver sees med en gang. En innsendt eller stengt uke endres ikke. Neste uke får en ny liste.",
+        "Skal samme oppgave gjøres to ganger, åpner du den og trykker «Lag en kopi». De vises som (1/2) og (2/2).",
         many ? "Felles oppgaver står hos alle barna. Den som huker av først, tar oppgaven, og den forsvinner hos de andre." : "",
       ])}
-      <p class="tiny">${current ? `${e(child.name)} har huket av ${done} av ${total} denne uken.` : "Ingen aktiv uke nå."}</p>
-      ${chores.map((chore) => `
+      <div class="progress-top">
+        <p class="tiny">${current ? `${e(child.name)} har huket av ${done} av ${total} denne uken.` : "Ingen aktiv uke nå."}</p>
+        ${chores.length > 1 || duties.length > 1 ? `<button class="text-btn" type="button" data-action="reorder" aria-pressed="${vm.reorder ? "true" : "false"}">${vm.reorder ? "Ferdig" : "Endre rekkefølge"}</button>` : ""}
+      </div>
+      ${chores.map((chore) => {
+        const title = occurrenceLabel(chore, chores);
+        const tags = [chore.childId ? "" : "Felles", chore.egetOmrade ? "Eget område" : "", chore.choiceGroup ? `Valggruppe ${chore.choiceGroup}, velg ${chore.choicePick}` : ""].filter(Boolean).join(" · ");
+        return `
         <div class="edit-row">
-          <button class="tiny-btn" type="button" data-action="chore-up" data-id="${e(chore.id)}" aria-label="Flytt opp">↑</button>
-          <button class="tiny-btn" type="button" data-action="chore-down" data-id="${e(chore.id)}" aria-label="Flytt ned">↓</button>
-          <button class="edit-main" type="button" data-action="edit-chore" data-id="${e(chore.id)}">
-            <span class="edit-title"><span class="chore-icon small" aria-hidden="true">${e(choreIcon(chore))}</span>${e(occurrenceLabel(chore, chores))}</span><span class="price">${e(formatKr(chore.amountKr))}</span>
+          ${vm.reorder ? moveButtons("chore", chore.id, title) : ""}
+          <button class="edit-main" type="button" data-action="edit-chore" data-id="${e(chore.id)}" aria-label="Endre ${e(title)}">
+            <span class="edit-title"><span class="chore-icon small" aria-hidden="true">${e(choreIcon(chore))}</span><span class="row-text"><span>${e(title)}</span>${tags ? `<span class="row-sub">${e(tags)}</span>` : ""}</span></span><span class="price">${e(formatKr(chore.amountKr))}</span>${vm.reorder ? "" : `<span class="chevron" aria-hidden="true">✎</span>`}
           </button>
-        </div>
-        <p class="tiny"><button class="text-btn" type="button" data-action="duplicate-chore" data-id="${e(chore.id)}">En gang til</button>${chore.childId ? "" : " Felles."}${chore.egetOmrade ? " Eget område." : ""}${chore.choiceGroup ? ` Valggruppe ${e(chore.choiceGroup)}, velg ${chore.choicePick}.` : ""}</p>
-      `).join("")}
+        </div>`;
+      }).join("")}
       <form class="add-row" data-form="add-chore">
         <input name="title" placeholder="Ny oppgave for ${e(child.name)}" maxlength="80" required aria-label="Ny oppgave">
         <input name="amount" inputmode="numeric" value="40" aria-label="Kroner" style="max-width:88px">
@@ -663,15 +735,19 @@ function choresTab(vm) {
       ${helpBox("plikter", vm, ["Korte ting som hører med i hverdagen. Ingen lønn, og de teller ikke på Fullfør uke."])}
       ${duties.map((duty) => `
         <div class="edit-row">
-          <button class="tiny-btn" type="button" data-action="duty-up" data-id="${e(duty.id)}" aria-label="Flytt opp">↑</button>
-          <button class="tiny-btn" type="button" data-action="duty-down" data-id="${e(duty.id)}" aria-label="Flytt ned">↓</button>
-          <button class="edit-main" type="button" data-action="edit-duty" data-id="${e(duty.id)}"><span>${e(duty.title)}</span>${many && !duty.childId ? `<span class="pill">Alle barna</span>` : ""}</button>
+          ${vm.reorder ? moveButtons("duty", duty.id, duty.title) : ""}
+          <button class="edit-main" type="button" data-action="edit-duty" data-id="${e(duty.id)}" aria-label="Endre ${e(duty.title)}"><span>${e(duty.title)}</span>${many && !duty.childId ? `<span class="pill">Alle barna</span>` : ""}${vm.reorder ? "" : `<span class="chevron" aria-hidden="true">✎</span>`}</button>
         </div>`).join("")}
       <form class="add-row" data-form="add-duty">
         <input name="title" placeholder="Ny hverdagsplikt" maxlength="80" required aria-label="Ny hverdagsplikt">
         <button class="ghost" type="submit">Legg til</button>
       </form>
     </section>`;
+}
+
+// Pilene vises bare i «Endre rekkefølge», så listen ellers er rolig.
+function moveButtons(kind, id, title) {
+  return `<button class="tiny-btn" type="button" data-action="${kind}-up" data-id="${e(id)}" aria-label="Flytt opp: ${e(title)}">↑</button><button class="tiny-btn" type="button" data-action="${kind}-down" data-id="${e(id)}" aria-label="Flytt ned: ${e(title)}">↓</button>`;
 }
 
 function whoField(name, label, selected, vm, everyone) {
@@ -720,24 +796,30 @@ function choreEditor(chore, vm) {
   const isNew = !chore?.id;
   const criteria = (chore?.doneCriteria || []).join("\n");
   const who = chore?.id ? chore.childId : chore?.childId ?? vm.child?.id;
+  // Har oppgaven noe av det avanserte, står «Flere valg» åpen, så ingenting er skjult.
+  const advanced = !!(chore?.icon || chore?.instructions || chore?.instructionImage || chore?.egetOmrade || chore?.choiceGroup);
   return `
     <button class="text-btn" type="button" data-action="close-screen">Tilbake</button>
     <form class="card stack ${chore?.egetOmrade ? "is-area" : ""}" data-form="save-chore" data-id="${e(chore?.id || "")}" data-position="${chore?.position ?? ""}" data-image="${e(chore?.instructionImage || "")}">
       <h3>${isNew ? "Ny oppgave" : "Rediger oppgave"}</h3>
       <label class="field"><span>Navn</span><input name="title" required maxlength="80" value="${e(chore?.title || "")}"></label>
       <label class="field"><span>Beløp i kroner</span><input name="amount" inputmode="numeric" required value="${chore?.amountKr ?? 40}"></label>
-      ${iconField(chore)}
       ${whoField("who", "Hvem gjør den?", who, vm, "Felles: den som gjør den først, får den")}
       <label class="field"><span>Ferdig når (ett punkt per linje)</span><textarea name="criteria" rows="4" placeholder="Speil klart">${e(criteria)}</textarea></label>
-      <label class="field"><span>Slik gjør du det</span><textarea name="instructions" rows="4">${e(chore?.instructions || "")}</textarea></label>
-      ${imageField(chore)}
-      <label class="checkline"><input name="eget" type="checkbox" ${chore?.egetOmrade ? "checked" : ""}> Eget område, samme hver uke</label>
-      <div class="group-fields">
-        <label class="field"><span>Valggruppe</span><input name="group" value="${e(chore?.choiceGroup || "")}" placeholder="La stå tom hvis den alltid skal med"></label>
-        <label class="field"><span>Hvor mange skal barnet velge i gruppen? Tallet gjelder alle oppgavene i gruppen.</span><input name="pick" inputmode="numeric" value="${chore?.choicePick || 1}"></label>
-      </div>
-      ${(vm.children || []).length > 1 ? `<p class="tiny">En felles oppgave kan ikke være eget område eller ligge i en valggruppe.</p>` : ""}
+      <details class="advanced" ${advanced ? "open" : ""}>
+        <summary>Flere valg: ikon, forklaring, bilde, eget område og valggruppe</summary>
+        ${iconField(chore)}
+        <label class="field"><span>Slik gjør du det</span><textarea name="instructions" rows="4">${e(chore?.instructions || "")}</textarea></label>
+        ${imageField(chore)}
+        <label class="checkline"><input name="eget" type="checkbox" ${chore?.egetOmrade ? "checked" : ""}> Eget område, samme hver uke</label>
+        <div class="group-fields">
+          <label class="field"><span>Valggruppe</span><input name="group" value="${e(chore?.choiceGroup || "")}" placeholder="La stå tom hvis den alltid skal med"></label>
+          <label class="field"><span>Hvor mange skal barnet velge i gruppen? Tallet gjelder alle oppgavene i gruppen.</span><input name="pick" inputmode="numeric" value="${chore?.choicePick || 1}"></label>
+        </div>
+        ${(vm.children || []).length > 1 ? `<p class="tiny">En felles oppgave kan ikke være eget område eller ligge i en valggruppe.</p>` : ""}
+      </details>
       <button class="primary" type="submit">Lagre</button>
+      ${isNew ? "" : `<button class="ghost" type="button" data-action="duplicate-chore" data-id="${e(chore.id)}">Lag en kopi</button>`}
       ${isNew ? "" : `<button class="ghost danger" type="button" data-action="delete-chore" data-id="${e(chore.id)}">Slett oppgaven</button>`}
     </form>`;
 }
@@ -778,9 +860,12 @@ function childEditor(child, vm) {
       <label class="field"><span>Første dag i første uke</span><input name="anchorDate" type="date" required value="${e(child?.anchorDate || vm.today)}"></label>
       <label class="field"><span>Ny uke hver så mange dager</span><input name="cycleDays" inputmode="numeric" value="${child?.cycleDays ?? 14}"></label>
       <label class="field"><span>Siste dag er så mange dager etter start (7 = fredag til fredag)</span><input name="stayDays" inputmode="numeric" value="${child?.stayDays ?? 7}"></label>
-      <h3>Premie og betaling</h3>
-      <label class="field"><span>Bonus når så mange oppgaver er godkjent i uken</span><input name="bonusChores" inputmode="numeric" value="${child?.bonusChores ?? 3}"></label>
-      <label class="field"><span>Bonusbeløp i kroner</span><input name="bonusAmount" inputmode="numeric" value="${child?.bonusAmount ?? 50}"></label>
+      <h3>Betaling</h3>
+      <details class="advanced">
+        <summary>Flere valg: bonus</summary>
+        <label class="field"><span>Bonus når så mange oppgaver er godkjent i uken</span><input name="bonusChores" inputmode="numeric" value="${child?.bonusChores ?? 3}"></label>
+        <label class="field"><span>Bonusbeløp i kroner</span><input name="bonusAmount" inputmode="numeric" value="${child?.bonusAmount ?? 50}"></label>
+      </details>
       <label class="field"><span>Hvem betaler som standard?</span>
         <select name="payerMode">
           ${payerModes(adultsOf(vm.state)).map(({ value, label }) => `<option value="${e(value)}" ${child?.payerMode === value ? "selected" : ""}>${e(label)}</option>`).join("")}
@@ -831,6 +916,7 @@ function missionAnswers(vm) {
   `;
 }
 
+// Alt som venter, er godkjent som standard. Det som må gjøres på nytt, sendes tilbake på raden.
 function approveTab(vm) {
   const groups = new Map();
   for (const item of vm.state.instances) {
@@ -840,10 +926,12 @@ function approveTab(vm) {
   }
   const missions = missionAnswers(vm);
   const offers = (vm.state.missions || []).some((mission) => mission.status === "proposed");
+  const unpaid = toPay(vm);
   if (!groups.size) {
-    return `${offers ? "" : `<section class="card"><h3>Godkjenning</h3><p>Ingenting venter. Så ryddig!</p></section>`}${missions}`;
+    return `${offers || unpaid ? "" : `<section class="card"><h3>Godkjenning</h3><p>Ingenting venter. Så ryddig!</p></section>`}${missions}${unpaid}`;
   }
   const many = (vm.children || []).length > 1;
+  const adults = adultsOf(vm.state);
   return missions + [...groups.entries()]
     .map(([periodId, items]) => ({ periodId, items, period: vm.state.periods[periodId] }))
     .filter((group) => group.period)
@@ -852,18 +940,65 @@ function approveTab(vm) {
       const over = vm.today > period.end;
       const child = planFor(vm.state, period);
       const range = formatRange(period.start, period.end);
+      const preview = approvalPreview(vm.state, periodId);
+      const peers = vm.state.instances.filter((item) => item.periodId === periodId);
+      const payer = payerName(preview.payer, adults);
       return `
-      <form class="card stack" data-form="send-back" data-period="${e(periodId)}">
+      <form class="card stack approve" data-form="approve" data-period="${e(periodId)}">
         <h3>${many ? `${e(child.name)} · ${e(range)}` : e(range)}</h3>
-        <p class="tiny">${over ? "Uken er over. Hvis du sender tilbake, gir oppgaven ingen penger og flyttes ikke videre." : "Send tilbake først hvis noe må gjøres på nytt. Godkjenn tar alt som fortsatt venter."} ${e(payerName(payerFor(period, child, adultsOf(vm.state)), adultsOf(vm.state)))} betaler det som godkjennes.</p>
-        ${items.map((item) => `
-          <label class="checkline"><input type="checkbox" name="back" value="${e(item.id)}"> ${e(occurrenceLabel(item, items, vm.state.chores))}${item.missionId ? " (eget oppdrag)" : ""} · ${e(formatKr(item.amountKr))}</label>
-        `).join("")}
-        <label class="field"><span>Beskjed hvis noe må gjøres på nytt</span><textarea name="note" rows="3" placeholder="Speilet er ikke klart."></textarea></label>
-        <button class="primary" type="button" data-action="approve" data-period="${e(periodId)}">Godkjenn det som venter</button>
-        <button class="ghost" type="submit">${over ? "Avvis valgte" : "Send valgte tilbake"}</button>
+        <p class="tiny">Alt under blir godkjent. Er noe ikke gjort godt nok, trykker du «${over ? "Avvis" : "Send tilbake"}» på den oppgaven.${over ? " Uken er over, så en avvist oppgave gir ingen penger." : ""}</p>
+        <ul class="approve-list">
+          ${items.map((item) => approveRow(item, peers, vm, periodId, over)).join("")}
+        </ul>
+        <label class="field"><span>Takk til ${e(child.name)} (valgfritt)</span><textarea name="thanks" rows="2" maxlength="${THANKS_MAX}" placeholder="Takk for at du tok badet så grundig!"></textarea></label>
+        <button class="primary" type="submit">Godkjenn ${preview.count} · ${e(formatKr(preview.amountKr))}</button>
+        <p class="tiny">${preview.bonusKr ? `Med bonus ${e(formatKr(preview.bonusKr))}. ` : ""}${e(payer)} betaler.</p>
       </form>`;
-    }).join("");
+    }).join("") + unpaid;
+}
+
+function approveRow(item, peers, vm, periodId, over) {
+  const title = occurrenceLabel(item, peers, vm.state.chores);
+  const criteria = item.doneCriteria || [];
+  const sub = [
+    formatKr(item.amountKr),
+    item.missionId ? "Eget oppdrag" : "",
+    criteria.length ? `${(item.criteriaDone || []).length} av ${criteria.length} punkter` : "",
+  ].filter(Boolean).join(" · ");
+  const verb = over ? "Avvis" : "Send tilbake";
+  return `
+    <li class="approve-row">
+      <div class="approve-main">
+        <span class="chore-icon small" aria-hidden="true">${e(instanceIcon(vm.state, item))}</span>
+        <span class="row-text"><span class="row-title">${e(title)}</span><span class="row-sub">${e(sub)}</span></span>
+      </div>
+      <details class="back">
+        <summary>${verb}</summary>
+        <label class="field"><span>Hva må gjøres på nytt?</span><textarea name="note-${e(item.id)}" rows="2" placeholder="Speilet er ikke klart."></textarea></label>
+        <button class="ghost danger" type="button" data-action="send-back-one" data-id="${e(item.id)}" data-period="${e(periodId)}">${verb} «${e(title)}»</button>
+      </details>
+    </li>`;
+}
+
+// Det som er godkjent, men ikke betalt: hvem som betaler, og «Marker som betalt».
+function toPay(vm) {
+  const adults = adultsOf(vm.state);
+  const unpaid = vm.state.payouts.filter((payout) => !payout.paid)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  if (!unpaid.length) return "";
+  const many = (vm.children || []).length > 1;
+  return `
+    <h2 class="section-title">Å betale</h2>
+    ${unpaid.map((payout) => {
+      const period = vm.state.periods[payout.periodId];
+      const who = many ? `${childName(vm.state, payout.childId)} · ` : "";
+      return `
+      <article class="card pay-row">
+        <div class="row"><strong>${e(payerName(payout.payer, adults))} betaler ${e(formatKr(payout.amountKr))}</strong></div>
+        <p class="tiny">${e(who)}${period ? e(formatRange(period.start, period.end)) : ""}${payout.bonusKr ? ` · med bonus ${e(formatKr(payout.bonusKr))}` : ""}</p>
+        <button class="ghost" type="button" data-action="mark-paid" data-id="${e(payout.id)}">Marker som betalt</button>
+      </article>`;
+    }).join("")}`;
 }
 
 function moneyTab(vm) {
@@ -878,7 +1013,7 @@ function moneyTab(vm) {
       const period = vm.state.periods[payout.periodId];
       return `
         <article class="card">
-          <div class="row"><strong>${e(formatKr(payout.amountKr))}</strong><span class="pill ${payout.paid ? "green" : "coral"}">${payout.paid ? "Betalt" : "Ikke betalt"}</span></div>
+          <div class="row"><strong>${e(formatKr(payout.amountKr))}</strong><span class="pill ${payout.paid ? "green" : "wait"}">${payout.paid ? "Betalt" : "Ikke betalt"}</span></div>
           <p class="tiny">${period ? e(formatRange(period.start, period.end)) : ""} · ${e(payerName(payout.payer, adultsOf(vm.state)))} betaler${payout.bonusKr ? ` · inkludert bonus ${e(formatKr(payout.bonusKr))}` : ""}</p>
           <p class="tiny">${(payout.detail || []).map((line) => `${e(line.title)} ${e(formatKr(line.amountKr))}`).join(" · ")}</p>
           ${payout.paid ? "" : `<button class="ghost" type="button" data-action="mark-paid" data-id="${e(payout.id)}">Marker som betalt</button>`}
@@ -912,53 +1047,69 @@ function weeksTab(vm) {
 
 const STATUS_ITEM = { open: "Åpen", pending: "Venter", approved: "Godkjent", missed: "Ikke gjort", taken: "Tatt" };
 
+// Mer er delt i fire: Familien, Barna, Varsler og Konto og personvern. Emnene for ntfy ligger under «Avansert».
 function settingsTab(vm) {
   const settings = vm.state.settings;
   const emails = vm.state.allowedEmails || [];
   const children = vm.children || [];
+  const adults = adultsOf(vm.state);
   const who = (person) => {
     if (person.role !== "child") return "forelder";
     return person.childId ? `barn · ${childName(vm.state, person.childId)}` : "barn · ikke koblet til et barn";
   };
+  const notified = [...adults, ...children].filter((person) => String(person.ntfyTopic || "").trim()).map((person) => person.name);
   return `
+    <form class="card stack" data-form="save-settings">
+      ${helpTitle("Familien", "familien", vm)}
+      ${helpBox("familien", vm, [`Navnet står i barnas uke, for eksempel «Fugl er hos ${homeName(vm.state)} denne uken».`, "De voksne betaler ukeslønnen og får varsler. Hvem som betaler for hvert barn, velger du på barnet."])}
+      <label class="field"><span>Navn</span><input name="familyName" required maxlength="60" value="${e(vm.state.familyName || "")}" placeholder="Mamma og Nils"></label>
+      <h3>Voksne</h3>
+      ${adults.map((adult) => `
+        <div class="adult stack">
+          <label class="field"><span>Navn på den voksne</span><input name="adultName-${e(adult.id)}" required maxlength="40" value="${e(adult.name)}"></label>
+          ${adults.length > 1 ? `<button class="text-btn" type="button" data-action="remove-adult" data-id="${e(adult.id)}">Fjern ${e(adult.name)}</button>` : ""}
+        </div>`).join("")}
+      <label class="field"><span>Ny voksen. Skriv navnet og trykk Lagre.</span><input name="newAdult" maxlength="40" placeholder="Navn" autocomplete="off"></label>
+      <h3>Ukeslutt</h3>
+      <label class="checkline"><input name="autoSubmit" type="checkbox" aria-describedby="auto-submit-help" ${settings.autoSubmit ? "checked" : ""}> Ved ukeslutt: send inn det som er huket av</label>
+      <p class="tiny" id="auto-submit-help">Av: Glemmer barnet å trykke Fullfør uke, stenges hele uken og gir 0 kr. På: Det som er huket av, sendes inn på siste dag og venter på godkjenning. Resten gir 0 kr.</p>
+      <button class="primary" type="submit">Lagre familien</button>
+    </form>
     <section class="card">
       ${helpTitle("Barna", "barna", vm)}
       ${helpBox("barna", vm, ["Hvert barn har egen ukeplan, bonus, betaler og varsel. Barna ser bare sine egne oppgaver og penger."])}
       ${children.map((child) => `
         <div class="edit-row">
           <button class="edit-main" type="button" data-action="edit-child" data-id="${e(child.id)}">
-            <span>${e(child.name)}</span><span class="tiny">Bonus ${e(formatKr(child.bonusAmount))} for ${child.bonusChores} godkjente</span>
+            <span>${e(child.name)}</span><span class="tiny">Bonus ${e(formatKr(child.bonusAmount))} for ${child.bonusChores} godkjente</span><span class="chevron" aria-hidden="true">✎</span>
           </button>
         </div>`).join("")}
       <button class="ghost" type="button" data-action="new-child">Legg til barn</button>
     </section>
     <form class="card stack" data-form="save-settings">
-      ${helpTitle("Familien", "familien", vm)}
-      ${helpBox("familien", vm, [`Navnet står i barnas uke, for eksempel «Fugl er hos ${homeName(vm.state)} denne uken».`, "De voksne betaler ukeslønnen og får varsler. Hvem som betaler for hvert barn, velger du på barnet."])}
-      <label class="field"><span>Navn</span><input name="familyName" required maxlength="60" value="${e(vm.state.familyName || "")}" placeholder="Mamma og Nils"></label>
-      <h3>Voksne</h3>
-      ${adultsOf(vm.state).map((adult) => `
-        <div class="adult stack">
-          <label class="field"><span>Navn på den voksne</span><input name="adultName-${e(adult.id)}" required maxlength="40" value="${e(adult.name)}"></label>
-          ${topicField(`adultTopic-${adult.id}`, `Emne for ${adult.name}`, adult.ntfyTopic)}
-          ${adultsOf(vm.state).length > 1 ? `<button class="text-btn" type="button" data-action="remove-adult" data-id="${e(adult.id)}">Fjern ${e(adult.name)}</button>` : ""}
-        </div>`).join("")}
-      <label class="field"><span>Ny voksen. Skriv navnet og trykk Lagre.</span><input name="newAdult" maxlength="40" placeholder="Navn" autocomplete="off"></label>
+      ${helpTitle("Varsler", "varsler", vm)}
+      ${helpBox("varsler", vm, ["Påminnelsen går til barnet og de voksne når barnet har åpne oppgaver i en uke det er hos dere. Hvert barn kan få sin egen tid under Barna."])}
+      <p class="${notified.length ? "" : "warn"}">${notified.length ? `Varsler er på for ${e(listNames(notified))}.` : "Ingen får varsler ennå. Fyll inn et emne under Avansert."}</p>
       <label class="field"><span>Standard påminnelse</span>
         <span class="add-row">
           <select name="reminderWeekday" aria-label="Dag">${dayOptions(settings.reminderWeekday)}</select>
           <select name="reminderHour" aria-label="Klokkeslett">${hourOptions(settings.reminderHour)}</select>
         </span>
       </label>
-      ${helpTitle("Varsling med ntfy", "ntfy", vm)}
-      ${helpBox("ntfy", vm, ["Lag et langt, hemmelig emne. Den som har emnet, kan lese varslene.", "Installer ntfy-appen og abonner på emnet. De voksnes emner står over, og barnas emner står på hvert barn."])}
-      <button class="primary" type="submit">Lagre innstillinger</button>
+      <details class="advanced">
+        <summary>Avansert: emner i ntfy</summary>
+        <p class="tiny">Lag et langt, hemmelig emne. Den som har emnet, kan lese varslene. Installer ntfy-appen og abonner på emnet. Barnas emner står på hvert barn.</p>
+        ${adults.map((adult) => topicField(`adultTopic-${adult.id}`, `Emne for ${adult.name}`, adult.ntfyTopic)).join("")}
+      </details>
+      <button class="primary" type="submit">Lagre varsler</button>
       <button class="ghost" type="button" data-action="test-notify">Send testvarsel</button>
     </form>
-    ${vm.mode === "cloud" ? `
-      <section class="card">
-        ${helpTitle("Kontoer", "kontoer", vm)}
-        ${helpBox("kontoer", vm, ["Bare disse kontoene kommer inn. Legg inn e-posten før de logger inn første gang.", "En barnekonto må kobles til et barn."])}
+    <section class="card">
+      ${helpTitle("Konto og personvern", "kontoer", vm)}
+      ${helpBox("kontoer", vm, ["Bare kontoene i listen kommer inn. Legg inn e-posten før de logger inn første gang.", "En barnekonto må kobles til et barn."])}
+      ${accountLine(vm)}
+      ${vm.mode === "cloud" ? `
+        <h4>Kontoer</h4>
         ${emails.map((person) => `<div class="row"><span>${e(person.displayName || person.email)} · ${e(who(person))}<br><span class="tiny">${e(person.email)}</span></span><button class="tiny-btn" type="button" data-action="delete-email" data-email="${e(person.email)}">Fjern</button></div>`).join("")}
         <form class="stack" data-form="add-email">
           <input name="email" type="email" required placeholder="navn@gmail.com" aria-label="E-post">
@@ -968,11 +1119,18 @@ function settingsTab(vm) {
             <select name="childId">${children.map((child) => `<option value="${e(child.id)}">${e(child.name)}</option>`).join("")}</select>
           </label>
           <button class="ghost" type="submit">Legg til</button>
-        </form>
-      </section>` : `<p class="tiny">Kontoene settes opp når Supabase er koblet på.</p>`}
+        </form>` : `<p class="tiny">Kontoene settes opp når Supabase er koblet på.</p>`}
+      <p class="tiny">Appen har ingen reklame og ingen analyseverktøy. Dataene lagres i Supabase. Varsler går gjennom ntfy.sh. Skriftene lastes fra Google Fonts, og Supabase-biblioteket fra esm.sh.</p>
+      ${vm.mode === "cloud" ? `<button class="ghost" type="button" data-action="logout">Logg ut</button>` : ""}
+    </section>
     ${installBlock(vm, true)}
-    ${vm.mode === "cloud" ? `<button class="ghost" type="button" data-action="logout">Logg ut</button>` : ""}
   `;
+}
+
+// «Nils», «Nils og Fugl», «Nils, Mamma og Fugl».
+function listNames(names) {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} og ${names[names.length - 1]}`;
 }
 
 function topicField(name, label, value) {

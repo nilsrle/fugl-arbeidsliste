@@ -8,6 +8,8 @@
   --yellow: #ffc83d;
   --coral: #ff7455;
   --coral-deep: #e85a3c;
+  /* Mørkere korall der teksten er hvit: 5,21:1 med hvit og 4,67:1 mot bakgrunnen. */
+  --coral-strong: #c23f26;
   --pink: #ffb3c0;
   --green: #2faf6a;
   --green-soft: #e5f7ec;
@@ -28,6 +30,8 @@ body {
 }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
+/* Tydelig fokusramme for tastatur og bryter. Kontrast 4,67:1 mot bakgrunnen. */
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 3px solid var(--coral-strong); outline-offset: 2px; }
 img { max-width: 100%; }
 
 .app {
@@ -180,6 +184,13 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
 }
 .bird { width: 140px; height: auto; }
 .nest { width: 100%; height: auto; }
+.nest-card { text-align: center; }
+.nest-card .nest { max-width: 160px; }
+.progress-count { display: block; margin: 0; }
+.mascot .streak { margin-top: 8px; padding: 8px 10px; }
+.mascot .streak .badge { width: 48px; height: 48px; }
+.mascot .streak .badge b { font-size: 1.1rem; bottom: 5px; }
+.mascot .streak .flame { width: 32px; height: 32px; }
 .bird.happy { transform-origin: center bottom; animation: hop 0.7s ease; }
 @keyframes hop {
   0%, 100% { transform: translateY(0); }
@@ -239,7 +250,9 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   font-size: 0.92rem;
 }
 .pill.green { background: var(--green-soft); color: #1e7a46; }
-.pill.coral { background: #ffe4dc; color: #b8432e; }
+.pill.coral { background: #ffe4dc; color: #a83a26; }
+/* Venter er ikke en feil. Rødt brukes bare for «Ikke gjort» og «Send tilbake». */
+.pill.wait { background: #e3efff; color: #23508f; }
 .pill.grey { background: #f3e6d8; color: var(--muted); }
 .moves, .inline { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .ghost, .tiny-btn, .text-btn {
@@ -337,7 +350,7 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   font-size: 1rem;
   line-height: 1;
 }
-.help-btn[aria-expanded="true"] { background: var(--coral); color: white; }
+.help-btn[aria-expanded="true"] { background: var(--coral-strong); color: white; }
 .help-box { background: #fff8ee; border-radius: 14px; padding: 8px 12px; margin: 0 0 8px; }
 .help-box[hidden] { display: none; }
 .help-box p { color: var(--muted); font-size: 0.86rem; margin: 4px 0; }
@@ -347,7 +360,7 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
 .file-btn { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
 .file-btn input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; }
 .field .file-btn span { display: inline; margin: 0; }
-.file-btn:focus-within { outline: 3px solid var(--coral); outline-offset: 2px; }
+.file-btn:focus-within { outline: 3px solid var(--coral-strong); outline-offset: 2px; }
 
 /* Lommeboken under Meg og Penger. */
 .wallet-num { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 2.6rem; line-height: 1; margin: 0; }
@@ -380,7 +393,7 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
 }
 .icon-choice:first-child span[aria-hidden] { font-size: 0.9rem; font-weight: 800; }
 .icon-choice input:checked + span { border-color: var(--coral); background: #fff1e2; }
-.icon-choice input:focus-visible + span { outline: 3px solid var(--coral); outline-offset: 2px; }
+.icon-choice input:focus-visible + span { outline: 3px solid var(--coral-strong); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
 .install {
   margin: 12px 0;
@@ -406,12 +419,12 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   width: 100%;
   border: 0;
   border-radius: 18px;
-  background: var(--coral);
+  background: var(--coral-strong);
   color: white;
   font-weight: 800;
   font-size: 1.15rem;
   padding: 16px;
-  box-shadow: 0 8px 0 #e2553c;
+  box-shadow: 0 8px 0 #9a3220;
 }
 .primary:disabled { background: #f3e3d6; color: var(--muted); box-shadow: none; }
 .primary.sticky {
@@ -423,9 +436,14 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
   z-index: 4;
 }
 .primary.above-dock { bottom: calc(108px + env(safe-area-inset-bottom)); }
+/* Andre linje på «Send inn»: hva som blir stengt. */
+.btn-note { display: block; font-size: 0.9rem; font-weight: 700; margin-top: 2px; }
 .app.child-tabs { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 .app.child-tabs:has(.primary.above-dock) { padding-bottom: calc(204px + env(safe-area-inset-bottom)); }
+.app.child-tabs:has(.primary.above-dock .btn-note) { padding-bottom: calc(228px + env(safe-area-inset-bottom)); }
 .app { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
+/* Barnet leser større: hjelpetekst og undertekst er minst 16 px på barnets sider. */
+.app.child-tabs :is(.tiny, .muted, .help-box p, .row-sub, .wallet-label) { font-size: 1rem; }
 .help { margin: 8px 4px 0; }
 
 .dock {
@@ -468,13 +486,14 @@ h1 { font-size: 1.7rem; margin: 0; line-height: 1.05; }
 .dock.three { grid-template-columns: repeat(3, 1fr); }
 .dock.three button { font-size: 1rem; padding: 12px 4px; }
 .mission h3 { margin: 0; }
+.examples { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .mission p { margin: 0; }
 .dot {
   display: inline-block;
   min-width: 1.1rem;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--coral);
+  background: var(--coral-strong);
   color: white;
   margin-left: 2px;
 }
@@ -495,6 +514,12 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
 .checkline input[type="checkbox"] { width: 22px; height: 22px; flex: none; margin: 0; padding: 0; accent-color: var(--coral); }
 .card { padding: 14px; margin-bottom: 12px; }
 .card h3 { margin: 0 0 8px; }
+/* «Flere valg» og «Avansert»: det som trengs sjelden, ligger samlet. */
+details.advanced { border-top: 1px solid var(--line); padding-top: 8px; }
+details.advanced summary { font-weight: 800; cursor: pointer; padding: 4px 0; }
+details.advanced[open] summary { margin-bottom: 8px; }
+details.advanced > * + * { margin-top: 8px; }
+.edit-main .row-text { display: grid; gap: 2px; }
 .edit-main {
   flex: 1;
   text-align: left;
@@ -511,23 +536,41 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
 .danger { background: #ffe4dc; color: #9a3020; }
 .roles { display: flex; gap: 6px; margin-top: 8px; }
 .roles button.on { background: var(--ink); color: white; }
-.kids { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
-.kids button {
-  border: 0;
-  background: #fff1e2;
-  border-radius: 999px;
-  padding: 8px 14px;
-  font-weight: 800;
-}
-.kids button.on { background: var(--ink); color: white; }
+/* Prøvemodus er en smal stripe, så den ikke tar plassen fra appen. */
 .local-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   background: #fff4c8;
-  border: 3px solid #e2a400;
-  border-radius: 16px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
+  border: 2px solid #e2a400;
+  border-radius: 12px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
   font-weight: 700;
+  font-size: 0.92rem;
 }
+.local-banner .roles { margin-top: 0; }
+.local-banner .roles button { padding: 4px 10px; border-radius: 999px; border: 1px solid #c99a2e; background: white; font-weight: 800; }
+.local-banner .roles button.on { background: var(--ink); color: white; border-color: var(--ink); }
+
+/* Ett kort per barn øverst hos forelderen. */
+.kid-cards { display: grid; gap: 8px; margin: 0 0 8px; }
+.kid-card {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  border: 2px solid transparent;
+  background: var(--card);
+  border-radius: 18px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+}
+button.kid-card.on { border-color: var(--ink); }
+.kid-card .tiny { margin: 0; }
+.kid-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.kid-owed { font-weight: 800; color: #1e7a46; }
 .account { margin: 0 0 10px; font-weight: 800; }
 .login {
   padding: 22px 18px 28px;
@@ -589,6 +632,19 @@ label span, .field span { display: block; font-weight: 800; margin-bottom: 4px; 
 }
 .celebrate > * { position: relative; z-index: 1; }
 #confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.thanks { margin: 10px 0 14px; padding: 10px 12px; background: #fff6e3; border-radius: 16px; }
+.thanks p { margin: 0; font-weight: 800; font-size: 1.05rem; }
+.thanks footer { color: var(--muted); font-size: 0.86rem; margin-top: 4px; }
+
+/* Godkjenn: én rad per oppgave, med «Send tilbake» på raden. */
+.approve-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.approve-row { border-top: 1px solid var(--line); padding-top: 8px; }
+.approve-row:first-child { border-top: 0; padding-top: 0; }
+.approve-main { display: flex; gap: 10px; align-items: center; }
+.back { margin: 4px 0 0 40px; }
+.back summary { color: #9a3020; font-weight: 800; cursor: pointer; font-size: 0.92rem; padding: 4px 0; }
+.back[open] summary { margin-bottom: 6px; }
+.back .ghost { width: 100%; }
 .preview { width: 100%; max-height: 260px; object-fit: contain; border-radius: 12px; margin-top: 8px; }
 .is-area .group-fields { display: none; }
 .history details { margin-bottom: 8px; }

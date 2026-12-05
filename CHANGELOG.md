@@ -1,5 +1,71 @@
 # Endringslogg
 
+## 1.6.0 – 2026-12-05
+
+Første runde med tiltak fra `CODE_REVIEW.md` og `PRODUCT_ANALYSIS.md`: tryggere drift, universell utforming, tydeligere skjermer for barnet, en ny Godkjenn-skjerm med takk, og en roligere foreldrevisning.
+
+Sikkerhet og drift:
+
+- Påminnelsen skriver ikke lenger barnas navn eller hvorfor de fikk eller ikke fikk varsel, i loggen i GitHub Actions. Loggen er offentlig fordi repoet er offentlig. Nå står bare antall: sendt, testvarsler, ikke nå og feilet (SEC-04).
+- Mangler `SUPABASE_URL` eller `SUPABASE_SERVICE_ROLE_KEY`, feiler den planlagte påminnelsen med rødt i stedet for å avslutte stille. En manuell kjøring gir fortsatt bare et gult varsel (OPS-01). Hemmelighetene må legges inn i GitHub for at påminnelsen skal gå.
+- Sanntid lytter bare på familien som er åpen. `allowed_emails`, `members` og `settings` er tatt ut av sanntid, fordi en sletting der sendte e-posten til alle som lyttet, også i andre familier (SEC-01).
+- En godkjenning lagrer utbetalingen før uken og oppgavene. Feiler noe midt i, mangler ikke utbetalingen, og den lagres ikke to ganger (DATA-02, delvis. En samlet funksjon i databasen kommer senere).
+- En ødelagt verdi i listen over feiringer barnet har sett, stopper ikke lenger innloggingen. Avhuking av en oppgave som er borte etter en omlasting, gir ingen feil. «Slett plikt» spør først (CODE-02).
+- Den overflødige indeksen `members_user` er fjernet (INFO-02).
+- `actions/checkout` og `actions/setup-node` er låst til en bestemt commit i alle arbeidsflytene. Påminnelsen har bare `contents: read`. Publiseringen kjører nå også databasetestene. `upload-pages-artifact` og `deploy-pages` står fortsatt på `@v3` og `@v4`, fordi SHA-ene ikke kunne sjekkes (CI-01, TEST-01, delvis).
+
+Universell utforming:
+
+- Fokus blir på samme knapp eller felt etter hver handling. Før havnet tastatur og skjermleser øverst på siden (A11Y-01).
+- Knapper med hvit tekst er mørkere korall (`#c23f26`, kontrast 5,2:1). Fokusrammen har samme farge. «Venter» og andre piller er lettere å lese (A11Y-02).
+- Feilmeldinger leses opp med en gang (`role="alert"`), andre meldinger høflig (`role="status"`). Aktiv fane er merket for skjermleser, og innholdet ligger i `<main>` (A11Y-03).
+- Hjelpetekst og undertekst er minst 16 px på barnets sider.
+- Feiringen er en dialog med fokus på «Hurra».
+
+Barnets skjermer:
+
+- Én fugl i toppen, ikke to.
+- Fremdriften viser kroner: «150 av 370 kr» og «2 av 7 gjort». Stolpen fylles etter kroner.
+- Ukesbanneret viser siste dag for å sende inn: «Siste dag i dag», «Siste dag i morgen» eller «Siste dag fredag, om 2 dager». Når uken er sendt inn, står det det.
+- Er noe ikke huket av, sier knappen «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». Er alt huket av, står det «Fullfør uke · 370 kr» som før. Regelen er den samme.
+- «Venter», «Sendt inn», «Venter på svar» og «Ikke betalt» er blå, ikke røde. Rødt betyr «ikke gjort» eller «send tilbake».
+- Meg har fuglen og neste antrekk øverst, så lommeboken, reiret, utbetalingene og påminnelsen. Før første hele uke står «Første hele uke gir fuglen et nytt antrekk: Sløyfe.» i stedet for «0 uker på rad, ingen hel uke». Reiret har en tekst om hva det betyr, og «tomt reir» er borte. Innloggingen og «Logg ut» står nederst.
+- Oppdrag viser tre eksempler før det første anbudet.
+- Forklaringen bak «?» ved «Slik virker uken» sier hva som skjer med det som er huket av, hvis uken går ut uten innsending.
+
+Ny regel, som et valg per familie (P-10):
+
+- Mer → Familien har avkrysningen **Ved ukeslutt: send inn det som er huket av**. Den er av som standard, og da gjelder regelen som før: går uken ut uten Fullfør uke, gir alt 0 kr.
+- Med valget på sendes det som er huket av, med alle punktene, inn av seg selv dagen etter siste dag, som om barnet trykket Fullfør uke på siste dag. Det teller for uker på rad når det blir godkjent. Det som ikke er huket av, blir «ikke gjort» som før.
+- Regelen står både i `js/logic.js` (`forfeitOpen`) og i `maintain_periods` i `supabase/schema.sql`. Påminnelsen i GitHub Actions kaller `maintain_periods`, så innsendingen skjer selv om ingen åpner appen. Det sendes ikke eget varsel om den.
+- Valget lagres i `families.auto_submit`. Bare en forelder kan endre det.
+- «Send testvarsel» lagrer Varsler-skjemaet, der knappen står, så et nytt emne er med i testen.
+
+Godkjenning og takk:
+
+- Godkjenn har én rad per oppgave med punktene barnet huket av, for eksempel «3 av 3 punkter». Alt er godkjent som standard. «Send tilbake» står på raden og sender bare den oppgaven, med en beskjed til akkurat den. Når uken er over, heter knappen «Avvis».
+- Knappen sier hvor mange og hvor mye: «Godkjenn 7 · 420 kr», og under står bonusen og hvem som betaler. Har du skrevet en beskjed på en rad uten å sende den, spør appen før alt godkjennes.
+- Under ligger «Å betale», for eksempel «Nils betaler 420 kr», med «Marker som betalt».
+- Forelderen kan skrive en kort takk, høyst 200 tegn. Den lagres på utbetalingen (`payouts.thanks`) og står i feiringen hos barnet. Takken står ikke i ntfy-varselet.
+- Feiringen «Godkjent! Du fikk X kr.» vises neste gang barnet åpner appen innen sju dager, ikke bare innen 18 timer. Den vises én gang per utbetaling. Med en takk blir den stående til barnet trykker «Hurra». Den virker også i prøvemodus når du bytter til barnet.
+
+Foreldrevisningen:
+
+- Toppen har familiens navn og ett kort per barn: hos dere eller ikke, siste dag, hvor mange som er gjort, hva som venter og hva barnet har til gode. Med flere barn velger du barnet ved å trykke på kortet. Innloggingslinjen er flyttet til Mer → Konto og personvern.
+- Oppgavelisten har ikke lenger ↑, ↓ og «En gang til» på hver rad. Pilene ligger bak «Endre rekkefølge», som hos barnet. Hver rad har en blyant, og merkelapper for Felles, Eget område og valggruppe.
+- «Lag en kopi» står i oppgaveskjemaet. Kopien åpnes, så den kan endres med en gang.
+- Oppgaveskjemaet har navn, beløp, hvem og «ferdig når» øverst. Ikon, forklaring, bilde, eget område og valggruppe ligger under «Flere valg». Den står åpen når oppgaven har noe av det. Bonusen ligger under «Flere valg» i barneskjemaet.
+- Mer er delt i Familien, Barna, Varsler og Konto og personvern. Varsler sier hvem som får varsler, og ntfy-emnene ligger under «Avansert». Konto og personvern sier hvilke tjenester appen bruker.
+- Prøvemodus er en smal stripe: «Prøvemodus · lagres bare her», med rollebytte.
+
+Annet:
+
+- Dokumentasjonen er gjennomgått mot koden. README nevner innlogging med kode, «Avvis», ukeslutt, at kontoene står under Mer → Konto og personvern, og hvilken nøkkel `SUPABASE_SERVICE_ROLE_KEY` skal ha. `docs/arkitektur.md` har `adults` med i `guard_family` og riktig barneoppslag i `child_action`. «Byggestein» er rettet til «byggesteg».
+- `PRODUCT_ANALYSIS.md` er rettet. Den sa at ingenting skjer i appen når uken godkjennes, men feiringen fantes allerede innen 18 timer. `CODE_REVIEW.md` viser hva som er rettet.
+- Nye tester: forhåndsvisningen av godkjenningen, takken, å sende én oppgave tilbake mens resten godkjennes, at utbetalingen lagres før uken, og innsending ved ukeslutt med og uten valget. Databasetestene sjekker takken, at en for lang takk avvises, at den står etter at `schema.sql` er kjørt på nytt, hvilke tabeller som er i sanntid, at `members_user` er borte, og ukeslutt med og uten `auto_submit` (`07-ukeslutt.sql`).
+- Hurtigbufferen er `fugl-v18`, og skriptene hentes som `?v=18`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor før merge (filen virker også med 1.5.0), for kolonnene `payouts.thanks` og `families.auto_submit`, den nye `maintain_periods` og endringene i sanntid. Har du kjørt den tidligere for 1.6.0, må den kjøres én gang til. Til det er gjort, gir det feilmelding å lagre en takk, og å lagre Familien eller Varsler under Mer.
+
 ## 1.5.0 – 2026-12-04
 
 Hver familie har sine egne voksne og sitt eget navn. For Mamma og Nils ser appen lik ut.

@@ -23,6 +23,7 @@ import {
   MISSION_ICON,
   walletFor,
   approvePending,
+  approvalPreview,
   birdProgress,
   blankState,
   deleteChore,
@@ -51,6 +52,8 @@ import {
   removeAdult,
   setPayerOverride,
   updateFamily,
+  updateSettings,
+  normalizeSettings,
   sendBack,
   sharedClaimer,
   setChildReminder,
@@ -131,6 +134,52 @@ test("bonus når X oppgaver er godkjent i perioden, uten streak-penger", () => {
   assert.equal(state.payouts.length, 1);
 });
 
+test("Godkjenn-knappen viser antall, beløp og bonus før forelderen trykker", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  for (const instance of state.instances) toggleInstance(state, instance.id);
+  assert.equal(submitWeek(state, "fugl_2026-12-11", "2026-12-15").ok, true);
+  const preview = approvalPreview(state, "fugl_2026-12-11");
+  assert.equal(preview.count, 7);
+  assert.equal(preview.choreKr, 370);
+  assert.equal(preview.bonusKr, 50);
+  assert.equal(preview.amountKr, 420);
+  const approved = approvePending(state, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z");
+  assert.equal(approved.payout.amountKr, preview.amountKr);
+  assert.equal(approved.payout.payer, preview.payer);
+  assert.equal(approvalPreview(state, "fugl_2026-12-11").count, 0);
+  assert.equal(approvalPreview(state, "fugl_2026-12-11").amountKr, 0);
+});
+
+test("takken fra forelderen lagres på utbetalingen, trimmet og kort", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  toggleInstance(state, task(state, "bad").id);
+  submitWeek(state, "fugl_2026-12-11", "2026-12-15");
+  const approved = approvePending(state, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z", `  ${"Takk! ".repeat(60)}  `);
+  assert.equal(approved.payout.thanks.length, 200);
+  assert.ok(approved.payout.thanks.startsWith("Takk!"));
+  const other = materialize(blankState(), "2026-12-15");
+  toggleInstance(other, task(other, "bad").id);
+  submitWeek(other, "fugl_2026-12-11", "2026-12-15");
+  assert.equal(approvePending(other, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z", "   ").payout.thanks, null);
+});
+
+test("én oppgave kan sendes tilbake med sin egen beskjed, resten godkjennes", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  const bath = task(state, "bad");
+  const shoes = task(state, "gang");
+  toggleInstance(state, bath.id);
+  toggleInstance(state, shoes.id);
+  submitWeek(state, "fugl_2026-12-11", "2026-12-15");
+  assert.equal(sendBack(state, "fugl_2026-12-11", [bath.id], "Speilet er ikke klart.", "2026-12-15").ok, true);
+  assert.equal(bath.status, "open");
+  assert.equal(bath.reviewNote, "Speilet er ikke klart.");
+  assert.equal(shoes.status, "pending");
+  assert.equal(approvalPreview(state, "fugl_2026-12-11").count, 1);
+  const approved = approvePending(state, "fugl_2026-12-11", "2026-12-15", "2026-12-15T18:00:00Z");
+  assert.equal(approved.payout.choreKr, shoes.amountKr);
+  assert.equal(bath.status, "open");
+});
+
 test("uferdig oppgave stenges og neste uke starter på nytt", () => {
   const state = materialize(blankState(), "2026-12-15");
   const bath = task(state, "bad");
@@ -167,6 +216,62 @@ test("en uke som ikke sendes inn, stenges når perioden er over", () => {
   assert.ok(fresh.every((item) => !item.checked));
   const late = sendBack(state, "fugl_2026-12-11", [bath.id], "For sent.", "2026-12-26");
   assert.equal(late.ok, false);
+});
+
+test("med innsending ved ukeslutt sendes det som er huket av, inn på siste dag", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  assert.equal(state.settings.autoSubmit, false);
+  updateSettings(state, { autoSubmit: true });
+  const period = state.periods["fugl_2026-12-11"];
+  const bath = task(state, "bad");
+  const hall = task(state, "gang");
+  toggleInstance(state, bath.id);
+  toggleCriterion(state, hall.id, "Sko på plass");
+  materialize(state, addDays(period.end, 1));
+  assert.equal(bath.status, "pending");
+  assert.equal(bath.submittedOn, period.end);
+  assert.equal(bath.checked, true);
+  assert.equal(hall.status, "missed");
+  assert.deepEqual(hall.criteriaDone, []);
+  assert.equal(period.closed, true);
+  assert.equal(approvalPreview(state, period.id).count, 1);
+  const approved = approvePending(state, period.id, addDays(period.end, 2), "2026-12-20T18:00:00Z");
+  assert.equal(approved.payout.choreKr, 80);
+  materialize(state, addDays(period.end, 3));
+  assert.equal(bath.status, "approved");
+});
+
+test("innsending ved ukeslutt gir streak når hele listen er huket av", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  updateSettings(state, { autoSubmit: true });
+  const period = state.periods["fugl_2026-12-11"];
+  for (const instance of [...state.instances]) toggleInstance(state, instance.id);
+  materialize(state, addDays(period.end, 1));
+  assert.equal(streakInfo(state, addDays(period.end, 1)).pendingWouldQualify, true);
+  approvePending(state, period.id, addDays(period.end, 1), "2026-12-19T09:00:00Z");
+  assert.equal(streakInfo(state, addDays(period.end, 1)).streak, 1);
+});
+
+test("innsending ved ukeslutt tar ikke med en oppgave der et punkt mangler", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  updateSettings(state, { autoSubmit: true });
+  const bath = task(state, "bad");
+  toggleInstance(state, bath.id);
+  // Skal ikke skje i appen, men databasen kan ha en slik rad.
+  bath.criteriaDone = bath.criteriaDone.slice(1);
+  materialize(state, "2026-12-19");
+  assert.equal(bath.status, "missed");
+  assert.equal(bath.checked, false);
+});
+
+test("valget om innsending ved ukeslutt er av med mindre det er slått på", () => {
+  assert.equal(normalizeSettings({}).autoSubmit, false);
+  assert.equal(normalizeSettings({ autoSubmit: "true" }).autoSubmit, false);
+  assert.equal(normalizeSettings({ autoSubmit: true }).autoSubmit, true);
+  const state = materialize(blankState(), "2026-12-15");
+  updateSettings(state, { autoSubmit: true });
+  updateSettings(state, { reminderHour: 19 });
+  assert.equal(state.settings.autoSubmit, true);
 });
 
 test("hele listen innen fristen gir streak, for sen uke bryter den", () => {

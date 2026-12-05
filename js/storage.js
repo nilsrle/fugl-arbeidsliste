@@ -118,6 +118,7 @@ export function hydrate(raw) {
     paid: item.paid,
     paid_at: item.paidAt || item.paid_at || null,
     created_at: item.createdAt || item.created_at,
+    thanks: item.thanks || null,
   }));
   state.dutyChecks = parsed.dutyChecks || {};
   state.reminderLog = asArray(parsed.reminderLog, []);
@@ -394,11 +395,14 @@ export async function saveCloud(client, beforeState, afterState) {
   await applyPlan(client, "children", plan.children, "id", familyId);
   await applyPlan(client, "chores", plan.chores, "id", familyId);
   await applyPlan(client, "duties", plan.duties, "id", familyId);
+  // Utbetalingen lagres før uken og oppgavene. Id-en er laget av oppgavene som ble godkjent,
+  // så feiler resten, kan forelderen godkjenne på nytt og få den samme raden, ikke en til.
+  // Andre veien ville oppgavene stått som godkjent uten utbetaling.
+  await applyPlan(client, "payouts", plan.payouts, "id", familyId);
   await applyPlan(client, "periods", plan.periods, "id", familyId);
   // Et oppdrag lagres før oppgaven som peker på det.
   await applyPlan(client, "missions", plan.missions, "id", familyId);
   await applyPlan(client, "chore_instances", plan.instances, "id", familyId);
-  await applyPlan(client, "payouts", plan.payouts, "id", familyId);
   await applyPlan(client, "duty_checks", plan.dutyChecks, "id", familyId);
   await applyPlan(client, "allowed_emails", plan.emails, "email", familyId);
   if (plan.settings) {

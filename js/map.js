@@ -5,7 +5,8 @@ function criteria(value) {
   return [];
 }
 
-// Det som gjelder hele familien: navnet og standard påminnelse. Det står i familiens rad i public.families.
+// Det som gjelder hele familien: navnet, standard påminnelse og om det som er huket av, sendes inn
+// ved ukeslutt. Det står i familiens rad i public.families.
 // Ukeplan, bonus og barnets emne ligger i public.children. De voksne og emnene deres ligger i public.adults.
 export function settingsToRow(settings, familyId = null, name = "") {
   const value = normalizeSettings(settings);
@@ -14,6 +15,7 @@ export function settingsToRow(settings, familyId = null, name = "") {
     name: String(name || "").trim(),
     reminder_weekday: value.reminderWeekday,
     reminder_hour: value.reminderHour,
+    auto_submit: value.autoSubmit,
   };
 }
 
@@ -22,6 +24,7 @@ export function settingsFromRow(row) {
   return normalizeSettings({
     reminderWeekday: row.reminder_weekday,
     reminderHour: row.reminder_hour,
+    autoSubmit: row.auto_submit,
   });
 }
 
@@ -236,6 +239,8 @@ export function payoutToRow(payout) {
     paid: !!payout.paid,
     paid_at: payout.paidAt || null,
     created_at: payout.createdAt,
+    // Takken skrives bare når den finnes. Da virker lagringen også før kolonnen er lagt til i databasen.
+    ...(payout.thanks ? { thanks: payout.thanks } : {}),
   };
 }
 
@@ -252,6 +257,7 @@ export function payoutFromRow(row) {
     paid: !!row.paid,
     paidAt: row.paid_at || null,
     createdAt: row.created_at,
+    thanks: row.thanks || null,
   };
 }
 

@@ -6,7 +6,7 @@ Dette er reglene appen følger. Brukerforklaringen står også i README. Reglene
 
 Ankerdatoen er fredag 27. november 2026. Fugl er hos Mamma og Nils fra den fredagen til og med fredagen etter, og så annenhver uke:
 
-- 27. november–4. desember 2026 (denne uken, allerede i gang)
+- 27. november–4. desember 2026 (første uke)
 - borte 5.–10. desember (uken mellom 4. og 11. desember)
 - 11.–18. desember
 - 25. desember–1. januar 2027
@@ -54,15 +54,25 @@ Da skjer dette:
 2. Oppgaver hun ikke har huket av, settes til «ikke gjort» og gir 0 kr.
 3. Uken er stengt. Neste periode får en ny liste fra oppgavekatalogen. Ingenting kopieres videre.
 
-Tar perioden slutt uten at hun har trykket knappen, stenges uken av seg selv. Åpne oppgaver, også de hun har huket av men ikke sendt inn, gir 0 kr.
+Tar perioden slutt uten at hun har trykket knappen, stenges uken av seg selv. Åpne oppgaver, også de hun har huket av men ikke sendt inn, gir 0 kr. Dette er standard.
+
+Familien kan i stedet velge **Ved ukeslutt: send inn det som er huket av** under Mer → Familien. Valget gjelder alle barna i familien. Da skjer dette dagen etter periodens siste dag:
+
+1. Oppgaver hun har huket av, med alle punktene sjekket, settes til «venter på godkjenning» med periodens siste dag som innsendingsdag. De teller for uker på rad, som om hun trykket på siste dag.
+2. Andre åpne oppgaver settes til «ikke gjort» og gir 0 kr.
+3. Uken er stengt.
+
+En forelder godkjenner eller avviser dem som vanlig. Uken er over, så en avvist oppgave kan ikke gjøres på nytt.
 
 ## Godkjenning
 
-En forelder godkjenner det som venter. Da skrives beløpet, og eventuell uke-bonus, som en utbetaling. Den som skal betale, varsles. Barnet varsles om at det ble godkjent.
+En forelder godkjenner det som venter. Da skrives beløpet, og eventuell uke-bonus, som en utbetaling. Den som skal betale, varsles. Barnet varsles om at det ble godkjent. Alt som venter, er godkjent som standard. Knappen sier hvor mange og hvor mye, med bonusen.
 
-Sender forelderen tilbake mens uken fortsatt pågår, åpnes bare de valgte oppgavene. Hun kan rette dem og sende inn på nytt. Beskjeden er én konkret tekst.
+Forelderen kan skrive en kort takk når uken godkjennes, høyst 200 tegn. Neste gang barnet åpner appen, innen en uke, feirer fuglen med beløpet og takken. Takken står ikke i varselet.
 
-Sender forelderen tilbake etter at uken er over, blir oppgavene «ikke gjort». De gir ingen penger og flyttes ikke.
+En forelder sender én oppgave tilbake om gangen, med en beskjed til akkurat den oppgaven. Sender forelderen tilbake mens uken fortsatt pågår, åpnes bare den oppgaven. Hun kan rette den og sende inn på nytt. Beskjeden er én konkret tekst.
+
+Sender forelderen tilbake etter at uken er over, heter knappen «Avvis», og oppgaven blir «ikke gjort». Den gir ingen penger og flyttes ikke.
 
 ## Penger
 
@@ -80,7 +90,7 @@ Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgav
 
 ## Hva barnet ser
 
-Startsiden har toppen med ikon, «Hei» og barnets navn, og fuglen, deretter ukesbanneret, «X av Y gjort» og gjøremålene. Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det». Rekkefølgen endres med «Endre rekkefølge». Fanene Oppgaver, Oppdrag og Meg ligger fast nederst. Under Oppdrag sender barnet anbud og svarer på motbud. Lommeboken, streak, antrekk, utbetalinger, «Slik virker uken» og påminnelse ligger under Meg. Det som gjelder uken nå, står synlig. Reglene og andre lange forklaringer ligger bak en «?».
+Startsiden har «Hei» og barnets navn med fuglen, deretter ukesbanneret med siste dag for å sende inn, hva som er tjent og gjort («150 av 370 kr», «2 av 7 gjort») og gjøremålene. Er noe ikke huket av, sier knappen hva som sendes inn og hva som blir stengt: «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det». Rekkefølgen endres med «Endre rekkefølge». Fanene Oppgaver, Oppdrag og Meg ligger fast nederst. Under Oppdrag sender barnet anbud og svarer på motbud. Fuglen med neste antrekk, uker på rad, lommeboken, reiret, utbetalinger, «Slik virker uken» og påminnelse ligger under Meg. Før første hele uke står det hvilket antrekk den gir, ikke «0 uker på rad». Det som gjelder uken nå, står synlig. Reglene og andre lange forklaringer ligger bak en «?».
 
 Lommeboken viser det barnet har til gode: alt som er godkjent og ikke betalt. Under det står hva barnet har tjent denne uken (eller forrige uke, når barnet ikke er her), i måneden og totalt. Måneden er måneden da en forelder godkjente. Det som venter på godkjenning, står for seg og er ikke med i tallet. Trykk på fugleikonet sier «Du er en fugl!».
 
@@ -88,14 +98,14 @@ Lommeboken viser det barnet har til gode: alt som er godkjent og ikke betalt. Un
 
 Foreldre kan legge til, gi nytt navn, slette og flytte oppgaver med noen få trykk. Endringen lagres når de trykker Lagre, og bare hvis Supabase bekrefter raden.
 
-Appen viser hvem som er innlogget, og om rollen er Forelder eller hvilket barn. Uten innlogging står det at dette er prøvemodus, og at ingenting skrives til Supabase. Et beløp må være et helt tall. «80 kr» leses som 80. «80,5» lagres ikke. Blir lagringen avvist, vises feilen, og beløpet på skjermen går tilbake til det som faktisk er lagret. Den vanlige årsaken er at Google-e-posten ikke ligger i familielisten, at e-posten ikke er bekreftet, eller at rollen ikke er forelder.
+Appen viser hvem som er innlogget, og om rollen er Forelder eller hvilket barn: under Meg for barnet og under Mer → Konto og personvern for forelderen. Uten innlogging står en gul stripe øverst: «Prøvemodus · lagres bare her». Da skrives ingenting til Supabase. Et beløp må være et helt tall. «80 kr» leses som 80. «80,5» lagres ikke. Blir lagringen avvist, vises feilen, og beløpet på skjermen går tilbake til det som faktisk er lagret. Den vanlige årsaken er at Google-e-posten ikke ligger i familielisten, at e-posten ikke er bekreftet, eller at rollen ikke er forelder.
 
 - Åpen, ikke innsendt oppgave oppdateres med en gang.
 - Innsendt, godkjent eller stengt oppgave beholdes som den var.
 - En ny uke bygges når den starter, fra katalogen slik den er da.
 - Slettes en oppgave, forsvinner den fra åpne uker. Det som allerede er sendt inn, blir liggende til en forelder har tatt stilling til det.
 - En forelder kan ikke fjerne sin egen konto eller gjøre den til en barnekonto. En annen forelder må gjøre det, så familien alltid har minst én forelder. Appen spør før en konto fjernes.
-- «En gang til» lager en egen kopi. To oppgaver med samme navn vises som (1/2) og (2/2), og hver kan godkjennes for seg.
+- «Lag en kopi» i oppgaveskjemaet lager en egen kopi. To oppgaver med samme navn vises som (1/2) og (2/2), og hver kan godkjennes for seg.
 - Når uken er sendt inn, fryses kravene. En ny oppgave etterpå gjelder neste åpne uke, ikke streaken for uken som venter på godkjenning.
 
 ## Hverdagsplikter

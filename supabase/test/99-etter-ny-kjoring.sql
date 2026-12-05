@@ -23,6 +23,7 @@ select test.logout();
 select test.ok((select amount_kr from public.payouts where id like 'pay-%-test') = 145, 'Ukeslønnen er beholdt');
 select test.ok((select paid from public.payouts where id like 'pay-%-test'), 'Ukeslønnen er fortsatt betalt');
 select test.ok((select paid_at from public.payouts where id like 'pay-%-test') = '2026-12-04T18:00:00Z', 'Betalingstidspunktet er beholdt');
+select test.ok((select thanks from public.payouts where id like 'pay-%-test') like 'Takk for%', 'Takken er beholdt');
 select test.ok((select status from public.chore_instances where chore_id = 'bad') = 'approved', 'Godkjenningen er beholdt');
 select test.ok(not exists (select 1 from public.chores where id = 'middag'), 'Slettet standardoppgave kommer ikke tilbake');
 select test.ok(not exists (select 1 from public.allowed_emails where email like 'bytt-ut-%'), 'Eksempeladressene kommer ikke tilbake');
@@ -47,7 +48,7 @@ select test.ok((select status from public.chore_instances where title = 'Fikse k
 select test.ok((select count(*) from public.chore_instances where mission_id is not null) = 1, 'Ingen oppdrag har kommet to ganger');
 
 -- Familien Berg fra 06-familier.sql.
-select test.ok((select count(*) from public.families) = 2, 'Begge familiene er beholdt');
+select test.ok((select count(*) from public.families where id in ('f-1', 'f-2')) = 2, 'Begge familiene er beholdt');
 select test.ok((select name from public.families where id = 'f-1') = 'Mamma og Nils', 'Familien heter fortsatt Mamma og Nils');
 select test.ok((select reminder_hour from public.families where id = 'f-1') = 18, 'Familiens påminnelse er beholdt');
 select test.ok((select count(*) from public.children where family_id = 'f-2') = 2, 'Barna i Berg er fortsatt i Berg');
@@ -61,3 +62,9 @@ select test.ok(not exists (select 1 from public.chore_instances where chore_id =
 select test.ok((select array_agg(name order by position) from public.adults where family_id = 'f-1') = array['Nils', 'Mamma'], 'De voksne i f-1 er beholdt');
 select test.ok((select ntfy_topic from public.adults where family_id = 'f-1' and id = 'nils') = 'nils-test', 'Emnet Nils satte, er beholdt');
 select test.ok((select count(*) from public.adults where family_id = 'f-2') = 2, 'De voksne i Berg er beholdt');
+
+-- Ukeslutt fra 07-ukeslutt.sql.
+select test.ok((select auto_submit from public.families where id = 'f-1'), 'Valget om innsending ved ukeslutt er beholdt');
+select test.ok(not (select auto_submit from public.families where id = 'f-4'), 'Valget er fortsatt av der det var av');
+select test.ok((select status from public.chore_instances where child_id = 'lise' and chore_id = 'ferdig') = 'pending',
+  'Innsendingen ved ukeslutt venter fortsatt');

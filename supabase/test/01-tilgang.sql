@@ -141,3 +141,20 @@ select test.logout();
 
 -- SQL Editor i Supabase har ingen innlogging, men skal kunne kjøre vedlikeholdet.
 select public.maintain_periods();
+
+-- Sanntid: slettinger filtreres ikke av RLS. E-postlisten og medlemskapene skal ikke være med.
+select test.ok(
+  not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public'
+      and tablename in ('allowed_emails', 'members', 'settings')
+  ),
+  'E-postlisten, medlemskapene og innstillingene er ikke i sanntid'
+);
+select test.ok(
+  (select count(*) from pg_publication_tables
+   where pubname = 'supabase_realtime' and schemaname = 'public'
+     and tablename in ('families', 'adults', 'children', 'chores', 'duties', 'periods', 'chore_instances', 'payouts', 'duty_checks', 'missions')) = 10,
+  'Tabellene appen viser, er i sanntid'
+);
+select test.ok(to_regclass('public.members_user') is null, 'Den overflødige indeksen members_user er borte');
