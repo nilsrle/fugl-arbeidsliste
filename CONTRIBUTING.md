@@ -1,6 +1,6 @@
 # Bidra
 
-Små endringer i tekst og oppsett gjøres rett i filene. Det finnes ingen byggestein.
+Små endringer i tekst og oppsett gjøres rett i filene. Det finnes ikke noe byggesteg.
 
 Før du er ferdig:
 

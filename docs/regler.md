@@ -6,7 +6,7 @@ Dette er reglene appen følger. Brukerforklaringen står også i README. Reglene
 
 Ankerdatoen er fredag 27. november 2026. Fugl er hos Mamma og Nils fra den fredagen til og med fredagen etter, og så annenhver uke:
 
-- 27. november–4. desember 2026 (denne uken, allerede i gang)
+- 27. november–4. desember 2026 (første uke)
 - borte 5.–10. desember (uken mellom 4. og 11. desember)
 - 11.–18. desember
 - 25. desember–1. januar 2027

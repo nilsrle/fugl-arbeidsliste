@@ -96,7 +96,7 @@ En forelder kan slå på **Ved ukeslutt: send inn det som er huket av** under Me
 En forelder sender én oppgave tilbake om gangen, med «Send tilbake» på raden og en beskjed til akkurat den oppgaven. Resten blir godkjent med knappen under:
 
 - Er uken fortsatt i gang, åpnes akkurat den oppgaven igjen. Hun retter og trykker Fullfør uke på nytt.
-- Er uken over, blir oppgaven ikke godkjent. Den gir ingen penger, og den flyttes ikke til neste uke.
+- Er uken over, heter knappen «Avvis». Oppgaven blir ikke godkjent. Den gir ingen penger, og den flyttes ikke til neste uke.
 
 Penger skrives først når en forelder godkjenner. Da varsles den som skal betale, og barnet varsles om at det ble godkjent. En takk fra forelderen står ikke i varselet, bare i appen. Foreldre ser ubetalte beløp under Godkjenn og Penger og kan markere dem som betalt.
 
@@ -124,20 +124,20 @@ Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker. Reiret fylles med én
 
 ## Arkitektur
 
-Alt brukeren ser, er statiske filer: `index.html`, `css/app.css` og `js/`. Det er ingen byggestein. Reglene for uker, penger, streak og stenging ligger i `js/logic.js`, og testes med `node --test`.
+Alt brukeren ser, er statiske filer: `index.html`, `css/app.css` og `js/`. Det er ikke noe byggesteg. Reglene for uker, penger, streak og stenging ligger i `js/logic.js`, og testes med `node --test`.
 
-Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google via Supabase Auth. Bare e-postadresser i `allowed_emails` får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
+Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google eller en engangskode på e-post, via Supabase Auth. Bare e-postadresser i `allowed_emails` får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
 
 - hver familie bare ser og endrer sitt eget. Databasen kan ha flere familier, og en konto kan være med i flere
 - foreldre kan lese alt i familien, og et barn kan bare lese sine egne oppgaver, uker, plikter og penger, pluss de felles oppgavene og pliktene
-- barnet kan huke av, velge rekkefølge, sende inn uken, sette sin egen påminnelse og sende, trekke og svare på sine egne anbud
+- barnet kan huke av, velge rekkefølge, velge i valggrupper, huke av hverdagsplikter, sende inn uken, sette sin egen påminnelse og sende, trekke og svare på sine egne anbud
 - barnet ikke kan godkjenne, endre beløp, betale eller endre oppgavelisten
 - foreldre kan alt det
-- ingen ting kan leses eller kalles uten innlogging, heller ikke vedlikeholdet av ukene
+- ingenting kan leses eller kalles uten innlogging, heller ikke vedlikeholdet av ukene
 
 Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter med hvert barn og Forelder, så alle visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
 
-Varsler sendes til [ntfy.sh](https://ntfy.sh) rett fra telefonen når en uke sendes inn, godkjennes eller sendes tilbake. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen.
+Varsler sendes til [ntfy.sh](https://ntfy.sh) rett fra telefonen når en uke sendes inn, godkjennes eller sendes tilbake, og når et anbud kommer eller blir besvart. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen. Har familien valgt det, sender det samtidig inn det som er huket av.
 
 ## Kjøre lokalt
 
@@ -148,7 +148,7 @@ python3 -m http.server 4173
 
 Åpne http://127.0.0.1:4173/
 
-Databasetestene kjører `supabase/schema.sql` i en tom Postgres og sjekker hvem som kan lese, skrive og kalle funksjonene, at søsken ikke ser hverandres data, at to familier ikke ser eller rører hverandres data, og hvordan felles oppgaver tas. De oppgraderer også en database fra 1.0.12 og sjekker at alt blir Fugls og familien Mamma og Nils. De trenger en lokal Postgres der brukeren `postgres` har passordet `postgres`, eller `PGHOST`, `PGUSER` og `PGPASSWORD` satt til noe annet:
+Databasetestene kjører `supabase/schema.sql` i en tom Postgres og sjekker hvem som kan lese, skrive og kalle funksjonene, at søsken ikke ser hverandres data, at to familier ikke ser eller rører hverandres data, hvordan felles oppgaver tas, og hva som skjer ved ukeslutt. De oppgraderer også en database fra 1.0.12 og sjekker at alt blir Fugls og familien Mamma og Nils. De trenger en lokal Postgres der brukeren `postgres` har passordet `postgres`, eller `PGHOST`, `PGUSER` og `PGPASSWORD` satt til noe annet:
 
 ```bash
 npm run test:db
@@ -183,7 +183,7 @@ Appen kan ikke opprette Google- eller Supabase-prosjektet for deg.
 2. Opprett et Supabase-prosjekt og kjør `supabase/schema.sql`. Bytt ut de tre eksempel-e-postene.
 3. Lim inn Project URL og den offentlige nøkkelen i `js/config.js`, og push til `main`. Både ny publishable-nøkkel (`sb_publishable_...`) og eldre anon-nøkkel (`eyJ...`) virker. Secret- og service_role-nøkkelen skal aldri ligge der.
 4. Lag en Google OAuth-klient og slå på Google-innlogging i Supabase. Legg inn adressene under.
-5. Installer ntfy, lag tre hemmelige emner, og lim dem inn under Mer.
+5. Installer ntfy, lag et hemmelig emne for hver voksen og hvert barn, og lim dem inn under Mer.
 6. Legg inn `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY` som hemmeligheter i GitHub, hvis påminnelsen skal gå av seg selv.
 
 Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettleseren. Secret-nøkkelen og service_role-nøkkelen skal bare ligge som hemmelighet i GitHub, aldri i `js/config.js`.
@@ -193,11 +193,12 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 1. Gå til https://supabase.com og opprett et gratis prosjekt.
 2. Åpne SQL Editor, lim inn hele `supabase/schema.sql`, og kjør.
 3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Mamma og Nils skal ha rollen `parent`. Fugl skal ha rollen `child`.
-4. Du kan også legge til adressene senere i appen, under Mer → Kontoer, når du selv er logget inn som forelder. En barnekonto må kobles til et barn. Velg barnet i det samme skjemaet. Har familien bare ett barn, kobles en barnekonto uten barn til det barnet når `schema.sql` kjøres. Fjerner du en e-post, mister den kontoen tilgangen med en gang. Appen spør først. Du kan ikke fjerne din egen konto eller gjøre den til en barnekonto. Det må den andre forelderen gjøre, så familien alltid har minst én forelder. I SQL Editor kan du fortsatt endre alt.
-5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Etter at denne versjonen er merget, må du gjøre det i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Til det er gjort, sier appen at databasen ikke er oppdatert.
+4. Du kan også legge til adressene senere i appen, under Mer → Konto og personvern, når du selv er logget inn som forelder. En barnekonto må kobles til et barn. Velg barnet i det samme skjemaet. Har familien bare ett barn, kobles en barnekonto uten barn til det barnet når `schema.sql` kjøres. Fjerner du en e-post, mister den kontoen tilgangen med en gang. Appen spør først. Du kan ikke fjerne din egen konto eller gjøre den til en barnekonto. Det må den andre forelderen gjøre, så familien alltid har minst én forelder. I SQL Editor kan du fortsatt endre alt.
+5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Når en ny versjon endrer databasen, sier `CHANGELOG.md` at filen må kjøres på nytt, og når. Kjør den da i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Til det er gjort, sier appen at databasen ikke er oppdatert.
 6. Fra versjon 1.1.0 kan familien ha flere barn. Første gang den nye filen kjøres, lages barnet Fugl av de gamle innstillingene: ukeplan, bonus, betaler, Fugls påminnelse og Fugls emne. Alle oppgaver, plikter, uker, godkjenninger og utbetalinger blir Fugls. Ukene får ny id med barnet foran, for eksempel `fugl_2026-11-27`. Utbetalingene beholder sin id og følger med.
    Fra versjon 1.4.0 kan databasen ha flere familier. Første gang den nye filen kjøres, blir alt dere har, familien «Mamma og Nils» med id `f-1`. Påminnelsen og emnene til Mamma og Nils flyttes dit fra innstillingene. Appen ser lik ut for dere. En ny familie lages foreløpig i SQL Editor, som vist under.
    Fra versjon 1.5.0 står de voksne i familien i en egen liste. Første gang den nye filen kjøres, blir Nils og Mamma de voksne i familien `f-1`, med emnene de hadde. Hvem som betaler for hvert barn, er det samme som før.
+   Fra versjon 1.6.0 kan en utbetaling ha en takk fra forelderen (`payouts.thanks`), og familien kan velge innsending ved ukeslutt (`families.auto_submit`, av som standard).
    ```sql
    -- En ny familie med ett barn og en forelder. Id-ene må være nye: små bokstaver, tall og bindestrek.
    insert into public.families (id, name) values ('f-2', 'Familien Berg');
@@ -266,7 +267,7 @@ For at påminnelsen skal gå uten at noen har appen åpen:
 
 1. GitHub-repoet → Settings → Secrets and variables → Actions.
 2. Legg inn `SUPABASE_URL` (samme Project URL).
-3. Legg inn `SUPABASE_SERVICE_ROLE_KEY` fra Supabase → Project Settings → API. Dette er den hemmelige nøkkelen.
+3. Legg inn `SUPABASE_SERVICE_ROLE_KEY` fra Supabase → Project Settings → API Keys. Det er den eldre `service_role`-nøkkelen eller en secret-nøkkel (`sb_secret_...`). Dette er den hemmelige nøkkelen. Den skal bare ligge her, aldri i `js/config.js`.
 4. Oppdraget «Påminnelse» kjører to ganger i timen, 17 og 47 minutter over. GitHub kan starte det sent eller hoppe over en kjøring. Derfor sendes påminnelsen fra timen som er valgt og inntil to timer etter. Du kan også kjøre det manuelt med Run workflow. Da sendes et testvarsel hvis det finnes åpne oppgaver, uten å bruke opp den vanlige påminnelsen samme dag.
 
 Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men ikke den automatiske påminnelsen. Den planlagte kjøringen feiler da med rødt under Actions, så det synes. En manuell kjøring får bare et gult varsel. Loggen viser antall varsler som er sendt, ikke barnas navn.
@@ -278,8 +279,8 @@ Alt gjøres i appen, på en telefon som er logget inn som forelder. Under Mer �
 Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase → SQL Editor. Der må `auth_user_id` være lik `member_user_id`, og `member_email` må være helt lik `allowed_email`, med rollen `parent` i begge. Appen kan vise forelder fra `members` selv om databasen ikke gir den rollen ved skriving. Da oppdateres ingen rad, og den nye versjonen sier ifra.
 
 - Oppgaver: med flere barn velger du barnet med kortet øverst. Listen viser barnets oppgaver og de felles. Trykk «Endre rekkefølge» for pilene opp og ned, og «Ferdig» når du er ferdig. Trykk på raden for å endre navn, kroner, hvem som gjør den og «ferdig når». Ikon, forklaring, bilde («Velg bilde»), eget område og valggruppe ligger under «Flere valg». «Lag en kopi» i skjemaet legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
-- Hverdagsplikter ligger under oppgavene. Trykk på en plikt for å gjøre den felles for alle barna.
-- Mer har fire deler. Familien: familiens navn og de voksne. Barna: startdato, hvem som betaler, påminnelse og emne for hvert barn, og bonusen under «Flere valg». Varsler: hvem som får varsler, standard påminnelse, «Send testvarsel», og de voksnes emner under «Avansert». Konto og personvern: kontoene, innloggingen og hvilke tjenester appen bruker.
+- Hverdagsplikter ligger under oppgavene. Trykk på en plikt for å endre navnet eller hvem den gjelder: ett barn eller alle barna.
+- Mer har fire deler. Familien: familiens navn, de voksne og «Ved ukeslutt: send inn det som er huket av». Barna: startdato, hvem som betaler, påminnelse og emne for hvert barn, og bonusen under «Flere valg». Varsler: hvem som får varsler, standard påminnelse, «Send testvarsel», og de voksnes emner under «Avansert». Konto og personvern: kontoene, innloggingen og hvilke tjenester appen bruker.
 - Hvem som betaler én bestemt uke, ligger under Uker.
 
 Trykk på «?» ved en overskrift for å se forklaringen.
@@ -292,7 +293,7 @@ Et nytt barn starter med uken det er i nå. Setter du første dag i første uke 
 
 ## Flytte til Vercel eller Netlify
 
-Siden har ingen byggestein og ingen absolutte stier. Du kan koble det samme repoet til Vercel eller Netlify og publisere rotmappen som den er.
+Siden har ikke noe byggesteg og ingen absolutte stier. Du kan koble det samme repoet til Vercel eller Netlify og publisere rotmappen som den er.
 
 Etterpå:
 

@@ -8,7 +8,7 @@ Ett JavaScript-objekt, bygget av `blankState` i `js/logic.js`:
 
 - `familyId` og `familyName`: familien som er åpen. `familyId` er tom i prøvemodus, og `familyName` er «Mamma og Nils»
 - `adults`: de voksne i familien, med `id`, `name`, `ntfyTopic` og `position`. I databasen er det `public.adults`
-- `settings` med standard påminnelse. I databasen er det familiens rad i `families`, sammen med navnet
+- `settings` med standard påminnelse og `autoSubmit` (send inn det som er huket av ved ukeslutt). I databasen er det familiens rad i `families`, sammen med navnet
 - `children` med `id`, `name`, `position`, `anchorDate`, `cycleDays`, `stayDays`, `bonusAmount`, `bonusChores`, `payerMode`, egen påminnelse og `ntfyTopic`
 - `chores` katalogen foreldrene redigerer. `childId` tom betyr felles. `icon` er et av `CHORE_ICONS` eller tom, og da gjetter `guessIcon` fra navnet
 - `duties` hverdagsplikter. `childId` tom betyr alle barna
@@ -35,7 +35,7 @@ Databasen kan ha flere familier. Hver familie er en rad i `families` (`id`, `nam
 
 Appen leser alle radene i `members` for kontoen, sortert på familie, og åpner én (`pickMembership` i `js/app.js`): den som var åpen sist (`fugl-familie` i `localStorage`), ellers den første. `loadCloud(client, familyId)` leser familiens rad i `families` og filtrerer hver tabell på `family_id`. `saveCloud` krever `familyId`, sletter med `.eq("family_id", …)`, upsert-er e-poster med `onConflict: "family_id,email"` og lagrer innstillingene med `update` på familiens rad. Byttes familien mellom før og etter, lagres ingenting. Rollen før lagring er `family_role(familyId)`.
 
-`guard_family` er en trigger før `insert` og `update` på `children`, `chores`, `duties`, `periods`, `chore_instances`, `payouts`, `duty_checks`, `reminder_log`, `missions` og `allowed_emails`. Den er `security definer`, så den ser radene den sammenligner med, også i en annen familie:
+`guard_family` er en trigger før `insert` og `update` på `children`, `chores`, `duties`, `periods`, `chore_instances`, `payouts`, `duty_checks`, `reminder_log`, `missions`, `allowed_emails` og `adults`. Den er `security definer`, så den ser radene den sammenligner med, også i en annen familie:
 
 - En rad som har en familie, kan ikke flyttes til en annen.
 - Har raden `child_id`, er familien barnets. En annen `family_id` avvises med «barnet hører til en annen familie».
@@ -119,7 +119,7 @@ Standardoppgavene og eksempeladressene legges bare inn når `settings` ikke har 
 
 ## `child_action`
 
-Bare rollen `child`, og bare med et barn fra `my_child_id()`. Uten barn kaster den «kontoen er ikke koblet til et barn». Den kaller `maintain_periods` først. Handlinger: `maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`, `propose_mission`, `withdraw_mission`, `answer_offer`. Hvert oppslag har `child_id = me`, så et barn kan ikke røre et søskens rader. `pick` godtar bare barnets egne oppgaver. `set_duty` godtar barnets egne og de felles pliktene. Innsending følger de samme reglene som `submitWeek` i `js/logic.js`: avhuket blir `pending`, resten av de åpne blir `missed`, uken stenges. `taken` blir stående.
+Bare rollen `child`, og bare med et barn fra `my_child(payload.child_id)`, som er et barn kontoen er koblet til. Uten barn kaster den «kontoen er ikke koblet til et barn». Den kaller `maintain_periods` først. Handlinger: `maintain`, `set_checked`, `set_criterion`, `move`, `pick`, `unpick`, `submit_week`, `set_duty`, `propose_mission`, `withdraw_mission`, `answer_offer`. Hvert oppslag har `child_id = me`, så et barn kan ikke røre et søskens rader. `pick` godtar bare barnets egne oppgaver. `set_duty` godtar barnets egne og de felles pliktene. Innsending følger de samme reglene som `submitWeek` i `js/logic.js`: avhuket blir `pending`, resten av de åpne blir `missed`, uken stenges. `taken` blir stående.
 
 Avhuking går gjennom `apply_checked`. For en felles oppgave låses først alle kopiene i fast rekkefølge, så to søsken ikke kan ta den samtidig. Har et søsken tatt den (`shared_claimer`: avhuket og åpen, venter eller godkjent i en uke som overlapper), kaster den. Ellers blir søskens åpne kopier `taken`. Fjernes haken, åpnes kopiene som barnet tok, hvis søskens uke ikke er stengt og ikke er over.
 

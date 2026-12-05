@@ -60,6 +60,7 @@ Foreldrevisningen:
 
 Annet:
 
+- Dokumentasjonen er gjennomgått mot koden. README nevner innlogging med kode, «Avvis», ukeslutt, at kontoene står under Mer → Konto og personvern, og hvilken nøkkel `SUPABASE_SERVICE_ROLE_KEY` skal ha. `docs/arkitektur.md` har `adults` med i `guard_family` og riktig barneoppslag i `child_action`. «Byggestein» er rettet til «byggesteg».
 - `PRODUCT_ANALYSIS.md` er rettet. Den sa at ingenting skjer i appen når uken godkjennes, men feiringen fantes allerede innen 18 timer. `CODE_REVIEW.md` viser hva som er rettet.
 - Nye tester: forhåndsvisningen av godkjenningen, takken, å sende én oppgave tilbake mens resten godkjennes, at utbetalingen lagres før uken, og innsending ved ukeslutt med og uten valget. Databasetestene sjekker takken, at en for lang takk avvises, at den står etter at `schema.sql` er kjørt på nytt, hvilke tabeller som er i sanntid, at `members_user` er borte, og ukeslutt med og uten `auto_submit` (`07-ukeslutt.sql`).
 - Hurtigbufferen er `fugl-v18`, og skriptene hentes som `?v=18`.

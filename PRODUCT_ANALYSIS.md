@@ -909,7 +909,7 @@ P-06 (universell utforming) har lav innsats og middels effekt for de fleste bruk
 | Nye avhengigheter | Ingen |
 | Sikkerhet og personvern | Ingen nye |
 | Estimert arbeid | 1 dag for visningen, 1–2 dager for valget |
-| Prioritet | High. Valget endrer en regel, så det krever godkjenning fra deg. |
+| Prioritet | High. Valget endrer en regel, så det krevde godkjenning fra deg. Det er godkjent og gjort i 1.6.0. |
 
 #### P-11 Små forbedringer på barnets skjermer
 
@@ -1445,4 +1445,4 @@ Fugleappen kan ikke bli best på alt. Ukelønn er gratis, bred og i appbutikkene
 | Konkurransedyktighet | 42 | 64 | 76 |
 | **Snitt** | **61** | **73** | **80** |
 
-Fase 1 og 2 gjør appen konkurransedyktig. Fase 3 gjør den unik. Ingenting av dette er implementert. Neste steg er at du godkjenner, endrer eller stryker tiltakene i kapittel 11 og rekkefølgen i kapittel 12.
+Fase 1 og 2 gjør appen konkurransedyktig. Fase 3 gjør den unik. Tiltaksplanen er godkjent, og fase 1 er gjort i 1.6.0. Fase 2, 3 og 4 gjenstår.
