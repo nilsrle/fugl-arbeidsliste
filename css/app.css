@@ -661,3 +661,8 @@ button.kid-card.on { border-color: var(--ink); }
 /* «Å betale»: kopier beløpet og marker som betalt ved siden av hverandre. */
 .pay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .pay-actions .ghost { flex: 1 1 140px; }
+
+/* «Hva appen lagrer» og «Dette vet appen om meg». */
+.privacy summary { font-weight: 800; cursor: pointer; }
+.privacy ul { margin: 8px 0; padding-left: 20px; }
+.privacy li { margin: 4px 0; }

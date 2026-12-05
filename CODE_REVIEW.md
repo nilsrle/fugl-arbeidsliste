@@ -91,7 +91,7 @@ Status på funnene:
 | PERF-01 | Bilder kopieres inn i hver ukeoppgave, og all historikk lastes hver gang | Ytelse | Medium | Bekreftet i kode |
 | A11Y-01 | Fokus forsvinner ved hver handling | Universell utforming | Medium | Rettet i 1.6.0 |
 | A11Y-02 | For lav kontrast på hovedknappene | Universell utforming | Medium | Rettet i 1.6.0 |
-| PRIV-01 | Ingen personvernerklæring, sletting eller eksport | Personvern | Medium | Bekreftet |
+| PRIV-01 | Ingen personvernerklæring, sletting eller eksport | Personvern | Medium | Delvis rettet i 1.7.0: eksport og «Hva appen lagrer» finnes. Sletting i appen og en personvernerklæring gjenstår. |
 | OPS-02 | Ingen rutine for sikkerhetskopi og gjenoppretting | Produksjon | Medium | Delvis rettet i 1.7.0: rutinen står i `docs/sikkerhetskopi.md`. Planen i Supabase og kopien må sjekkes og tas i bruk. |
 | SEC-05 | Ingen Content Security Policy og ikke noe vern mot innramming | Sikkerhet | Low | Bekreftet |
 | SEC-06 | Tilgang gis med e-post: en forelder kan legge inn og fjerne hvem som helst | Tilgangskontroll | Low | Bekreftet i kode |
@@ -493,7 +493,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   ```
   Legg den i listen over `revoke` og `grant` nederst i `schema.sql` og i `01-tilgang.sql`.
 - **Arbeidsmengde:** M
-- **Status:** Bekreftet
+- **Status:** Delvis rettet i 1.7.0. Familiens data kan lastes ned som JSON og CSV, foreldrene ser «Hva appen lagrer», og barnet ser «Dette vet appen om meg». Sletting av barn og familie i appen, en full personvernerklæring og databehandleravtaler gjenstår.
 
 ### OPS-02 · Ingen rutine for sikkerhetskopi og gjenoppretting
 

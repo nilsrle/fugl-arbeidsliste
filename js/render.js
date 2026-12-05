@@ -379,6 +379,7 @@ function childMine(vm) {
     ${payoutList(vm.state, wallet.payouts)}
     ${weekRules(vm, current, unchecked, failed, streak)}
     ${vm.role === "parent" ? "" : reminderCard(state, child)}
+    ${aboutMe(vm)}
     ${installBlock(vm, true)}
     ${accountLine(vm)}
     ${vm.mode === "cloud" && !vm.preview ? `<button class="text-btn" type="button" data-action="logout">Logg ut</button>` : ""}
@@ -1129,10 +1130,53 @@ function settingsTab(vm) {
           <button class="ghost" type="submit">Legg til</button>
         </form>` : `<p class="tiny">Kontoene settes opp når Supabase er koblet på.</p>`}
       <p class="tiny">Appen har ingen reklame og ingen analyseverktøy. Dataene lagres i Supabase. Varsler går gjennom ntfy.sh. Skriftene lastes fra Google Fonts, og Supabase-biblioteket fra esm.sh.</p>
+      ${privacyDetails(vm)}
+      <h4>Last ned</h4>
+      <p class="tiny">Alt familien har i appen, som du kan ta vare på eller ta med deg. Filen har navn, e-poster og beløp, så legg den et trygt sted.</p>
+      <div class="pay-actions">
+        <button class="ghost" type="button" data-action="export-data">Alt (JSON)</button>
+        <button class="ghost" type="button" data-action="export-payouts">Utbetalinger (CSV)</button>
+      </div>
       ${vm.mode === "cloud" ? `<button class="ghost" type="button" data-action="logout">Logg ut</button>` : ""}
     </section>
     ${installBlock(vm, true)}
   `;
+}
+
+// Hva appen lagrer, for foreldrene. Listen må endres når appen lagrer noe nytt.
+function privacyDetails(vm) {
+  const home = homeName(vm.state);
+  return `
+    <details class="privacy">
+      <summary>Hva appen lagrer</summary>
+      <ul>
+        <li>Familiens navn og de voksnes navn.</li>
+        <li>E-postadressene i familielisten, og hvem som er forelder og barn. Supabase lagrer også e-posten til den som logger inn.</li>
+        <li>For hvert barn: navnet, hvilke uker barnet er hos ${e(home)}, bonusen, hvem som betaler, påminnelsen og emnet for varsler.</li>
+        <li>Oppgavene og pliktene, med beløp, forklaringer og bilder.</li>
+        <li>For hver uke: hva barnet har huket av, når uken ble sendt inn, beskjeder og hva som ble godkjent.</li>
+        <li>Anbudene barna har sendt, og svarene.</li>
+        <li>Utbetalingene, med takken og om de er betalt.</li>
+      </ul>
+      <p class="tiny">Alt ligger i Supabase. Varslene går som tekst gjennom ntfy.sh, med navn og beløp. Søsken ser ikke hverandres oppgaver, penger eller anbud. Kontoer fjernes over. Et barn eller hele familien slettes foreløpig i Supabase → SQL Editor.</p>
+    </details>`;
+}
+
+// For barnet på Meg: hva appen vet, med enkle ord.
+function aboutMe(vm) {
+  const home = homeName(vm.state);
+  return `
+    <details class="card privacy">
+      <summary>Dette vet appen om meg</summary>
+      <ul>
+        <li>Navnet ditt, og e-posten du logger inn med.</li>
+        <li>Hvilke uker du er hos ${e(home)}.</li>
+        <li>Oppgavene dine, hva du har huket av, og beskjedene du har fått.</li>
+        <li>Anbudene du har sendt.</li>
+        <li>Pengene du har tjent, og takken du har fått.</li>
+      </ul>
+      <p class="tiny">De voksne i familien kan se alt dette. Søsknene dine kan ikke se oppgavene, pengene eller anbudene dine. Vil du at noe skal slettes, spør en voksen.</p>
+    </details>`;
 }
 
 // «Nils», «Nils og Fugl», «Nils, Mamma og Fugl».

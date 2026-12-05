@@ -293,7 +293,7 @@ Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase 
 
 - Oppgaver: med flere barn velger du barnet med kortet øverst. Listen viser barnets oppgaver og de felles. Trykk «Endre rekkefølge» for pilene opp og ned, og «Ferdig» når du er ferdig. Trykk på raden for å endre navn, kroner, hvem som gjør den og «ferdig når». Ikon, forklaring, bilde («Velg bilde»), eget område og valggruppe ligger under «Flere valg». «Lag en kopi» i skjemaet legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
 - Hverdagsplikter ligger under oppgavene. Trykk på en plikt for å endre navnet eller hvem den gjelder: ett barn eller alle barna.
-- Mer har fire deler. Familien: familiens navn, de voksne og «Ved ukeslutt: send inn det som er huket av». Barna: startdato, hvem som betaler, påminnelse og emne for hvert barn, og bonusen under «Flere valg». Varsler: hvem som får varsler, standard påminnelse, «Send testvarsel», og de voksnes emner under «Avansert». Konto og personvern: kontoene, innloggingen og hvilke tjenester appen bruker.
+- Mer har fire deler. Familien: familiens navn, de voksne og «Ved ukeslutt: send inn det som er huket av». Barna: startdato, hvem som betaler, påminnelse og emne for hvert barn, og bonusen under «Flere valg». Varsler: hvem som får varsler, standard påminnelse, «Send testvarsel», og de voksnes emner under «Avansert». Konto og personvern: kontoene, innloggingen, hvilke tjenester appen bruker, «Hva appen lagrer», og nedlasting av alt familien har i appen som JSON, eller utbetalingene som CSV. Barnet ser «Dette vet appen om meg» nederst på Meg.
 - Hvem som betaler én bestemt uke, ligger under Uker.
 
 Trykk på «?» ved en overskrift for å se forklaringen.

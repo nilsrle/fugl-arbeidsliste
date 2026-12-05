@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { approveMission, approvePending, blankState, counterMission, deleteChore, materialize, proposeMission, removeAdult, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
-import { stateFromTables, tablesFromState } from "./map.js";
+import { EXPORT_FORMAT, exportFamily, payoutsCsv, stateFromTables, tablesFromState } from "./map.js";
 import { readFileSync } from "node:fs";
 import { DB_VERSION, approveCloud, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, olderVersion, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaVersion, selectAll } from "./storage.js";
 
@@ -182,6 +182,38 @@ test("versjonen i databasen er den samme som appen trenger, og en eldre gir besk
   assert.equal(await schemaVersion(answer({ data: [{ version: "1.7.0" }], error: null })), "1.7.0");
   assert.equal(await schemaVersion(answer({ data: null, error: { code: "PGRST205", message: "Could not find the table 'public.schema_version' in the schema cache" } })), "");
   assert.equal(await schemaVersion(answer({ data: null, error: { message: "Failed to fetch" } })), null);
+});
+
+test("nedlastingen har familiens tabeller, og CSV-en kan ikke bli formler i et regneark", () => {
+  const state = familyState("2026-12-15");
+  const period = state.periods["fugl_2026-12-11"];
+  const week = state.instances.filter((item) => item.periodId === period.id);
+  toggleInstance(state, week[0].id);
+  submitWeek(state, period.id, "2026-12-15");
+  approvePending(state, period.id, "2026-12-15", "2026-12-15T22:30:00Z", `=1+1; "hei"`);
+
+  const data = exportFamily(state, "2026-12-16T08:00:00Z");
+  assert.equal(data.format, EXPORT_FORMAT);
+  assert.equal(data.version, 1);
+  assert.equal(data.familyId, "f-1");
+  assert.equal(data.tables.payouts.length, 1);
+  for (const name of ["children", "chores", "periods", "instances", "payouts"]) {
+    assert.ok(data.tables[name].every((row) => row.family_id === "f-1"), name);
+  }
+  // Det som lastes ned, kan leses inn igjen som samme familie.
+  assert.equal(stateFromTables(JSON.parse(JSON.stringify(data.tables))).payouts[0].amountKr, state.payouts[0].amountKr);
+
+  const csv = payoutsCsv(state);
+  assert.ok(csv.startsWith("﻿Godkjent;Barn;Uke fra;Uke til;Beløp;"));
+  const [, row] = csv.trim().split("\r\n");
+  const cells = row.split(";");
+  // 22:30 UTC er 23:30 i Oslo samme dag.
+  assert.equal(cells[0], "2026-12-15");
+  assert.equal(cells[1], "Fugl");
+  assert.equal(cells[2], "2026-12-11");
+  assert.equal(cells[4], String(state.payouts[0].amountKr));
+  assert.equal(cells[7], "nei");
+  assert.ok(row.endsWith(`"'=1+1; ""hei"""`), row);
 });
 
 function clientWithDeletes({ left = [], role = "parent", writes = [] } = {}) {

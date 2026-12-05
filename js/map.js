@@ -1,4 +1,4 @@
-import { DEFAULT_ADULTS, DEFAULT_SETTINGS, adultsOf, normalizeAdult, normalizeChild, normalizeSettings, reminderKey } from "./logic.js";
+import { DEFAULT_ADULTS, DEFAULT_SETTINGS, adultsOf, childName, normalizeAdult, normalizeChild, normalizeSettings, osloToday, payerName, reminderKey } from "./logic.js";
 
 function criteria(value) {
   if (Array.isArray(value)) return value.map((item) => String(item)).filter(Boolean);
@@ -388,4 +388,57 @@ export function tablesFromState(state) {
     emails: (state.allowedEmails || []).map(emailToRow).filter((row) => row.email.includes("@")).map(tag),
     missions: (state.missions || []).map(missionToRow).map(tag),
   };
+}
+
+// Familiens data til nedlasting under Konto og personvern. Radene har samme form som tabellene,
+// så de kan legges tilbake i Supabase (docs/sikkerhetskopi.md). Bare det som er lastet, er med:
+// én familie, og bare det kontoen får lese.
+export const EXPORT_FORMAT = "fugleappen-eksport";
+
+export function exportFamily(state, nowIso) {
+  return {
+    format: EXPORT_FORMAT,
+    version: 1,
+    exportedAt: nowIso,
+    familyId: state.familyId || null,
+    familyName: state.familyName || "",
+    tables: tablesFromState(state),
+  };
+}
+
+// En celle i CSV. Tekst som starter med = + - @ får en apostrof foran, så et regneark ikke leser
+// den som en formel. Semikolon, anførselstegn og linjeskift settes i anførselstegn.
+function csvCell(value) {
+  let text = String(value ?? "");
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+// Utbetalingene som CSV med semikolon, slik norsk Excel leser det. Eldste først. BOM-en gjør at æøå vises riktig.
+export function payoutsCsv(state) {
+  const adults = adultsOf(state);
+  const header = ["Godkjent", "Barn", "Uke fra", "Uke til", "Beløp", "Herav bonus", "Betaler", "Betalt", "Betalt dato", "Takk"];
+  const day = (iso) => {
+    const when = new Date(iso);
+    return iso && !Number.isNaN(when.getTime()) ? osloToday(when) : "";
+  };
+  const rows = (state.payouts || [])
+    .slice()
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+    .map((payout) => {
+      const period = state.periods?.[payout.periodId];
+      return [
+        day(payout.createdAt),
+        childName(state, payout.childId),
+        period?.start || "",
+        period?.end || "",
+        payout.amountKr,
+        payout.bonusKr || 0,
+        payerName(payout.payer, adults),
+        payout.paid ? "ja" : "nei",
+        day(payout.paidAt),
+        payout.thanks || "",
+      ];
+    });
+  return `\ufeff${[header, ...rows].map((row) => row.map(csvCell).join(";")).join("\r\n")}\r\n`;
 }

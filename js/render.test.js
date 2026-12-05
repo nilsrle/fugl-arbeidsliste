@@ -136,6 +136,17 @@ test("«Å betale» har «Kopier beløp» og viser hvor lenge en utbetaling har 
   assert.ok(!fresh.includes("Ubetalt i"));
 });
 
+test("foreldrene kan laste ned og se hva appen lagrer, og barnet ser hva appen vet", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const parent = renderApp(viewModel(state, { tab: "mer", notice: "", error: "", dbWarning: "" }));
+  assert.ok(parent.includes('data-action="export-data"'));
+  assert.ok(parent.includes('data-action="export-payouts"'));
+  assert.ok(parent.includes("Hva appen lagrer"));
+  const child = renderApp(viewModel(state, { role: "child", tab: "meg", notice: "", error: "", dbWarning: "" }));
+  assert.ok(child.includes("Dette vet appen om meg"));
+  assert.ok(!child.includes('data-action="export-data"'));
+});
+
 test("innlogging og avvist konto viser e-post og feil som tekst", () => {
   const { state } = evilState();
   assertSafe(renderApp(viewModel(state, { authView: "login" })), "innlogging");

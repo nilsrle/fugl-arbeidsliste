@@ -50,6 +50,7 @@ import {
 } from "./logic.js";
 import { publish } from "./notify.js";
 import { renderApp } from "./render.js";
+import { exportFamily, payoutsCsv } from "./map.js";
 import {
   OUTDATED_DATABASE,
   createClient,
@@ -336,6 +337,18 @@ async function commit(work, after = null, save = null) {
   } finally {
     ui.busy = false;
   }
+}
+
+// Lagrer tekst som en fil via en midlertidig lenke.
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function topics(...values) {
@@ -1072,6 +1085,20 @@ async function onAction(button) {
   }
   if (action === "mark-paid") {
     await commit(() => markPaid(state, button.dataset.id));
+    return;
+  }
+  // Nedlastingen lages av det som er lastet på denne telefonen. Ingenting sendes noe sted.
+  if (action === "export-data" || action === "export-payouts") {
+    if (!state) return;
+    const day = today();
+    if (action === "export-data") {
+      download(`fugleappen-${day}.json`, JSON.stringify(exportFamily(state, new Date().toISOString()), null, 2), "application/json");
+    } else {
+      download(`fugleappen-utbetalinger-${day}.csv`, payoutsCsv(state), "text/csv;charset=utf-8");
+    }
+    ui.error = "";
+    ui.notice = "Filen er lastet ned. Den har navn, e-poster og beløp, så legg den et trygt sted.";
+    render();
     return;
   }
   // Bare tallet kopieres, så det kan limes rett inn i Vipps eller nettbanken.
