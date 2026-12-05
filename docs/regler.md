@@ -149,3 +149,13 @@ Brukeren bestemte at alle som logger inn, kan opprette en familie, og at et barn
 - Et barn kan bruke koden etter å ha logget inn med e-post eller Google, eller uten e-post rett fra innloggingssiden. Uten e-post er telefonen med til en forelder fjerner den under «Telefoner som logget inn med kode». Logger barnet ut, trengs en ny kode. Appen spør først.
 - Den som skriver feil kode 10 ganger i løpet av en time, må vente. En riktig kode virker heller ikke da.
 - Den som er med i flere familier, for eksempel et barn med to hjem, bytter familie under Mer eller Meg. Rollen kan være forskjellig i hver familie.
+
+## Invitasjoner og sletting
+
+- Ingen blir med i en familie uten å svare ja. Står e-posten i familielisten, ser personen «Invitasjon» med familiens navn og om det er som forelder eller som barnet. «Bli med» åpner familien. «Nei takk» fjerner e-posten fra listen, uten varsel.
+- Bare en konto med bekreftet e-post kan svare på en invitasjon.
+- Fjernes en forelder fra familielisten, eller blir en forelder barn, får de voksne et varsel med navnet og hvem som gjorde det. E-posten står ikke i varselet.
+- En forelder kan slette et barn. Alt som bare er barnets, slettes: uker, utbetalinger, anbud, sparemål, plikter, påminnelser, egne oppgaver og kontoer. Felles oppgaver blir. Har barnet tatt en felles oppgave i en uke som ikke er stengt, blir den ledig for søsknene igjen. Er uken stengt, står oppgaven der den står, uten navn på hvem som tok den.
+- Det siste barnet kan ikke slettes alene. Da slettes hele familien.
+- En forelder kan slette hele familien ved å skrive familiens navn. Alt familien har i appen, slettes. Ingen får varsel.
+- Begge deler spør først, og kan ikke angres.

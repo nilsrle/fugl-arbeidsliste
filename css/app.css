@@ -534,6 +534,33 @@ details.advanced > * + * { margin-top: 8px; }
   box-shadow: var(--shadow);
 }
 .danger { background: #ffe4dc; color: #9a3020; }
+.invites { border: 2px solid var(--line); }
+.invites h2 { margin: 0; font-size: 1.15rem; }
+.invite p { margin: 0 0 8px; }
+.privacy-link { margin-top: 18px; }
+.privacy-link a, .privacy a { color: inherit; }
+/* personvern.html: en vanlig side med tekst, uten appen rundt. */
+.app.doc { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+.doc h1 { margin: 10px 0 4px; }
+.doc .card { margin: 14px 0; }
+.doc h2 { font-size: 1.2rem; margin: 0 0 8px; }
+.doc p, .doc li { line-height: 1.5; }
+.doc p { margin: 8px 0 0; }
+.doc ul { margin: 6px 0 0; padding-left: 20px; }
+.doc li { margin: 4px 0; }
+.doc a { color: var(--coral-strong); }
+/* Turnstile ligger utenfor #app, så den overlever at skjermen tegnes på nytt.
+   Den vises bare når Cloudflare vil at personen trykker. */
+#captcha {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+}
+#captcha:empty { display: none; }
 .roles { display: flex; gap: 6px; margin-top: 8px; }
 .roles button.on { background: var(--ink); color: white; }
 /* Prøvemodus er en smal stripe, så den ikke tar plassen fra appen. */
@@ -577,7 +604,12 @@ button.kid-card.on { border-color: var(--ink); }
   text-align: center;
 }
 .login .bird { width: 180px; }
-.login h1 { margin-bottom: 18px; }
+.login h1 { margin-bottom: 6px; }
+.login-intro { margin: 0 0 18px; }
+.login-intro .login-lead { margin: 0 0 8px; font-weight: 800; }
+.login-intro ul { margin: 0; padding-left: 22px; text-align: left; }
+.login-intro li { margin: 4px 0; }
+.login-intro .tiny { margin-top: 8px; }
 .login .login-logo { width: 148px; height: 148px; border-radius: 34px; margin: 4px 0 12px; }
 .login .field { display: block; margin-bottom: 14px; }
 .login .code-field { margin-top: 18px; }

@@ -71,6 +71,7 @@ select test.logout();
 -- Forelderen i Strand. Det som ikke stemmer med databasen, stoppes, og ingenting blir lagret.
 set role authenticated;
 select test.login('aaaaaaaa-0000-0000-0000-000000000005');
+select test.accept_invites();
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Strand får rolle');
 select test.throws_with($$select public.approve_week(payout, ids) from forsok where navn = 'mangler en'$$,
   'uken er endret', 'Godkjenning av færre oppgaver enn det som venter');

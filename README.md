@@ -194,6 +194,7 @@ Appen kan ikke opprette Google- eller Supabase-prosjektet for deg.
 5. Installer ntfy, lag et hemmelig emne for hver voksen og hvert barn, og lim dem inn under Mer.
 6. Legg inn `SUPABASE_URL` og `SUPABASE_SERVICE_ROLE_KEY` som hemmeligheter i GitHub, hvis påminnelsen skal gå av seg selv.
 7. Valgfritt: slå på innlogging med kode for barn uten e-post, og la andre familier opprette seg selv. Se [Nye familier og koder](#nye-familier-og-koder).
+8. Før andre familier slipper til: slå på sjekken mot roboter. Se [CAPTCHA med Cloudflare Turnstile](#captcha-med-cloudflare-turnstile).
 
 Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettleseren. Secret-nøkkelen og service_role-nøkkelen skal bare ligge som hemmelighet i GitHub, aldri i `js/config.js`.
 
@@ -202,7 +203,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 1. Gå til https://supabase.com og opprett et gratis prosjekt.
 2. Åpne SQL Editor, lim inn hele `supabase/schema.sql`, og kjør.
 3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Mamma og Nils skal ha rollen `parent`. Fugl skal ha rollen `child`.
-4. Du kan også legge til adressene senere i appen, under Mer → Konto og personvern, når du selv er logget inn som forelder. En barnekonto må kobles til et barn. Velg barnet i det samme skjemaet. Har familien bare ett barn, kobles en barnekonto uten barn til det barnet når `schema.sql` kjøres. Fjerner du en e-post, mister den kontoen tilgangen med en gang. Appen spør først. Du kan ikke fjerne din egen konto eller gjøre den til en barnekonto. Det må den andre forelderen gjøre, så familien alltid har minst én forelder. I SQL Editor kan du fortsatt endre alt.
+4. Du kan også legge til adressene senere i appen, under Mer → Konto og personvern, når du selv er logget inn som forelder. En barnekonto må kobles til et barn. Velg barnet i det samme skjemaet. Har familien bare ett barn, kobles en barnekonto uten barn til det barnet når `schema.sql` kjøres. Fra 1.11.0 blir ingen med av seg selv. Den som står i listen, ser «Invitasjon» når den logger inn, og trykker «Bli med» eller «Nei takk». «Nei takk» fjerner e-posten fra listen. Fjerner du en e-post, mister den kontoen tilgangen med en gang. Appen spør først. Fjernes en forelder, eller blir en forelder barn, får de voksne et varsel med navnet og hvem som gjorde det. Du kan ikke fjerne din egen konto eller gjøre den til en barnekonto. Det må den andre forelderen gjøre, så familien alltid har minst én forelder. I SQL Editor kan du fortsatt endre alt.
 5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Når en ny versjon endrer databasen, sier `CHANGELOG.md` at filen må kjøres på nytt, og når. Kjør den da i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Til det er gjort, sier appen at databasen ikke er oppdatert.
 6. Fra versjon 1.1.0 kan familien ha flere barn. Første gang den nye filen kjøres, lages barnet Fugl av de gamle innstillingene: ukeplan, bonus, betaler, Fugls påminnelse og Fugls emne. Alle oppgaver, plikter, uker, godkjenninger og utbetalinger blir Fugls. Ukene får ny id med barnet foran, for eksempel `fugl_2026-11-27`. Utbetalingene beholder sin id og følger med.
    Fra versjon 1.4.0 kan databasen ha flere familier. Første gang den nye filen kjøres, blir alt dere har, familien «Mamma og Nils» med id `f-1`. Påminnelsen og emnene til Mamma og Nils flyttes dit fra innstillingene. Appen ser lik ut for dere. En ny familie lages foreløpig i SQL Editor, som vist under.
@@ -211,6 +212,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
    Fra versjon 1.7.0 lagres en godkjenning samlet av databasefunksjonen `approve_week`. Til `schema.sql` er kjørt på nytt, lagrer appen godkjenningen som før. Databasen har også en versjon. Er den eldre enn appen, får foreldrene en gul stripe øverst om å kjøre `schema.sql` på nytt.
    Fra versjon 1.8.0 har barna sparemål (`goals`), og påminnelsen husker hvilke utbetalinger den har minnet om (`pay_reminders`). Til `schema.sql` er kjørt på nytt, mangler sparemålet, og den som betaler, får ingen påminnelse. Resten virker.
    Fra versjon 1.10.0 kan en familie opprettes i appen, og en forelder kan lage koder for å bli med. Det krever at `schema.sql` er kjørt. Se [Nye familier og koder](#nye-familier-og-koder). Til den er kjørt, sier appen at databasen ikke kjenner koder ennå.
+   Fra versjon 1.11.0 må den som står i familielisten, svare ja før kontoen blir med. Kontoer som allerede er med, merker ingen forskjell. En forelder kan slette et barn eller hele familien i appen. Til `schema.sql` er kjørt, sier appen at databasen ikke er oppdatert når noen prøver.
    Fra versjon 1.9.0 ser barna ikke emnene til de voksne, og databasen sender varslene som starter hos barnet. `schema.sql` slår på utvidelsen pg_net. Kan den ikke det, står det en advarsel i SQL Editor, og foreldrene får en gul stripe. Slå da på pg_net i Supabase → Database → Extensions, og kjør filen på nytt. Barna kan ha sett emnene før, så lag gjerne nye emner for de voksne under Mer → Varsler → Avansert, og abonner på dem i ntfy. Til `schema.sql` er kjørt, varsler barnets telefon som før.
    ```sql
    -- En ny familie med ett barn og en forelder, laget for hånd. Fra 1.10.0 kan forelderen gjøre dette i appen.
@@ -232,6 +234,7 @@ window.FUGL_CONFIG = {
   supabaseUrl: "https://DITT-PROSJEKT.supabase.co",
   supabaseAnonKey: "sb_publishable_...",
   codeLogin: false,
+  turnstileSiteKey: "",
 };
 ```
 
@@ -260,7 +263,32 @@ update public.app_settings set open_families = true;
 
 Kjør det i SQL Editor. Da viser appen «Opprett en ny familie» til den som ikke er med i noen familie, og under Mer. Den som oppretter, blir forelder, og barnet som skrives inn, blir det første barnet. Familien starter uten oppgaver. En konto kan opprette høyst 3 familier, og det kan lages høyst 30 nye familier i timen til sammen. Sett verdien til `false` for å stenge igjen. Familiene som finnes, beholdes.
 
-Åpner du for andre familier, bør du også slå på CAPTCHA i Supabase. Det kommer i en senere versjon av appen.
+Åpner du for andre familier, slå på CAPTCHA først. Se under.
+
+### CAPTCHA med Cloudflare Turnstile
+
+Fra 1.11.0 kan innloggingen med e-postkode og med kode fra en voksen ha en sjekk mot roboter. Den er av til `turnstileSiteKey` i `js/config.js` har en verdi. De fleste ser ingenting. Vil Cloudflare at personen trykker, dukker en liten boks opp nederst på skjermen. Google-innloggingen har ingen slik sjekk.
+
+Rekkefølgen er viktig. Lim inn secret key i Supabase før site key er publisert, og stopper Supabase all innlogging med e-post og kode. Feiler Turnstile i nettleseren, sender appen innloggingen uten token. Da virker den så lenge secret key ikke er lagt inn i Supabase, og avvises etterpå.
+
+Fugleappen har gjort alle fire stegene: site key for `nilsrle.github.io` ligger i `js/config.js` fra 1.11.0, og secret key er lagt inn i Supabase. En eldre versjon av appen sender ikke token, så e-postkoden og koden fra en voksen virker ikke der før 1.11.0 er publisert. Google-innloggingen virker.
+
+1. Cloudflare → Turnstile → Add widget. Legg inn vertsnavnet appen ligger på, for eksempel `nilsrle.github.io`, og `localhost` hvis du tester lokalt. Velg **Managed**.
+2. Kopier **site key** inn i `turnstileSiteKey` i `js/config.js`, og push. Site key er offentlig.
+3. Vent til GitHub Pages har publisert, og sjekk at du fortsatt kan logge inn med e-postkoden.
+4. Supabase → Authentication → Attack Protection. Slå på CAPTCHA, velg **Turnstile by Cloudflare**, og lim inn **secret key**. Secret key skal aldri ligge i repoet.
+
+Vil du slå det av igjen, gjør det i motsatt rekkefølge: først Supabase, så `turnstileSiteKey: ""`.
+
+### Slette et barn eller hele familien
+
+- Et barn: Mer → Barna, trykk på barnet og «Slett …» nederst. Ukene, utbetalingene, anbudene, sparemålene, kontoene og oppgavene bare barnet har, slettes. Felles oppgaver blir. Har barnet tatt en felles oppgave i en uke som ikke er stengt, blir den ledig for søsknene igjen. Det siste barnet kan ikke slettes alene.
+- Hele familien: Mer → Konto og personvern → «Slett hele familien». Skriv familiens navn. Alt familien har i appen, slettes, også kontoene i familien og kodene. Kontoene i Supabase blir, men er ikke lenger med i noen familie.
+- Last ned alt under Mer → Konto og personvern først hvis du vil ta vare på det.
+
+### Personvern
+
+`personvern.html` er personvernerklæringen. Den lenkes fra innloggingen, «Ikke med ennå», Mer → Konto og personvern og Meg. Endrer appen hva den lagrer, eller hvilke tjenester den bruker, oppdater både den og «Hva appen lagrer» i `js/render.js`. Datoen står øverst.
 
 ## Google-innlogging
 
@@ -291,7 +319,9 @@ Innloggingssiden har e-postkoden øverst. Under en linje med «eller» ligger de
 
 Åpnes siden i Safari, viser appen «Legg appen på Hjem-skjerm» på innloggingssiden, under Meg og under Mer. Trykk på den for en kort veiledning. På Android og PC viser Chrome og Edge i stedet knappen **Installer app** når nettleseren tilbyr det. Valget er skjult når appen er åpnet fra hjemskjermen.
 
-E-postadressen må stå i familielisten, og den må være bekreftet. En ubekreftet registrering får ikke se oppgavene.
+E-postadressen må stå i familielisten, og den må være bekreftet. Første gang trykker personen «Bli med» på invitasjonen. En ubekreftet registrering får ikke se oppgavene.
+
+Øverst på innloggingssiden står det kort hva appen er, for den som lander der uten å vite det. Nederst er en lenke til personvernerklæringen.
 
 ## Varsling og påminnelse
 
@@ -329,7 +359,7 @@ Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase 
 
 - Oppgaver: med flere barn velger du barnet med kortet øverst. Listen viser barnets oppgaver og de felles. Trykk «Endre rekkefølge» for pilene opp og ned, og «Ferdig» når du er ferdig. Trykk på raden for å endre navn, kroner, hvem som gjør den og «ferdig når». Ikon, forklaring, bilde («Velg bilde»), eget område og valggruppe ligger under «Flere valg». «Lag en kopi» i skjemaet legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.
 - Hverdagsplikter ligger under oppgavene. Trykk på en plikt for å endre navnet eller hvem den gjelder: ett barn eller alle barna.
-- Mer har fire deler. Familien: familiens navn, de voksne og «Ved ukeslutt: send inn det som er huket av». Barna: startdato, hvem som betaler, påminnelse og emne for hvert barn, og bonusen under «Flere valg». Varsler: hvem som får varsler, standard påminnelse, «Send testvarsel», og de voksnes emner under «Avansert». Konto og personvern: kontoene, innloggingen, hvilke tjenester appen bruker, «Hva appen lagrer», og nedlasting av alt familien har i appen som JSON, eller utbetalingene som CSV. Barnet ser «Dette vet appen om meg» nederst på Meg.
+- Mer har fire deler. Familien: familiens navn, de voksne og «Ved ukeslutt: send inn det som er huket av». Barna: startdato, hvem som betaler, påminnelse og emne for hvert barn, og bonusen under «Flere valg». Varsler: hvem som får varsler, standard påminnelse, «Send testvarsel», og de voksnes emner under «Avansert». Konto og personvern: kontoene, innloggingen, hvilke tjenester appen bruker, «Hva appen lagrer», lenken til personvernerklæringen, nedlasting av alt familien har i appen som JSON eller utbetalingene som CSV, og «Slett hele familien» nederst. Barnet ser «Dette vet appen om meg» nederst på Meg.
 - Hvem som betaler én bestemt uke, ligger under Uker.
 
 Trykk på «?» ved en overskrift for å se forklaringen.

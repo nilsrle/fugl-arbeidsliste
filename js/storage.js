@@ -358,7 +358,7 @@ export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjone
 
 // Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
 // schema.sql. js/storage.test.js sjekker at de er like.
-export const DB_VERSION = "1.10.0";
+export const DB_VERSION = "1.11.0";
 
 // Versjonen i databasen og om den kan sende varsler (notify, fra 1.9.0).
 // version "" betyr at tabellen mangler (eldre enn 1.7.0), og null at den ikke kunne leses.
@@ -526,7 +526,7 @@ export function codeLoginError(error) {
   if (/anonymous/i.test(text) && /disabled/i.test(text)) {
     return "Innlogging med kode er ikke slått på ennå. Logg inn med e-post, eller be en voksen slå på Anonymous Sign-Ins i Supabase.";
   }
-  if (/captcha/i.test(text)) return "Innlogging med kode virker ikke med CAPTCHA ennå. Logg inn med e-post.";
+  if (/captcha/i.test(text)) return "Sjekken mot roboter (CAPTCHA) gikk ikke gjennom. Prøv igjen.";
   return "Fikk ikke logget inn med koden. Prøv igjen om litt.";
 }
 

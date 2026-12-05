@@ -1,5 +1,42 @@
 # Endringslogg
 
+## 1.11.0 – 2026-12-05
+
+Den siste delen før andre familier kan slippe til: ingen blir med i en familie uten å svare ja (SEC-06), en forelder kan slette et barn eller hele familien (P-02), appen har en personvernerklæring, og innloggingen kan ha en sjekk mot roboter med Cloudflare Turnstile (SEC-08). Brukeren valgte Turnstile.
+
+Invitasjoner (SEC-06):
+
+- En e-post i familielisten er nå en invitasjon. Den som logger inn, ser «Invitasjon: Berg vil ha deg med som Ola» og trykker «Bli med» eller «Nei takk». Før ble kontoen med av seg selv.
+- `claim_membership` gir listen `invites` og legger ikke inn medlemskap. `accept_invite` legger det inn. `decline_invite` fjerner e-posten fra familielisten. Begge krever bekreftet e-post. `handle_new_user` gjør ingenting lenger.
+- Kontoer som allerede er med, merker ingen forskjell. Endres rollen eller barnet i familielisten, følger kontoen med som før.
+- Fjernes en forelder fra familielisten, eller blir en forelder barn, får de voksne varselet «En forelder er fjernet» med navnet og hvem som gjorde det. E-posten står ikke i varselet.
+
+Sletting (P-02):
+
+- Mer → Barna, trykk på barnet og «Slett …» nederst. Ukene, utbetalingene, anbudene, sparemålene, pliktene, påminnelsene, kontoene og oppgavene bare barnet har, slettes. Felles oppgaver blir. En felles oppgave barnet hadde tatt i en uke som ikke er stengt, blir ledig igjen. Det siste barnet kan ikke slettes alene. Databasen gjør det i én transaksjon (`delete_child`). I prøvemodus gjør `removeChild` det samme.
+- Mer → Konto og personvern → «Slett hele familien». Familiens navn må skrives. `delete_family` sletter alt familien har, uten varsler. Kontoene i Supabase blir, men er ikke med i familien lenger.
+- Begge spør først.
+
+Personvern:
+
+- Ny side `personvern.html`: hvem som er ansvarlig og hvordan han nås, at databasen ligger i Irland (EU), hva appen lagrer og hvorfor, hvilke tjenester som får opplysninger, hvor lenge, og hvordan familien ser, tar med, retter og sletter dataene. Lenken står på innloggingen, «Ikke med ennå», Mer → Konto og personvern og Meg.
+- «Hva appen lagrer» sier hvor et barn og familien slettes, og at Cloudflare Turnstile ser innloggingen når den er på.
+
+CAPTCHA (SEC-08):
+
+- `turnstileSiteKey` i `js/config.js`. Tom streng betyr av. Site key fra brukerens Cloudflare-konto er lagt inn. Med en site key får e-postkoden og innloggingen med kode et token fra Turnstile. Feiler Turnstile, sendes innloggingen uten token, og Supabase avgjør. De fleste ser ingenting. Vil Cloudflare at personen trykker, kommer en liten boks nederst på skjermen.
+- Rekkefølgen står i README: site key i appen først, så secret key i Supabase → Authentication → Attack Protection. Ellers stopper Supabase innloggingen med e-post og kode. Brukeren har lagt inn begge.
+
+Innloggingssiden:
+
+- Øverst står det kort hva appen er: oppgaver hjemme som blir til lommepenger, at barna huker av og voksne godkjenner og betaler, og at barna kan by på egne oppdrag og spare. Brukeren ba om det.
+
+Ellers:
+
+- Nye tester: `supabase/test/12-sletting-og-invitasjoner.sql`, Nils' invitasjon i `01-tilgang.sql`, `removeChild` i `js/logic.test.js`, og invitasjoner, sletting og innloggingen i `js/render.test.js`. De andre databasetestene svarer ja med `test.accept_invites()`.
+- Hurtigbufferen er `fugl-v23`, og skriptene hentes som `?v=23`. `personvern.html` er med i hurtigbufferen.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor. Til den er kjørt, blir nye kontoer med av seg selv som før, og sletting gir beskjed om at databasen ikke er oppdatert.
+
 ## 1.10.0 – 2026-12-05
 
 Nye familier kan komme i gang uten hjelp (P-04). En forelder kan opprette en familie i appen, lage koder for å bli med, og et barn kan logge inn med kode uten e-post. Den som er med i flere familier, kan bytte. Brukeren bestemte at alle som logger inn, kan opprette en familie, og at barnet kan bruke både kode og e-post.

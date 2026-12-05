@@ -46,6 +46,7 @@ insert into auth.users (id, email, email_confirmed_at) values
 on conflict (id) do nothing;
 set role authenticated;
 select test.login('55555555-5555-5555-5555-555555555555');
+select test.accept_invites();
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Ola får rolle');
 select test.ok(public.member_role() = 'child', 'Ola er barn');
 select test.ok(public.my_child_id() = 'ola', 'Ola er koblet til Ola');
@@ -162,7 +163,7 @@ insert into auth.users (id, email, email_confirmed_at) values
   ('66666666-6666-6666-6666-666666666666', 'uten-barn@test.no', now());
 set role authenticated;
 select test.login('66666666-6666-6666-6666-666666666666');
-select public.claim_membership();
+select test.accept_invites();
 select test.ok((select count(*) from public.chore_instances) = 0, 'En konto uten barn ser ingen oppgaver');
 select test.throws_with($$select public.child_action('maintain', '{}'::jsonb)$$, 'ikke koblet til et barn', 'En konto uten barn bruker appen');
 reset role;

@@ -137,5 +137,16 @@ language sql as $$
   select set_config('request.jwt.claims', '', false)
 $$;
 
+-- Fra 1.11.0 blir ingen med i en familie av seg selv. Den som er logget inn, godtar alle invitasjonene sine.
+create or replace function test.accept_invites() returns void
+language plpgsql as $$
+declare
+  invite jsonb;
+begin
+  for invite in select jsonb_array_elements(public.claim_membership() -> 'invites') loop
+    perform public.accept_invite(invite ->> 'family_id');
+  end loop;
+end $$;
+
 grant usage on schema test to anon, authenticated, service_role;
 grant execute on all functions in schema test to anon, authenticated, service_role;

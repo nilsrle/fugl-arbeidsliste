@@ -37,6 +37,7 @@ select test.throws_with($$update public.children set family_id = 'f-2' where id 
 -- Mor, forelder i Berg.
 set role authenticated;
 select test.login('88888888-8888-8888-8888-888888888888');
+select test.accept_invites();
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Mor får rolle');
 select test.ok(public.member_role() = 'parent', 'Mor er forelder');
 select test.ok(public.family_role('f-2') = 'parent', 'Mor er forelder i Berg');
@@ -132,6 +133,7 @@ select test.logout();
 -- Per, barn i Berg.
 set role authenticated;
 select test.login('99999999-9999-9999-9999-999999999999');
+select test.accept_invites();
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Per får rolle');
 select test.ok(public.my_child_id() = 'per', 'Per er koblet til Per');
 select test.ok((select array_agg(id) from public.children) = array['per'], 'Per ser bare seg selv');
@@ -154,6 +156,7 @@ select test.ok(exists (select 1 from public.duty_checks, nå where id = 'berg-te
 -- Fugl er med i begge familiene og velger hvilket barn hun er.
 set role authenticated;
 select test.login('22222222-2222-2222-2222-222222222222');
+select test.accept_invites();
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Fugl får rolle i begge');
 select test.ok((select count(*) from public.members where user_id = auth.uid()) = 2, 'Fugl er med i to familier');
 select test.ok(public.member_role() = 'child', 'Fugl er barn i begge');
@@ -180,7 +183,7 @@ select test.ok((select reminder_weekday from public.children where id = 'fugl') 
 insert into public.allowed_emails (family_id, email, role, display_name) values ('f-1', 'mor@to.no', 'parent', 'Mor');
 set role authenticated;
 select test.login('88888888-8888-8888-8888-888888888888');
-select public.claim_membership();
+select test.accept_invites();
 select test.ok((select count(*) from public.families) = 2, 'Mor ser begge familiene');
 select test.throws_with($$insert into public.chores (id, title, amount_kr) values ('hvor', 'Hvor', 1)$$,
   'mangler familie', 'Mor sier ikke hvilken familie oppgaven er for');

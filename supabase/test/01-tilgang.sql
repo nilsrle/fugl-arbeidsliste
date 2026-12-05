@@ -75,7 +75,16 @@ select test.logout();
 -- Forelderen.
 set role authenticated;
 select test.login('11111111-1111-1111-1111-111111111111');
+-- Fra 1.11.0 blir ingen med av seg selv (SEC-06). E-posten i familielisten er en invitasjon.
+select test.ok((public.claim_membership() ->> 'ok')::boolean = false, 'Nils blir ikke med av seg selv');
+select test.ok((public.claim_membership() -> 'invites' -> 0 ->> 'family_id') = 'f-1', 'Nils er invitert til familien');
+select test.ok((public.claim_membership() -> 'invites' -> 0 ->> 'family_name') = 'Mamma og Nils', 'Invitasjonen har familiens navn');
+select test.ok(public.family_role('f-1') is null, 'Nils har ingen rolle før han har sagt ja');
+select test.ok((select count(*) from public.chores) = 0, 'Nils ser ingen oppgaver før han har sagt ja');
+select test.throws_with($$select public.accept_invite('f-2')$$, 'fant ikke invitasjonen', 'Nils godtar en invitasjon han ikke har');
+select test.ok((public.accept_invite('f-1') ->> 'role') = 'parent', 'Nils sier ja');
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Nils får rolle');
+select test.ok(jsonb_array_length(public.claim_membership() -> 'invites') = 0, 'Nils har ingen flere invitasjoner');
 select test.ok(public.member_role() = 'parent', 'Nils er forelder');
 select test.ok(public.family_role('f-1') = 'parent', 'Nils er forelder i familien');
 update public.schema_version set version = '0.0.1';
@@ -114,6 +123,7 @@ select test.logout();
 -- Barnet.
 set role authenticated;
 select test.login('22222222-2222-2222-2222-222222222222');
+select test.accept_invites();
 select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Fugl får rolle');
 select test.ok(public.member_role() = 'child', 'Fugl er barn');
 select test.ok((select count(*) from public.chores) = 7, 'Fugl ser oppgavene');

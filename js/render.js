@@ -100,7 +100,7 @@ export function renderApp(vm) {
   if (vm.authView === "denied") return deniedView(vm);
   const role = vm.preview ? "child" : vm.role;
   const body = role === "parent" ? parentView(vm) : childView(vm);
-  return `${notice(vm)}${body}${celebrateOverlay(vm)}`;
+  return `${notice(vm)}${invitesCard(vm)}${body}${celebrateOverlay(vm)}`;
 }
 
 function celebrateOverlay(vm) {
@@ -138,6 +138,7 @@ function loginView(vm) {
     <main class="login">
       ${birdButton("logo", `<img class="logo login-logo" src="./icons/icon-512.png" alt="">`, vm.birdHello === "logo")}
       <h1>Fugleappen</h1>
+      ${loginIntro()}
       ${installBlock(vm)}
       <label class="field"><span>E-post</span><input id="login-email" type="email" autocomplete="username" value="${e(vm.pendingEmail || "")}" placeholder="navn@gmail.com"></label>
       <button class="primary" data-action="send-code" type="button">Send kode</button>
@@ -154,7 +155,42 @@ function loginView(vm) {
           <p class="tiny">Da trenger du ingen e-post. Koden gjelder i 15 minutter.</p>
           ${joinCodeForm("Logg inn med koden")}
         </details>` : ""}
+      <p class="tiny privacy-link"><a href="./personvern.html">Personvern</a></p>
     </main>`;
+}
+
+// Kort om appen for den som lander på innloggingen uten å vite hva den er.
+function loginIntro() {
+  return `
+    <section class="login-intro" aria-label="Om appen">
+      <p class="login-lead">Oppgaver hjemme som blir til lommepenger.</p>
+      <ul>
+        <li>Barna huker av oppgavene sine og ser hva uken er verdt.</li>
+        <li>De voksne godkjenner uken og betaler, med Vipps om dere vil.</li>
+        <li>Barna kan by på egne oppdrag og spare mot et mål. Det passer også når barna bor i to hjem.</li>
+      </ul>
+      <p class="tiny">Ingen reklame og ingen sporing. Logg inn med e-posten som er lagt inn i familien.</p>
+    </section>`;
+}
+
+// Invitasjoner fra en familie. Ingen blir med uten å svare ja (SEC-06).
+function invitesCard(vm) {
+  const invites = vm.invites || [];
+  if (vm.mode !== "cloud" || vm.preview || !invites.length) return "";
+  const as = (invite) => invite.role === "parent" ? "som forelder" : invite.childName ? `som ${e(invite.childName)}` : "som barn";
+  return `
+    <section class="card stack invites">
+      <h2>${invites.length > 1 ? "Invitasjoner" : "Invitasjon"}</h2>
+      ${invites.map((invite) => `
+        <div class="invite">
+          <p><strong>${e(invite.familyName || "En familie")}</strong> vil ha deg med ${as(invite)}.</p>
+          <div class="pay-actions">
+            <button class="primary" type="button" data-action="accept-invite" data-family="${e(invite.familyId)}" data-name="${e(invite.familyName || "")}">Bli med</button>
+            <button class="ghost" type="button" data-action="decline-invite" data-family="${e(invite.familyId)}" data-name="${e(invite.familyName || "")}">Nei takk</button>
+          </div>
+        </div>`).join("")}
+      <p class="tiny">Kjenner du ikke familien, trykk «Nei takk». Da fjernes e-posten din fra listen deres.</p>
+    </section>`;
 }
 
 // Koden en voksen har laget under Mer. Den kan skrives med små bokstaver og mellomrom.
@@ -260,6 +296,7 @@ function deniedView(vm) {
       <h1>Ikke med ennå</h1>
       <p class="account">${who}</p>
       <p>${e(vm.error || "E-posten ligger ikke i familielisten, så ingenting kan lagres.")}</p>
+      ${invitesCard(vm)}
       <section class="card stack join">
         <h2>Har du fått en kode?</h2>
         <p class="tiny">En voksen i familien lager koden under Mer → Konto og personvern.</p>
@@ -267,6 +304,7 @@ function deniedView(vm) {
       </section>
       ${vm.openFamilies && !vm.anonymous && vm.email ? createFamilyForm(true) : ""}
       <button class="ghost" data-action="logout" type="button">Logg ut</button>
+      <p class="tiny privacy-link"><a href="./personvern.html">Personvern</a></p>
     </main>`;
 }
 
@@ -1044,7 +1082,21 @@ function childEditor(child, vm) {
       <p class="tiny">Barnet kan også velge sin egen tid under Meg.</p>
       ${topicField("ntfyTopic", name ? `Emne for ${name}` : "Emne for barnet", child?.ntfyTopic)}
       <button class="primary" type="submit">${isNew ? "Legg til barnet" : "Lagre"}</button>
-    </form>`;
+    </form>
+    ${isNew ? "" : deleteChildCard(child, vm)}`;
+}
+
+// Sletter barnet med alt som er barnets. Det siste barnet slettes sammen med hele familien.
+function deleteChildCard(child, vm) {
+  if ((vm.children || []).length < 2) {
+    return `<p class="tiny">Det siste barnet kan ikke slettes alene. Hele familien slettes under Mer → Konto og personvern.</p>`;
+  }
+  return `
+    <details class="card advanced">
+      <summary>Slett ${e(child.name)}</summary>
+      <p class="tiny">Ukene, pengene, anbudene, sparemålene, kontoene og oppgavene bare ${e(child.name)} har, slettes for godt. Felles oppgaver blir. Last ned alt under Mer først hvis du vil ta vare på det.</p>
+      <button class="ghost danger" type="button" data-action="delete-child" data-id="${e(child.id)}">Slett ${e(child.name)} for godt</button>
+    </details>`;
 }
 
 // Anbud fra barna: godkjenn, gi motbud eller avslå. Under: motbud som venter og godkjente oppdrag.
@@ -1199,7 +1251,7 @@ function weeksTab(vm) {
   if (!rows.length) return `<section class="card"><h3>Uker</h3><p>Ingen uker ennå.</p></section>`;
   const adults = adultsOf(vm.state);
   const itemStatus = (item) => item.status === "taken"
-    ? `Tatt av ${childName(vm.state, item.takenBy)}`
+    ? `Tatt av ${childName(vm.state, item.takenBy) || "et søsken"}`
     : STATUS_ITEM[item.status] || item.status;
   return `<section class="card history"><h3>${vm.children.length > 1 ? `${e(possessive(child.name))} uker` : "Uker"}</h3>${rows.map(({ period, instances, status }) => `
     <details>
@@ -1277,7 +1329,7 @@ function settingsTab(vm) {
     </form>
     <section class="card">
       ${helpTitle("Konto og personvern", "kontoer", vm)}
-      ${helpBox("kontoer", vm, ["Bare kontoene i listen kommer inn. Legg inn e-posten før de logger inn første gang.", "En barnekonto må kobles til et barn.", "Har noen ikke e-post, eller vil du slippe å skrive den, lag en kode. Koden gjelder i 15 minutter og kan brukes én gang."])}
+      ${helpBox("kontoer", vm, ["Bare kontoene i listen kommer inn. Den du legger inn, får en invitasjon og må si ja når de logger inn.", "En barnekonto må kobles til et barn.", "Har noen ikke e-post, eller vil du slippe å skrive den, lag en kode. Koden gjelder i 15 minutter og kan brukes én gang."])}
       ${accountLine(vm)}
       ${vm.mode === "cloud" ? `
         <h4>Kontoer</h4>
@@ -1302,8 +1354,9 @@ function settingsTab(vm) {
         ${(vm.codeMembers || []).length ? `
           <h4>Telefoner som logget inn med kode</h4>
           ${vm.codeMembers.map((device) => `<div class="row"><span>${e(childName(vm.state, device.childId) || "Ukjent barn")}<br><span class="tiny">Med siden ${e(formatDate(device.since))}</span></span><button class="tiny-btn" type="button" data-action="remove-code-member" data-user="${e(device.userId)}" data-name="${e(childName(vm.state, device.childId) || "")}">Fjern</button></div>`).join("")}` : ""}` : `<p class="tiny">Kontoene settes opp når Supabase er koblet på.</p>`}
-      <p class="tiny">Appen har ingen reklame og ingen analyseverktøy. Dataene lagres i Supabase. Varsler går gjennom ntfy.sh. Skriftene lastes fra Google Fonts, og Supabase-biblioteket fra esm.sh.</p>
+      <p class="tiny">Appen har ingen reklame og ingen analyseverktøy. Dataene lagres i Supabase, i Irland (EU). Varsler går gjennom ntfy.sh. Skriftene lastes fra Google Fonts, og Supabase-biblioteket fra esm.sh. Når sjekken mot roboter er på, ser Cloudflare Turnstile innloggingen.</p>
       ${privacyDetails(vm)}
+      <p class="tiny"><a href="./personvern.html">Les hele personvernerklæringen</a></p>
       <h4>Last ned</h4>
       <p class="tiny">Alt familien har i appen, som du kan ta vare på eller ta med deg. Filen har navn, e-poster og beløp, så legg den et trygt sted.</p>
       <div class="pay-actions">
@@ -1311,6 +1364,7 @@ function settingsTab(vm) {
         <button class="ghost" type="button" data-action="export-payouts">Utbetalinger (CSV)</button>
       </div>
       ${vm.mode === "cloud" ? `<button class="ghost" type="button" data-action="logout">Logg ut</button>` : ""}
+      ${vm.mode === "cloud" ? deleteFamilyBox(vm) : ""}
     </section>
     ${joinOtherFamily(vm)}
     ${vm.mode === "cloud" && vm.openFamilies && !vm.anonymous ? `
@@ -1320,6 +1374,20 @@ function settingsTab(vm) {
       </details>` : ""}
     ${installBlock(vm, true)}
   `;
+}
+
+// Sletter hele familien. Navnet må skrives, så ingen gjør det ved et uhell.
+function deleteFamilyBox(vm) {
+  const name = vm.state.familyName || "";
+  return `
+    <details class="advanced">
+      <summary>Slett hele familien</summary>
+      <p class="tiny">Alt familien har i appen, slettes for godt: barna, de voksne, oppgavene, ukene, pengene, anbudene, sparemålene, kontoene og kodene. Det kan ikke angres. Last ned alt over først hvis du vil ta vare på det.</p>
+      <form class="stack" data-form="delete-family">
+        <label class="field"><span>Skriv «${e(name)}» for å slette familien</span><input name="confirm" required autocomplete="off" spellcheck="false"></label>
+        <button class="ghost danger" type="submit">Slett familien for godt</button>
+      </form>
+    </details>`;
 }
 
 // Hva appen lagrer, for foreldrene. Listen må endres når appen lagrer noe nytt.
@@ -1339,7 +1407,7 @@ function privacyDetails(vm) {
         <li>Sparemålene barna har laget: navnet, beløpet og når målet ble satt og avsluttet.</li>
         <li>Utbetalingene, med takken og om de er betalt, og når den som betaler, fikk påminnelse.</li>
       </ul>
-      <p class="tiny">Alt ligger i Supabase. Varslene går som tekst gjennom ntfy.sh, med navn og beløp. Søsken ser ikke hverandres oppgaver, penger, anbud eller sparemål, og barna ser ikke emnene til de voksne. Kontoer fjernes over. Et barn eller hele familien slettes foreløpig i Supabase → SQL Editor.</p>
+      <p class="tiny">Alt ligger i Supabase. Varslene går som tekst gjennom ntfy.sh, med navn og beløp. Søsken ser ikke hverandres oppgaver, penger, anbud eller sparemål, og barna ser ikke emnene til de voksne. Kontoer fjernes over. Et barn slettes under Barna, og hele familien nederst her.</p>
     </details>`;
 }
 
@@ -1357,7 +1425,7 @@ function aboutMe(vm) {
         <li>Sparemålet ditt, og de du har hatt før.</li>
         <li>Pengene du har tjent, og takken du har fått.</li>
       </ul>
-      <p class="tiny">De voksne i familien kan se alt dette. Søsknene dine kan ikke se oppgavene, pengene, anbudene eller sparemålet ditt. Vil du at noe skal slettes, spør en voksen.</p>
+      <p class="tiny">De voksne i familien kan se alt dette. Søsknene dine kan ikke se oppgavene, pengene, anbudene eller sparemålet ditt. Vil du at noe skal slettes, spør en voksen. <a href="./personvern.html">Personvern</a></p>
     </details>`;
 }
 
