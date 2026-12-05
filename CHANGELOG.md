@@ -1,5 +1,55 @@
 # Endringslogg
 
+## 1.14.0 – 2026-12-05
+
+Påminnelsen startes fra Cloudflare, og foreldrene ser når den kjørte sist (OPS-03 i `CODE_REVIEW.md`).
+
+- GitHub kjørte den planlagte påminnelsen bare én eller to ganger i døgnet, ikke to ganger i timen. De fleste påminnelsene falt bort, og kjøringene var grønne. Nå starter en Cloudflare Worker (`worker/remind.js`) jobben 8 og 38 minutter over hver time. Workeren ber bare GitHub kjøre `reminder.yml` (`workflow_dispatch`). Påminnelsen kjører fortsatt i GitHub Actions, og nøkkelen til Supabase ligger bare der. Workeren trenger et fine-grained token med «Actions: Read and write» på repoet. Planen i GitHub er beholdt som reserve. Se README, «Start påminnelsen fra Cloudflare».
+- Hver kjøring som har lest tabellene og sjekket familiene, lagrer når den kjørte, med den nye databasefunksjonen `reminder_ran`. Bare service-nøkkelen kan kalle den. Under Mer → Varsler står «Påminnelsen kjørte sist …». Er det mer enn tre timer siden, får foreldrene en gul stripe øverst. Barnet ser ingen av delene.
+- Run workflow har et valg, «Send testvarsel nå …». Det er ikke krysset av som standard. Før var hver manuelle kjøring et testvarsel. Workeren sender aldri testvarsel.
+- Mangler hemmelighetene i GitHub, blir en vanlig kjøring rød også når workeren startet den. Før gjaldt det bare kjøringer fra planen.
+- `schema.sql` må kjøres i Supabase → SQL Editor. Rekkefølgen er fri: 1.13.0 av appen virker med den nye databasen, og med den gamle databasen går påminnelsen som før, med en gul advarsel i loggen om at tidspunktet ikke er lagret. Sett opp workeren når 1.14.0 er på `main`.
+- Nye tester: tilgangen til `reminder_ran` og at tidspunktet beholdes når `schema.sql` kjøres på nytt (`01-tilgang.sql`, `99-etter-ny-kjoring.sql`), at påminnelsen lagrer tidspunktet og tåler en eldre database (`scripts/remind.test.mjs`), workeren med en falsk `fetch` (`worker/remind.test.mjs`), den gule stripen (`reminderWarning`), tidspunktet i norsk tid (`formatMoment`) og linjen under Varsler.
+- Service workeren bruker `fugl-v26`.
+
+## 1.13.0 – 2026-12-05
+
+Rettelser etter kodegjennomgangen av 1.11.0 fra 5. desember (FUGL-01 til FUGL-05). Gjennomgangen står uendret i `docs/kodegjennomgang-2026-12-05.md`.
+
+GitHub Pages publiserer bare appen (FUGL-01):
+
+- `pages.yml` laster ikke lenger opp hele repoet. `scripts/build-site.mjs` kopierer sidene, skriptene, stilarket, manifestet, service workeren og ikonene til `_site`, og bare den publiseres. README, `supabase/`, `docs/`, testene og skriptene er ikke lenger på nettstedet. Adressene er de samme.
+- Bygget stopper hvis en side, manifestet, `sw.js` eller et skript peker på en fil som ikke er med. `scripts/build-site.test.mjs` sjekker det, og at README, SQL og tester ikke kommer med.
+- Dokumentasjonen bruker et oppdiktet barn, en oppdiktet familie og oppdiktede datoer i eksemplene på ukeplanen. Filene som ble publisert før, ligger fortsatt i Git-historikken.
+
+Godkjenning og tilbakesending fra to telefoner (FUGL-02):
+
+- «Send tilbake» og «Avvis» lagres av den nye databasefunksjonen `send_back`, med samme lås på uken som `approve_week`. Den sjekker at den som sender, er forelder i familien, og at alle oppgavene fortsatt venter. Har en annen forelder godkjent eller sendt tilbake i mellomtiden, lagres ingenting, appen laster uken på nytt og sier at uken er endret. Før gikk tilbakesendingen gjennom den vanlige lagringen, som ikke sjekket hva som var lagret, så en godkjent oppgave kunne bli åpen igjen mens utbetalingen sto.
+- `approve_week` godkjenner bare oppgaver som fortsatt venter når de lagres. Sender en annen telefon tilbake samtidig, stopper godkjenningen i stedet for å godkjenne over den.
+- Den vanlige lagringen kan ikke lenger endre status, beløp eller uke på en godkjent oppgave, åpne en oppgave som er «ikke gjort», eller godkjenne. Bare `approve_week` og `send_back` endrer en vurdering (`guard_instance` og flagget `fugl.review`).
+- Mangler `approve_week` eller `send_back` i databasen, lagrer appen ikke lenger med den vanlige lagringen. Den sier at databasen ikke er oppdatert.
+- Barnet får varsel om tilbakesendingen bare når den er lagret, som før.
+- Nye databasetester i `13-tilbakesending.sql` med den oppdiktede familien Fjell: tilgang, gyldig tilbakesending, begge rekkefølgene, uke som er over, vanlig lagring som prøver å overstyre, og at godkjente oppgaver og utbetalinger stemmer. `supabase/test/samtidig/` kjører to tilkoblinger samtidig, der den ene holder en lås. Prøvemodus lagrer som før.
+- `schema.sql` må kjøres i Supabase → SQL Editor **før** appen publiseres. 1.12.0 av appen virker med den nye databasen. Med den gamle databasen kan 1.13.0 av appen ikke sende tilbake.
+
+Loggen fra påminnelsen har ikke svar fra Supabase (FUGL-03):
+
+- Feiler et kall, skriver `scripts/remind.mjs` bare tabellen eller funksjonen, HTTP-statusen og feilkoden, for eksempel `children → 403 (42501)`, og hintet som før. Før kom hele svaret fra Supabase med i feilmeldingen, og loggen i Actions er offentlig. Et svar som ikke er JSON, og andre feil, skrives uten tekst fra svaret. Kjøringen blir fortsatt rød.
+- `scripts/remind.test.mjs` kjører påminnelsen mot en falsk Supabase som svarer med feil og oppdiktede verdier, og sjekker at koden og hintet står i loggen, men ikke verdiene eller nøkkelen.
+
+Endringer fra en annen telefon kommer frem (FUGL-04):
+
+- Kom en endring fra sanntid mens appen lagret, rett etter en lagring, eller mens et skjema var åpent, ble den forkastet. Da så telefonen den ikke før neste endring. Nå venter én innlasting til det er trygt, og flere endringer blir én innlasting. Det som er skrevet i skjemaet, blir stående. Byttes familien, eller logger noen ut, glemmes den.
+- Den nye `js/live.js` holder køen. `js/live.test.js` tester den med en falsk klokke.
+
+Bare Fugleappens egne cacher slettes (FUGL-05):
+
+- Når en ny versjon tar over, sletter `sw.js` bare de gamle `fugl-v`-cachene. Før slettet den alle cacher på adressen, også cachene til andre GitHub Pages-sider på samme adresse. `scripts/sw.test.mjs` tester det med falske cacher.
+
+Annet:
+
+- Hurtigbufferen er `fugl-v25`, og skriptene hentes som `?v=25`. `js/live.js` er med i importkartet, i `sw.js` og i bygget.
+
 ## 1.12.0 – 2026-12-05
 
 Sletting av en familie kan angres i sju dager, og telefonen laster ned alt familien har før noe slettes (DATA-03 i `CODE_REVIEW.md`). Den nye kodegjennomgangen av 1.11.0 er med.
@@ -446,7 +496,7 @@ Rettet etter code review.
 - Teksten under antrekket sier ikke lenger «Det gir ikke ekstra penger.»
 - Trykk på fugleikonet eller maskoten viser en snakkeboble: «Du er en fugl!» Den forsvinner etter noen sekunder, eller ved nytt trykk.
 - Barnevisningen viser ikke etiketten «Fuglen» ved ikonet. Ikonet og maskoten er der fortsatt.
-- Første uke hos Mamma og Nils er 27. november–4. desember 2026. Deretter annenhver uke som før, med 11.–18. desember som neste aktive uke.
+- Den første uken hos Mamma og Nils er flyttet. Deretter annenhver uke som før.
 - Barnets startside viser gjøremålene. Streak, penger, antrekk og forklaringer ligger i fanen Meg.
 
 ## 1.0.0 – 2026-12-02
@@ -470,4 +520,4 @@ Første versjon av Fugls oppgaver.
 - Innlogging fra hjemskjerm-ikonet kan gjøres med engangskode på e-post. Forelder lagrer bare det som er endret. Påminnelsen skriver ikke over andres data.
 - Innsendt uke fryser kravene til streaken. Fullfør uke spør før uferdige oppgaver stenges. Forhåndsvisningen til forelder lagrer ingenting.
 - Supabase er koblet på med publishable-nøkkelen. Klienten er `@supabase/supabase-js` 2.120.0, som godtar både `sb_publishable_...` og eldre anon-nøkkel.
-- Ukeplan fra fredag 11. desember 2026, annenhver uke, fredag til fredag. Kan endres i appen.
+- Ukeplan annenhver uke, fredag til fredag. Kan endres i appen.

@@ -1,4 +1,4 @@
-import { DEFAULT_ADULTS, blankState, normalizeAdult, normalizeChild, normalizeSettings, upgradeLegacyState } from "./logic.js";
+import { DEFAULT_ADULTS, blankState, formatMoment, normalizeAdult, normalizeChild, normalizeSettings, upgradeLegacyState } from "./logic.js";
 import {
   choreFromRow,
   dutyFromRow,
@@ -358,18 +358,22 @@ export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjone
 
 // Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
 // schema.sql. js/storage.test.js sjekker at de er like.
-export const DB_VERSION = "1.12.0";
+export const DB_VERSION = "1.14.0";
 
-// Versjonen i databasen og om den kan sende varsler (notify, fra 1.9.0).
-// version "" betyr at tabellen mangler (eldre enn 1.7.0), og null at den ikke kunne leses.
-// notify er null når databasen er eldre enn 1.9.0 eller ikke kunne leses.
+// Versjonen i databasen, om den kan sende varsler (notify, fra 1.9.0) og når påminnelsen kjørte sist
+// (reminderRanAt, fra 1.14.0). version "" betyr at tabellen mangler (eldre enn 1.7.0), og null at den
+// ikke kunne leses. notify og reminderRanAt er null når databasen er eldre eller ikke kunne leses.
 export async function schemaInfo(client) {
   const { data, error } = await client.from("schema_version").select("*").limit(1);
   if (error) {
-    return { version: outdatedDatabase(error) || /schema_version/i.test(error.message || "") ? "" : null, notify: null };
+    return { version: outdatedDatabase(error) || /schema_version/i.test(error.message || "") ? "" : null, notify: null, reminderRanAt: null };
   }
   const row = data?.[0] || {};
-  return { version: String(row.version || ""), notify: typeof row.notify === "boolean" ? row.notify : null };
+  return {
+    version: String(row.version || ""),
+    notify: typeof row.notify === "boolean" ? row.notify : null,
+    reminderRanAt: typeof row.reminder_ran_at === "string" && row.reminder_ran_at ? row.reminder_ran_at : null,
+  };
 }
 
 export async function schemaVersion(client) {
@@ -404,6 +408,18 @@ export function databaseWarning(version, wanted = DB_VERSION) {
 export function notifyWarning(info) {
   if (info?.notify !== false) return "";
   return "Dere får ikke varsel når barnet sender inn uken eller et anbud. Slå på pg_net i Supabase → Database → Extensions, og kjør hele supabase/schema.sql på nytt.";
+}
+
+// OPS-03: påminnelsen lagrer hver gang den har kjørt (fra 1.14.0). Den skal kjøre to ganger i timen.
+// Har den ikke kjørt på tre timer, får foreldrene beskjed, for da kan en påminnelse ha falt bort.
+// Tom når den har kjørt nylig, eller når databasen ikke vet det ennå.
+export const REMINDER_STALE_HOURS = 3;
+
+export function reminderWarning(info, now = new Date()) {
+  const ran = Date.parse(info?.reminderRanAt || "");
+  if (!Number.isFinite(ran)) return "";
+  if (now.getTime() - ran <= REMINDER_STALE_HOURS * 60 * 60 * 1000) return "";
+  return `Påminnelsen har ikke kjørt siden ${formatMoment(info.reminderRanAt)}. Barna og den som betaler, får ikke påminnelse før den kjører igjen.`;
 }
 
 // Supabase gir høyst max_rows rader per svar (1000 som standard) og sier ikke fra når resten mangler.
@@ -516,6 +532,13 @@ export async function saveCloud(client, beforeState, afterState) {
 export async function approveCloud(client, payout, ids) {
   const { error } = await client.rpc("approve_week", { p_payout: payoutToRow(payout), p_ids: [...ids] });
   return { error: error || null };
+}
+
+// Tilbakesendingen lagres samlet av send_back (fra 1.13.0, FUGL-02): oppgavene og uken, med samme lås
+// på uken som approve_week. Venter ikke alle oppgavene lenger, avviser databasen hele tilbakesendingen.
+export async function sendBackCloud(client, periodId, ids, note) {
+  const { data, error } = await client.rpc("send_back", { p_period: periodId, p_ids: [...ids], p_note: note });
+  return { data: data || null, error: error || null };
 }
 
 // Funksjonen finnes ikke før schema.sql er kjørt på nytt.

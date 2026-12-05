@@ -1,4 +1,7 @@
-const CACHE = "fugl-v24";
+const CACHE = "fugl-v26";
+// Alle Fugleappens cacher har hett fugl-v og et tall. Andre apper på samme adresse (for eksempel
+// andre GitHub Pages-sider på nilsrle.github.io) har sine egne cacher, og dem rører vi ikke (FUGL-05).
+const OWN_CACHE = /^fugl-v\d+$/;
 const ASSETS = [
   "./",
   "./index.html",
@@ -11,6 +14,7 @@ const ASSETS = [
   "./js/storage.js",
   "./js/map.js",
   "./js/notify.js",
+  "./js/live.js",
   "./js/bird.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
@@ -50,7 +54,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+    await Promise.all(keys.filter((key) => OWN_CACHE.test(key) && key !== CACHE).map((key) => caches.delete(key)));
     await self.clients.claim();
   })());
 });

@@ -4,14 +4,14 @@ Dette er reglene appen følger. Brukerforklaringen står også i README. Reglene
 
 ## Ukeplan
 
-Ankerdatoen er fredag 27. november 2026. Fugl er hos Mamma og Nils fra den fredagen til og med fredagen etter, og så annenhver uke:
+Hvert barn har en ankerdato (første dag), hvor mange dager oppholdet varer, og hvor mange dager det går mellom hver gang. Et oppdiktet eksempel: ankerdatoen er fredag 1. januar 2027, og Ola er hos familien fra den fredagen til og med fredagen etter, og så annenhver uke:
 
-- 27. november–4. desember 2026 (første uke)
-- borte 5.–10. desember (uken mellom 4. og 11. desember)
-- 11.–18. desember
-- 25. desember–1. januar 2027
+- 1.–8. januar 2027 (første uke)
+- borte 9.–14. januar (uken mellom 8. og 15. januar)
+- 15.–22. januar
+- 29. januar–5. februar
 
-Hver neste aktive uke starter 14 dager etter den forrige. Listen, «Fullfør uke» og påminnelsen følger den aktive uken hun er i.
+Hver neste aktive uke starter 14 dager etter den forrige. Listen, «Fullfør uke» og påminnelsen følger den aktive uken barnet er i.
 
 Hvert barn har sin egen ukeplan. Søsken kan være hos Mamma og Nils i ulike uker, eller i de samme.
 
@@ -75,6 +75,8 @@ Forelderen kan skrive en kort takk når uken godkjennes, høyst 200 tegn. Neste 
 En forelder sender én oppgave tilbake om gangen, med en beskjed til akkurat den oppgaven. Sender forelderen tilbake mens uken fortsatt pågår, åpnes bare den oppgaven. Hun kan rette den og sende inn på nytt. Beskjeden er én konkret tekst.
 
 Sender forelderen tilbake etter at uken er over, heter knappen «Avvis», og oppgaven blir «ikke gjort». Den gir ingen penger og flyttes ikke.
+
+En tilbakesending gjelder bare oppgaver som fortsatt venter. Har en annen forelder godkjent eller sendt tilbake oppgaven etter at Godkjenn ble åpnet, lagres ingenting, og forelderen får beskjed om at uken er endret. En godkjent oppgave, og en oppgave som ble «ikke gjort», kan ikke åpnes igjen eller få nytt beløp. Barnet får varsel om tilbakesendingen først når den er lagret.
 
 ## Penger
 

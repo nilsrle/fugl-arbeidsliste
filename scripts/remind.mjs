@@ -2,21 +2,36 @@ import { osloHour, osloToday, payerReminders, reminderPlan, weekdayOf } from "..
 import { stateFromTables } from "../js/map.js";
 import { publish } from "../js/notify.js";
 import { PAGE_SIZE, readAllPages } from "../js/storage.js";
-import { restBase, restErrorHint } from "./rest.mjs";
+import { publicError, restBase, restErrorHint, restFailure, restJson } from "./rest.mjs";
 
 const url = process.env.SUPABASE_URL || "";
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const force = process.env.FORCE === "1";
 
 if (!url || !key) {
-  // En planlagt kjøring uten hemmeligheter skal bli rød, så ingen tror at påminnelsen virker.
-  // Startet for hånd (eller lokalt) er det bare en advarsel.
-  const scheduled = process.env.GITHUB_EVENT_NAME === "schedule";
+  // En vanlig kjøring i Actions uten hemmeligheter skal bli rød, så ingen tror at påminnelsen virker.
+  // Fra 1.14.0 starter workeren i Cloudflare jobben med workflow_dispatch, ikke schedule, så det er
+  // FORCE som skiller. Et testvarsel startet for hånd, eller en kjøring lokalt, gir bare en advarsel.
+  const scheduled = process.env.GITHUB_ACTIONS === "true" && !force;
   console.log(`::${scheduled ? "error" : "warning"}::SUPABASE_URL eller SUPABASE_SERVICE_ROLE_KEY mangler under Settings → Secrets and variables → Actions. Ingen påminnelse er sendt.`);
   process.exit(scheduled ? 1 : 0);
 }
 
 const api = restBase(url);
+
+// Loggen er offentlig (FUGL-03). En feil som ikke er fanget, skrives med publicError: operasjonen,
+// HTTP-statusen og en kjent feilkode, aldri svarteksten. Kjøringen blir rød.
+function fail(error) {
+  console.log(`::error::Påminnelsen stoppet: ${publicError(error)}`);
+  const hint = restErrorHint(error);
+  if (hint) console.log(`::error::${hint}`);
+  process.exit(1);
+}
+process.on("uncaughtException", fail);
+process.on("unhandledRejection", fail);
+
+// Det faste navnet på operasjonen i loggen: tabellen eller funksjonen, uten filter og sider.
+const operationOf = (path) => String(path).split("?")[0];
 
 async function rest(path, options = {}) {
   const response = await fetch(`${api}/${path}`, {
@@ -29,10 +44,9 @@ async function rest(path, options = {}) {
       ...(options.headers || {}),
     },
   });
-  if (!response.ok) throw new Error(`${path} → ${response.status} ${await response.text()}`);
+  if (!response.ok) throw await restFailure(operationOf(path), response);
   if (response.status === 204) return [];
-  const text = await response.text();
-  return text ? JSON.parse(text) : [];
+  return restJson(operationOf(path), response);
 }
 
 // Leser hele tabellen side for side. Content-Range «0-999/1234» sier hvor mange rader det er i alt.
@@ -43,20 +57,13 @@ function restAll(table, order, filter = "") {
     const response = await fetch(`${api}/${path}`, {
       headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: "count=exact" },
     });
-    if (!response.ok) throw new Error(`${path} → ${response.status} ${await response.text()}`);
+    if (!response.ok) throw await restFailure(table, response);
     const total = Number((response.headers.get("content-range") || "").split("/")[1]);
-    return { rows: await response.json(), total };
+    return { rows: await restJson(table, response), total };
   });
 }
 
-// Skriver en forklaring i loggen og stopper med rødt.
-function explain(error) {
-  const hint = restErrorHint(error?.message);
-  if (hint) console.log(`::error::${hint}`);
-  throw error;
-}
-
-await rest("rpc/maintain_periods", { method: "POST", body: "{}" }).catch(explain);
+await rest("rpc/maintain_periods", { method: "POST", body: "{}" }).catch(fail);
 
 // Fra 1.12.0: familier som ble slettet for mer enn sju dager siden, slettes for godt. Med en eldre
 // database sendes påminnelsene likevel, og loggen sier hva som må gjøres. Loggen har bare tallet.
@@ -65,7 +72,7 @@ const purged = await rest("rpc/purge_deleted_families", {
   body: "{}",
   headers: { Prefer: "return=representation" },
 }).catch((error) => {
-  console.log(`::warning::Slettede familier er ikke slettet for godt. ${restErrorHint(error?.message) || "Supabase svarte ikke."}`);
+  console.log(`::warning::Slettede familier er ikke slettet for godt. ${restErrorHint(error) || publicError(error)}`);
   return null;
 });
 if (typeof purged === "number" && purged > 0) {
@@ -84,7 +91,7 @@ try {
     restAll("reminder_log", "child_id,day"),
   ]);
 } catch (error) {
-  explain(error);
+  fail(error);
 }
 const [allFamilies, adults, children, chores, periods, instances, reminders] = rows;
 // En slettet familie får ingen påminnelser i de sju dagene den kan hentes tilbake (fra 1.12.0).
@@ -102,11 +109,22 @@ try {
   ]);
 } catch (error) {
   canRemindPayers = false;
-  console.log(`::warning::Påminnelsen om betaling er ikke sendt. ${restErrorHint(error?.message) || "Supabase svarte ikke."}`);
+  console.log(`::warning::Påminnelsen om betaling er ikke sendt. ${restErrorHint(error) || publicError(error)}`);
+}
+
+// OPS-03: databasen lagrer når påminnelsen kjørte sist (fra 1.14.0). Foreldrene ser tidspunktet i appen,
+// og får en gul stripe når det er mer enn tre timer siden. Det lagres når tabellene er lest og hver familie
+// er sjekket, også når et varsel feilet. Stripen skal vise at påminnelsen ikke kjører, ikke at ntfy svarte
+// feil (det gjør den røde kjøringen). Med en eldre database blir det bare en advarsel.
+async function markRan() {
+  await rest("rpc/reminder_ran", { method: "POST", body: "{}" }).catch((error) => {
+    console.log(`::warning::Tidspunktet for siste kjøring er ikke lagret. ${restErrorHint(error) || publicError(error)}`);
+  });
 }
 
 if (!allFamilies.length) {
   console.log("Ingen familier i databasen. Kjør supabase/schema.sql.");
+  await markRan();
   process.exit(0);
 }
 
@@ -185,6 +203,8 @@ for (const family of families) {
     counts.paySent += 1;
   }
 }
+
+await markRan();
 
 console.log(`Påminnelser: ${counts.sent} sendt, ${counts.tests} testvarsler, ${counts.skipped} ikke nå, ${counts.failed} feilet. ${families.length} ${families.length === 1 ? "familie" : "familier"}, ${childCount} barn.`);
 if (canRemindPayers) {

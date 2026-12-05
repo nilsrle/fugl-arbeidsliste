@@ -8,6 +8,7 @@
 | Metode | Lest koden og fulgt dataflyten fra klikk til database og tilbake. Lest alle databasefunksjoner og RLS-regler. Kjørt testene. Søkt etter hemmeligheter i hele git-historikken. Hentet kjøringene av påminnelsen og innstillingene for `main` fra GitHub. |
 | Ikke gjort | Ingen tester mot produksjonsdatabasen eller den publiserte siden. Ingen endringer i koden. |
 | Forrige gjennomgang | 1.5.0. Den ligger i git-historikken (`git show 9dd5072:CODE_REVIEW.md`). Funnene derfra står med ny status i [vedlegg A](#vedlegg-a-funn-fra-150-og-status). ID-ene er de samme, så henvisninger i andre filer (for eksempel «SEC-02») fortsatt stemmer. |
+| Gjennomgang av 5. desember | En egen gjennomgang av samme commit har funnene FUGL-01 til FUGL-05 i [`docs/kodegjennomgang-2026-12-05.md`](docs/kodegjennomgang-2026-12-05.md). Alle fem er rettet i 1.13.0. Se `CHANGELOG.md`. |
 
 Status på funnene:
 
@@ -66,7 +67,7 @@ Samlet: et lite prosjekt med uvanlig god tilgangskontroll, tester og dokumentasj
 
 ### OPS-03 · Påminnelsene blir nesten aldri sendt
 
-- **Status:** Bekreftet
+- **Status:** Bekreftet. Rettet i koden i 1.14.0, men ikke i drift før workeren er satt opp i Cloudflare (README, «Start påminnelsen fra Cloudflare»). En Cloudflare Worker (`worker/remind.js`) starter `reminder.yml` med `workflow_dispatch` 8 og 38 minutter over hver time. Databasen lagrer når påminnelsen kjørte (`reminder_ran`), foreldrene ser tidspunktet under Mer → Varsler og får en gul stripe når det er mer enn tre timer siden. Avvik fra forslaget under: workeren kjører ikke påminnelsen selv, men ber GitHub starte jobben. Da ligger service-nøkkelen fortsatt bare i GitHub, workeren bruker nesten ingen CPU, og skriptet, loggen og testene er de samme. Workeren trenger bare et token som kan starte kjøringer i repoet. Planen i GitHub er beholdt som reserve. En manuell kjøring er ikke lenger et testvarsel med mindre det krysses av. Må sjekkes etter oppsettet: at Actions får en kjøring hver halvtime.
 - **Filer:** `.github/workflows/reminder.yml:65`, `js/logic.js:1685-1697` (`reminderPlan`), `js/logic.js:1582-1584` (`payerReminders`)
 - **Problem:**
   - Planen `17,47 * * * *` skal gi 48 kjøringer i døgnet.
@@ -322,7 +323,7 @@ Erstatter CI-01.
 
 | ID | Fil | Hva | Forslag |
 | --- | --- | --- | --- |
-| SEC-10 | `js/app.js:508-520` | Supabase sender slettinger i sanntid uten å sjekke RLS, og filteret på `family_id` virker ikke på slettinger ([Supabase](https://supabase.com/docs/guides/troubleshooting/realtime-postgres-changes-troubleshooting)). Når en familie eller et barn slettes, kan andre familier få primærnøklene, og alle åpne apper laster på nytt. For `f-1` er id-ene lesbare (`fugl_2026-11-27`). | Bytt til Realtime Broadcast med private kanaler og en trigger som sender bare «familie X er endret». |
+| SEC-10 | `js/app.js:508-520` | Supabase sender slettinger i sanntid uten å sjekke RLS, og filteret på `family_id` virker ikke på slettinger ([Supabase](https://supabase.com/docs/guides/troubleshooting/realtime-postgres-changes-troubleshooting)). Når en familie eller et barn slettes, kan andre familier få primærnøklene, og alle åpne apper laster på nytt. For `f-1` er id-ene lesbare: en uke har barnets id og startdatoen i id-en. | Bytt til Realtime Broadcast med private kanaler og en trigger som sender bare «familie X er endret». |
 | SEC-11 | `schema.sql:2346-2416` (`redeem_code`) | En kode for en voksen er et ihendehavertegn. Et barn med e-post som ser koden, blir forelder, og en invitasjon som barn blir gjort om til forelder. | La koden for en voksen gjelde i 5 minutter. Vis den bare etter et ekstra trykk, og varsle de voksne når en ny forelder kommer inn med kode. |
 | SEC-12 | `schema.sql:2342-2370` (`redeem_code`) | `redeem_code` har en felles grense på 300 feil forsøk på 10 minutter for alle. Én aktør med mange kontoer kan stenge kodene for alle familier. | Grense per familie og per kode i tillegg. Med CAPTCHA på kontoer uten e-post er dette mindre aktuelt. |
 | SEC-13 | `schema.sql:614-618` (`families_write`) | En forelder kan endre `families.created_by` og dermed gå forbi grensen på 3 familier per konto. | La en trigger holde `created_by` uendret. |
@@ -346,7 +347,7 @@ Erstatter CI-01.
 
 De fem viktigste tiltakene, i rekkefølge:
 
-- [ ] **1. Få påminnelsen til å gå (OPS-03).** Flytt den til en Cron Trigger i Cloudflare i samme PR som flyttingen av nettsiden. Legg inn sjekken for siste kjøring med gul stripe til foreldrene.
+- [ ] **1. Få påminnelsen til å gå (OPS-03).** Flytt den til en Cron Trigger i Cloudflare i samme PR som flyttingen av nettsiden. Legg inn sjekken for siste kjøring med gul stripe til foreldrene. *Workeren, sjekken for siste kjøring og den gule stripen kom i 1.14.0. Workeren må settes opp i Cloudflare.*
 - [ ] **2. Sett opp egen SMTP og sjekk e-postkoden utenfor teamet (OPS-04).** Gjøres i Supabase. Rett feilmeldingen i `signIn`, og legg leverandøren inn i `personvern.html`. Gjør dette før `open_families` slås på.
 - [ ] **3. Myk sletting med angrefrist og nedlasting før sletting (DATA-03).** Ta også en sikkerhetskopi automatisk, ikke for hånd. *Myk sletting av familien og nedlasting før sletting kom i 1.12.0. Automatisk sikkerhetskopi gjenstår.*
 - [ ] **4. CSP og eget Supabase-bibliotek (SEC-09).** I `_headers` når siden flyttes til Cloudflare. Skriftene inn i repoet samtidig (PRIV-03).

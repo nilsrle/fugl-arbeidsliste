@@ -1,0 +1,143 @@
+// Påminnelsen mot en falsk Supabase som svarer med feil (FUGL-03). Svarene har oppdiktede verdier som
+// ligner på data fra en familie. Loggen er offentlig, så de skal aldri stå i standard ut, standard feil
+// eller i en annotasjon (::error:: og ::warning::). Feilkoden og et nyttig hint skal stå der.
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createServer } from "node:http";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const script = join(dirname(fileURLToPath(import.meta.url)), "remind.mjs");
+const KEY = "sb_secret_fiktiv_nokkel_123";
+const SECRETS = ["Ola Nordmann", "ola@eksempel.no", "hemmelig-verdi-123", "permission denied", "Could not find", KEY];
+
+// routes: tabell eller rpc → [status, body, headers]. Det som ikke står der, svarer tomt og ok.
+// calls er tabellene og funksjonene påminnelsen spurte etter, i rekkefølge.
+async function runRemind(routes, extraEnv = {}) {
+  const calls = [];
+  const server = createServer((req, res) => {
+    const name = new URL(req.url, "http://x").pathname.replace(/^\/rest\/v1\//, "");
+    calls.push(name);
+    const [status, body, headers] = routes[name] || [200, "[]", { "content-range": "*/0" }];
+    res.writeHead(status, { "content-type": "application/json", ...(headers || {}) });
+    res.end(typeof body === "string" ? body : JSON.stringify(body));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const env = {
+    PATH: process.env.PATH,
+    SUPABASE_URL: `http://127.0.0.1:${server.address().port}`,
+    SUPABASE_SERVICE_ROLE_KEY: KEY,
+    FORCE: "0",
+    ...extraEnv,
+  };
+  try {
+    return await new Promise((done) => {
+      execFile(process.execPath, [script], { env, timeout: 15000 }, (error, stdout, stderr) => {
+        done({ code: error ? error.code : 0, stdout, stderr, log: `${stdout}\n${stderr}`, calls });
+      });
+    });
+  } finally {
+    server.close();
+  }
+}
+
+function assertNoSecrets(log) {
+  for (const secret of SECRETS) assert.ok(!log.includes(secret), `Loggen har «${secret}»:\n${log}`);
+}
+
+test("en avvist tabell gir kode og hint, men ikke svarteksten", async () => {
+  const result = await runRemind({
+    "rpc/maintain_periods": [403, {
+      code: "42501",
+      message: "permission denied for table children",
+      details: "Ola Nordmann, ola@eksempel.no",
+      hint: "hemmelig-verdi-123",
+    }],
+  });
+  assert.equal(result.code, 1, "Kjøringen blir rød");
+  assert.ok(!result.calls.includes("rpc/reminder_ran"), "En kjøring som stoppet, lagrer ikke at den kjørte");
+  assert.match(result.stdout, /::error::Påminnelsen stoppet: rpc\/maintain_periods → 403 \(42501\)/);
+  assert.match(result.stdout, /::error::Service-nøkkelen får ikke lese tabellene/);
+  assertNoSecrets(result.log);
+});
+
+test("en feil nøkkel gir hint om nøkkelen", async () => {
+  const result = await runRemind({
+    "rpc/maintain_periods": [401, { message: "Invalid API key", hint: "hemmelig-verdi-123" }],
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /rpc\/maintain_periods → 401/);
+  assert.match(result.stdout, /SUPABASE_SERVICE_ROLE_KEY skal være secret-nøkkelen/);
+  assertNoSecrets(result.log);
+});
+
+test("et svar som ikke er JSON, eller en ukjent kode, kommer ikke i loggen", async () => {
+  const html = await runRemind({ families: [500, "<p>Ola Nordmann hemmelig-verdi-123</p>"] });
+  assert.equal(html.code, 1);
+  assert.match(html.stdout, /::error::Påminnelsen stoppet: families → 500\n/);
+  assertNoSecrets(html.log);
+
+  const text = await runRemind({ children: [200, "ola@eksempel.no er ikke JSON", { "content-range": "0-0/1" }] });
+  assert.equal(text.code, 1);
+  assert.match(text.stdout, /children → 200 \(svaret var ikke JSON\)/);
+  assertNoSecrets(text.log);
+
+  const odd = await runRemind({ periods: [400, { code: "ola@eksempel.no", message: "Ola Nordmann" }] });
+  assert.equal(odd.code, 1);
+  assert.match(odd.stdout, /periods → 400\n/);
+  assertNoSecrets(odd.log);
+});
+
+test("mangler tabellen for betaling, blir det en advarsel med hint, og resten går videre", async () => {
+  const result = await runRemind({
+    payouts: [404, { code: "PGRST205", message: "Could not find the table 'public.payouts' for Ola Nordmann" }],
+    "rpc/purge_deleted_families": [404, { code: "PGRST202", message: "Could not find the function, hemmelig-verdi-123" }],
+  });
+  assert.equal(result.code, 0, result.log);
+  assert.match(result.stdout, /::warning::Påminnelsen om betaling er ikke sendt\. Databasen er ikke oppdatert/);
+  assert.match(result.stdout, /::warning::Slettede familier er ikke slettet for godt\. Databasen er ikke oppdatert/);
+  assert.match(result.stdout, /Ingen familier i databasen/);
+  assertNoSecrets(result.log);
+});
+
+// OPS-03: hver kjøring som har lest tabellene, lagrer når den kjørte. Foreldrene ser det i appen.
+test("en kjøring lagrer når den kjørte, også uten familier", async () => {
+  const empty = await runRemind({});
+  assert.equal(empty.code, 0, empty.log);
+  assert.equal(empty.calls.at(-1), "rpc/reminder_ran");
+
+  const family = await runRemind({
+    families: [200, [{ id: "f-berg", name: "Familien Berg" }], { "content-range": "0-0/1" }],
+  });
+  assert.equal(family.code, 0, family.log);
+  assert.equal(family.calls.at(-1), "rpc/reminder_ran", "Tidspunktet lagres etter at familiene er sjekket");
+  assert.match(family.stdout, /Påminnelser: 0 sendt.*1 familie, 0 barn/);
+  assert.doesNotMatch(family.stdout, /::warning::|::error::/);
+});
+
+test("med en eldre database blir det en advarsel om tidspunktet, og kjøringen er grønn", async () => {
+  const result = await runRemind({
+    families: [200, [{ id: "f-berg", name: "Ola Nordmann" }], { "content-range": "0-0/1" }],
+    "rpc/reminder_ran": [404, { code: "PGRST202", message: "Could not find the function public.reminder_ran, hemmelig-verdi-123" }],
+  });
+  assert.equal(result.code, 0, result.log);
+  assert.match(result.stdout, /::warning::Tidspunktet for siste kjøring er ikke lagret\. Databasen er ikke oppdatert/);
+  assertNoSecrets(result.log);
+});
+
+test("uten hemmeligheter blir en vanlig kjøring i Actions rød, også når workeren startet den", async () => {
+  const missing = { SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "" };
+  for (const event of ["schedule", "workflow_dispatch"]) {
+    const result = await runRemind({}, { ...missing, GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: event });
+    assert.equal(result.code, 1, `${event}: ${result.log}`);
+    assert.match(result.stdout, /::error::SUPABASE_URL eller SUPABASE_SERVICE_ROLE_KEY mangler/);
+  }
+  // Et testvarsel startet for hånd, eller en kjøring lokalt, gir bare en advarsel.
+  const test = await runRemind({}, { ...missing, GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "workflow_dispatch", FORCE: "1" });
+  assert.equal(test.code, 0, test.log);
+  assert.match(test.stdout, /::warning::SUPABASE_URL/);
+  const local = await runRemind({}, missing);
+  assert.equal(local.code, 0, local.log);
+  assert.match(local.stdout, /::warning::SUPABASE_URL/);
+});

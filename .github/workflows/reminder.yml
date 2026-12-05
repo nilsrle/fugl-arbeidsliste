@@ -1,10 +1,19 @@
 name: Påminnelse
 
 on:
+  # GitHub kjører planlagte jobber når det passer GitHub. I desember 2026 ble det én til to kjøringer i
+  # døgnet i stedet for 48 (OPS-03). Fra 1.14.0 starter en Cloudflare Worker jobben to ganger i timen
+  # (worker/remind.js). Planen her er reserven hvis workeren stopper.
   schedule:
     # To ganger i timen og ikke på hel time, når GitHub har mest kø.
     - cron: "17,47 * * * *"
+  # Workeren og knappen «Run workflow» starter jobben her. Workeren sender test = false.
   workflow_dispatch:
+    inputs:
+      test:
+        description: "Send testvarsel nå til hvert barn med åpne oppgaver, uansett tid"
+        type: boolean
+        default: false
 
 # Jobben leser bare koden. Hemmeligheten til Supabase gis bare til steget som trenger den.
 permissions:
@@ -27,5 +36,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+          # Bare et testvarsel når noen har krysset av for det. format() gjør verdien til tekst, så det
+          # virker både når den kommer som true og som "true".
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.test) == 'true' && '1' || '0' }}
         run: node scripts/remind.mjs
