@@ -3,7 +3,7 @@ import test from "node:test";
 import { approveMission, approvePending, blankState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, sendBack, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
 import { EXPORT_FORMAT, exportFamily, payoutsCsv, stateFromTables, tablesFromState } from "./map.js";
 import { readFileSync } from "node:fs";
-import { DB_VERSION, approveCloud, codeLoginError, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, REMINDER_STALE_HOURS, reminderWarning, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll, sendBackCloud } from "./storage.js";
+import { DB_VERSION, approveCloud, codeLoginError, sendCodeError, verifyCodeError, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, REMINDER_STALE_HOURS, reminderWarning, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll, sendBackCloud } from "./storage.js";
 
 // En familie i skyen. Alt appen lagrer, hører til den.
 function familyState(day = "2026-12-02") {
@@ -204,11 +204,11 @@ test("versjonen i databasen er den samme som appen trenger, og en eldre gir besk
   assert.equal(olderVersion("1.7.0", "1.7.0"), false);
   assert.equal(olderVersion("1.10.0", "1.7.0"), false);
   assert.equal(olderVersion("2.0", "1.7.0"), false);
-  assert.equal(databaseWarning("1.14.0"), "");
   assert.equal(databaseWarning("1.15.0"), "");
+  assert.equal(databaseWarning("1.16.0"), "");
   assert.equal(databaseWarning(null), "");
-  assert.match(databaseWarning("1.13.0"), /på versjon 1\.13\.0.*trenger 1\.14\.0.*schema\.sql/);
-  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.14\.0/);
+  assert.match(databaseWarning("1.14.0"), /på versjon 1\.14\.0.*trenger 1\.15\.0.*schema\.sql/);
+  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.15\.0/);
   assert.match(databaseWarning(""), /eldre enn 1\.7\.0/);
 
   const answer = (result) => ({ from: () => ({ select: () => ({ limit: async () => result }) }) });
@@ -727,6 +727,25 @@ test("de voksne lagres i familien, og gamle emner på telefonen blir de voksnes"
   const saved = hydrate(JSON.parse(JSON.stringify(after)));
   assert.deepEqual(saved.adults, after.adults);
   assert.equal(saved.familyName, "Familien Berg");
+});
+
+test("e-postkoden sier hvorfor den ikke ble sendt (OPS-04)", () => {
+  // Uten egen SMTP sender Supabase bare til medlemmer av teamet.
+  assert.match(sendCodeError({ status: 400, code: "email_address_not_authorized", message: "Email address not authorized" }), /kan ikke sendes til denne adressen.*Google.*kode/);
+  assert.match(sendCodeError({ status: 429, code: "over_email_send_rate_limit", message: "email rate limit exceeded" }), /for mange koder den siste timen/);
+  assert.match(sendCodeError({ status: 429, code: "over_request_rate_limit", message: "For security purposes, you can only request this after 52 seconds." }), /Vent et minutt/);
+  assert.match(sendCodeError({ status: 429, message: "Too Many Requests" }), /Vent et minutt/);
+  assert.match(sendCodeError({ code: "otp_disabled", message: "Signups not allowed for otp" }), /kan ikke logge inn med e-postkode/);
+  assert.match(sendCodeError({ code: "email_address_invalid", message: "Email address is invalid" }), /ser ikke riktig ut/);
+  assert.match(sendCodeError({ code: "captcha_failed", message: "captcha protection: request disallowed" }), /CAPTCHA/);
+  assert.match(sendCodeError({ name: "AuthRetryableFetchError", message: "Failed to fetch" }), /Fikk ikke kontakt/);
+  assert.match(sendCodeError(null), /Kunne ikke sende koden.*Google/);
+  // E-postadressen og svaret fra Supabase står aldri i feilen.
+  assert.ok(!sendCodeError({ message: "Email address ola@eksempel.no is invalid", code: "email_address_invalid" }).includes("ola@"));
+
+  assert.match(verifyCodeError({ code: "otp_expired", message: "Token has expired or is invalid" }), /Koden stemte ikke/);
+  assert.match(verifyCodeError({ status: 429, message: "Too Many Requests" }), /For mange forsøk/);
+  assert.match(verifyCodeError({ message: "Failed to fetch" }), /Fikk ikke kontakt/);
 });
 
 test("innlogging med kode sier hva som må slås på i Supabase", () => {

@@ -141,7 +141,7 @@ Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familie
 - foreldre kan alt det
 - ingenting kan leses eller kalles uten innlogging, heller ikke vedlikeholdet av ukene
 - ingen familie kan fylle databasen: tekst har en øvre lengde, og en familie kan ha høyst 12 barn, 200 oppgaver, 50 hverdagsplikter, 30 kontoer og 6 voksne. Et barn kan sende høyst 20 anbud og lage høyst 20 sparemål i døgnet
-- en ny familie kan bare opprettes når det er slått på, og bare av en konto med bekreftet e-post. Koder for å bli med lagres bare som hash, gjelder i 15 minutter, kan brukes én gang, og den som prøver seg frem, stoppes etter 10 feil forsøk
+- en ny familie kan bare opprettes når det er slått på, og bare av en konto med bekreftet e-post. Koder for å bli med lagres bare som hash, gjelder i 15 minutter (en kode for en voksen i 5), kan brukes én gang, og den som prøver seg frem, stoppes etter 10 feil forsøk. Når en voksen kommer inn med kode, får de andre voksne varsel
 
 Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter med hvert barn og Forelder, så alle visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
 
@@ -221,6 +221,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
    Fra versjon 1.11.0 må den som står i familielisten, svare ja før kontoen blir med. Kontoer som allerede er med, merker ingen forskjell. En forelder kan slette et barn eller hele familien i appen. Til `schema.sql` er kjørt, sier appen at databasen ikke er oppdatert når noen prøver.
    Fra versjon 1.12.0 kan en slettet familie hentes tilbake i sju dager. Kjør `schema.sql` før appen publiseres. Databasen virker også med 1.11.0 av appen, men 1.12.0 av appen sier at slettingen kan angres, og det stemmer ikke før `schema.sql` er kjørt.
    Fra versjon 1.13.0 lagres «Send tilbake» av databasefunksjonen `send_back`, og en godkjent oppgave kan ikke endres med vanlig lagring. Kjør `schema.sql` **før** appen publiseres. 1.12.0 av appen virker med den nye databasen. Med en eldre database sier 1.13.0 av appen at databasen ikke er oppdatert når en forelder sender tilbake, og ingenting lagres. Godkjenning virker.
+   Fra versjon 1.15.0 gjelder en kode for en voksen i 5 minutter, og de voksne får varsel når en ny forelder kommer inn med kode. Hvem som opprettet en familie, kan ikke endres fra appen. Kjør `schema.sql`. Rekkefølgen er fri: 1.14.0 av appen virker med den nye databasen, og 1.15.0 av appen virker med den gamle, men da får foreldrene en gul stripe om å kjøre `schema.sql`.
    Fra versjon 1.14.0 lagrer påminnelsen når den kjørte (`reminder_ran`). Foreldrene ser tidspunktet under Mer → Varsler, og får en gul stripe når det er mer enn tre timer siden. Kjør `schema.sql`. 1.13.0 av appen virker med den nye databasen. Med en eldre database går påminnelsen som før, og loggen får en gul advarsel om at tidspunktet ikke er lagret.
    Fra versjon 1.9.0 ser barna ikke emnene til de voksne, og databasen sender varslene som starter hos barnet. `schema.sql` slår på utvidelsen pg_net. Kan den ikke det, står det en advarsel i SQL Editor, og foreldrene får en gul stripe. Slå da på pg_net i Supabase → Database → Extensions, og kjør filen på nytt. Barna kan ha sett emnene før, så lag gjerne nye emner for de voksne under Mer → Varsler → Avansert, og abonner på dem i ntfy. Til `schema.sql` er kjørt, varsler barnets telefon som før.
    ```sql
@@ -253,7 +254,7 @@ Etter dette må alle logge inn. Prøvedata fra telefonen blir ikke kopiert over.
 
 ### Nye familier og koder
 
-Fra 1.10.0 kan en forelder lage en kode under Mer → Konto og personvern, for et barn eller en voksen. Koden har 10 tegn, for eksempel `7K3QM-X9P2D`, gjelder i 15 minutter og kan brukes én gang. Den lagres bare som en hash. Den som har logget inn, skriver koden der appen sier «Har du fått en kode?», eller under Mer eller Meg → «Bli med i en annen familie med kode».
+Fra 1.10.0 kan en forelder lage en kode under Mer → Konto og personvern, for et barn eller en voksen. Koden har 10 tegn, for eksempel `7K3QM-X9P2D`, og kan brukes én gang. En kode for et barn gjelder i 15 minutter. En kode for en voksen gjelder i 5 minutter, fordi den som bruker den, blir forelder og ser alt. Appen spør derfor før den lager en slik kode, og viser den med en advarsel. Når en voksen kommer inn med kode, får de andre voksne varsel. En e-post som står som barn i familien, kan ikke bruke en kode for en voksen. Koden lagres bare som en hash. Den som har logget inn, skriver koden der appen sier «Har du fått en kode?», eller under Mer eller Meg → «Bli med i en annen familie med kode».
 
 - En voksen logger inn med e-post eller Google først. E-posten havner i familielisten, og kan fjernes der som før.
 - Et barn med e-post gjør det samme.
@@ -324,6 +325,8 @@ På iPhone:
 2. Del → Legg til på Hjem-skjerm.
 3. Åpne ikonet. Trykk **Send kode**, og skriv koden fra e-posten inn i appen. Ikke trykk på lenken i e-posten hvis den åpner Safari. Koden lagres i hjemskjerm-appen.
 4. Google-knappen kan fortsatt havne i Safari, fordi iPhone holder hjemskjerm-appen og Safari adskilt. Bruk koden fra ikonet.
+
+Får noen ikke e-postkoden, sier appen hvorfor. Uten egen e-posttjeneste (SMTP) i Supabase sendes koden bare til medlemmer av Supabase-teamet, og appen ber da om Google-innlogging eller en kode fra en voksen. Se OPS-04 i [CODE_REVIEW.md](CODE_REVIEW.md).
 
 Innloggingssiden har e-postkoden øverst. Under en linje med «eller» ligger den store hvite knappen **Logg inn med Google** med Googles G. Åpnes appen fra hjemskjermen på iPhone eller iPad, står det under Google-knappen at Google kan åpne Safari, og at koden fra e-posten er det som virker. På Android, PC og i Safari står det ingen slik forklaring.
 

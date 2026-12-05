@@ -358,7 +358,7 @@ export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjone
 
 // Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
 // schema.sql. js/storage.test.js sjekker at de er like.
-export const DB_VERSION = "1.14.0";
+export const DB_VERSION = "1.15.0";
 
 // Versjonen i databasen, om den kan sende varsler (notify, fra 1.9.0) og når påminnelsen kjørte sist
 // (reminderRanAt, fra 1.14.0). version "" betyr at tabellen mangler (eldre enn 1.7.0), og null at den
@@ -551,6 +551,41 @@ export function codeLoginError(error) {
   }
   if (/captcha/i.test(text)) return "Sjekken mot roboter (CAPTCHA) gikk ikke gjennom. Prøv igjen.";
   return "Fikk ikke logget inn med koden. Prøv igjen om litt.";
+}
+
+// Hvorfor e-postkoden ikke ble sendt (OPS-04, fra 1.15.0). Før sto det bare «Kunne ikke sende koden.».
+// Uten egen e-posttjeneste (SMTP) i Supabase sendes koden bare til medlemmer av Supabase-teamet, og
+// Supabase sender da få e-poster i timen. Feilen sier hva brukeren kan gjøre i stedet.
+export function sendCodeError(error) {
+  const text = [error?.code, error?.message, error?.name].filter(Boolean).join(" ");
+  if (/not.?authori[sz]ed/i.test(text)) {
+    return "Koden kan ikke sendes til denne adressen ennå. Logg inn med Google, eller be en voksen i familien om en kode.";
+  }
+  if (/over_email_send_rate_limit|email rate limit/i.test(text)) {
+    return "Det er sendt for mange koder den siste timen. Logg inn med Google, eller prøv igjen senere.";
+  }
+  if (/over_request_rate_limit|only request this after|rate limit|too many/i.test(text) || error?.status === 429) {
+    return "Du har nettopp bedt om en kode. Vent et minutt, og se etter e-posten først.";
+  }
+  if (/signups? not allowed|signup_disabled|otp_disabled/i.test(text)) {
+    return "Denne adressen kan ikke logge inn med e-postkode. Logg inn med Google, eller be en voksen i familien om en kode.";
+  }
+  if (/email_address_invalid|invalid format|validate email/i.test(text)) {
+    return "E-postadressen ser ikke riktig ut. Sjekk den og prøv igjen.";
+  }
+  if (/captcha/i.test(text)) return codeLoginError(error);
+  if (/failed to fetch|network|load failed/i.test(text)) return "Fikk ikke kontakt. Sjekk nettet og prøv igjen.";
+  return "Kunne ikke sende koden. Prøv igjen om litt, eller logg inn med Google.";
+}
+
+// Hvorfor koden fra e-posten ikke ga innlogging.
+export function verifyCodeError(error) {
+  const text = [error?.code, error?.message].filter(Boolean).join(" ");
+  if (/rate limit|too many|only request this after/i.test(text) || error?.status === 429) {
+    return "For mange forsøk. Vent et minutt og prøv igjen.";
+  }
+  if (/failed to fetch|network|load failed/i.test(text)) return "Fikk ikke kontakt. Sjekk nettet og prøv igjen.";
+  return "Koden stemte ikke. Be om en ny og prøv igjen.";
 }
 
 // Databasen er eldre enn 1.10.0 og kjenner ikke koder og nye familier.

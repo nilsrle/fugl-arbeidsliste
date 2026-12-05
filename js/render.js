@@ -267,11 +267,16 @@ function joinCodeBox(vm) {
     : vm.codeLogin
       ? `Åpne appen på telefonen til ${e(code.label)}, trykk «Har du fått en kode av en voksen?» og skriv inn koden.`
       : `${e(code.label)} logger inn med e-post eller Google og skriver inn koden.`;
+  // SEC-11: en kode for en voksen gir full tilgang. Den skal ikke vises der et barn kan se den.
+  const warn = code.role === "parent"
+    ? `<p class="tiny warn">Den som skriver koden, blir forelder. Gi den bare til den voksne, og ikke la et barn se den.</p>`
+    : "";
   return `
     <div class="join-code" role="status">
       <p class="tiny">Kode for ${e(code.label)}</p>
       <p class="code-big">${e(code.code)}</p>
       <p class="tiny">Gjelder til kl. ${e(code.until)} og kan brukes én gang. ${how}</p>
+      ${warn}
     </div>`;
 }
 
@@ -1351,7 +1356,7 @@ function settingsTab(vm) {
     </form>
     <section class="card">
       ${helpTitle("Konto og personvern", "kontoer", vm)}
-      ${helpBox("kontoer", vm, ["Bare kontoene i listen kommer inn. Den du legger inn, får en invitasjon og må si ja når de logger inn.", "En barnekonto må kobles til et barn.", "Har noen ikke e-post, eller vil du slippe å skrive den, lag en kode. Koden gjelder i 15 minutter og kan brukes én gang."])}
+      ${helpBox("kontoer", vm, ["Bare kontoene i listen kommer inn. Den du legger inn, får en invitasjon og må si ja når de logger inn.", "En barnekonto må kobles til et barn.", "Har noen ikke e-post, eller vil du slippe å skrive den, lag en kode. En kode for et barn gjelder i 15 minutter, en kode for en voksen i 5. Den kan brukes én gang. Når en voksen kommer inn med kode, får de andre voksne varsel."])}
       ${accountLine(vm)}
       ${vm.mode === "cloud" ? `
         <h4>Kontoer</h4>
