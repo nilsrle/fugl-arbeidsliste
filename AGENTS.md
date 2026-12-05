@@ -121,6 +121,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `.github/workflows/reminder.yml` | Kjører `scripts/remind.mjs` 17 og 47 minutter over hver time. To kjøringer går aldri samtidig (`concurrency: reminder`). Har bare `contents: read`. |
 | `.github/workflows/test.yml` | `npm test` og `npm run test:db` mot en Postgres 16-tjeneste, ved push til `main` og i pull requests. `checkout` og `setup-node` er låst til commit-SHA i alle arbeidsflytene. |
 | `docs/diagnose.sql` | Spørringer Nils kan kjøre i SQL Editor for å se e-post, user_id, roller og beløp. |
+| `docs/sikkerhetskopi.md` | Hva Supabase tar vare på, en egen kopi en gang i uken med Supabase CLI, og gjenoppretting av rader eller hele prosjektet. En kopi har e-poster og barnas navn og skal aldri inn i repoet eller i en Actions-artefakt. |
 
 ## Dataflyt
 

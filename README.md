@@ -285,6 +285,10 @@ Feiler kjøringen, står årsaken i loggen på linjen med rødt merke:
 
 Alt gjøres i appen, på en telefon som er logget inn som forelder. Under Mer → Konto og personvern står «Innlogget som … · Forelder». Er du ikke innlogget, står det «Prøvemodus · lagres bare her» i en gul stripe øverst. Beløpet skrives som et helt tall. Trykk Lagre. Kommer det en rød melding, ble beløpet ikke skrevet til Supabase. Etter en ny versjon: lukk hjemskjerm-appen helt og åpne den igjen, så telefonen ikke bruker et gammelt eksemplar.
 
+## Sikkerhetskopi
+
+Alt familien har lagt inn, også det barna har til gode, ligger bare i Supabase. På gratisplanen tar ikke Supabase en kopi du kan laste ned. Ta en egen kopi en gang i uken og legg den et privat sted, aldri i repoet. Hvordan står i `docs/sikkerhetskopi.md`, sammen med hvordan du legger den tilbake.
+
 Hvis beløpet i databasen ikke endrer seg, kjør `docs/diagnose.sql` i Supabase → SQL Editor. Der må `auth_user_id` være lik `member_user_id`, og `member_email` må være helt lik `allowed_email`, med rollen `parent` i begge. Appen kan vise forelder fra `members` selv om databasen ikke gir den rollen ved skriving. Da oppdateres ingen rad, og den nye versjonen sier ifra.
 
 - Oppgaver: med flere barn velger du barnet med kortet øverst. Listen viser barnets oppgaver og de felles. Trykk «Endre rekkefølge» for pilene opp og ned, og «Ferdig» når du er ferdig. Trykk på raden for å endre navn, kroner, hvem som gjør den og «ferdig når». Ikon, forklaring, bilde («Velg bilde»), eget område og valggruppe ligger under «Flere valg». «Lag en kopi» i skjemaet legger inn samme oppgave en gang til i uken. Legg til nederst. Nye oppgaver hører til barnet som er valgt.

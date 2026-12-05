@@ -92,7 +92,7 @@ Status på funnene:
 | A11Y-01 | Fokus forsvinner ved hver handling | Universell utforming | Medium | Rettet i 1.6.0 |
 | A11Y-02 | For lav kontrast på hovedknappene | Universell utforming | Medium | Rettet i 1.6.0 |
 | PRIV-01 | Ingen personvernerklæring, sletting eller eksport | Personvern | Medium | Bekreftet |
-| OPS-02 | Ingen rutine for sikkerhetskopi og gjenoppretting | Produksjon | Medium | Potensiell |
+| OPS-02 | Ingen rutine for sikkerhetskopi og gjenoppretting | Produksjon | Medium | Delvis rettet i 1.7.0: rutinen står i `docs/sikkerhetskopi.md`. Planen i Supabase og kopien må sjekkes og tas i bruk. |
 | SEC-05 | Ingen Content Security Policy og ikke noe vern mot innramming | Sikkerhet | Low | Bekreftet |
 | SEC-06 | Tilgang gis med e-post: en forelder kan legge inn og fjerne hvem som helst | Tilgangskontroll | Low | Bekreftet i kode |
 | SEC-07 | Varsler med barnas data går i klartekst via ntfy.sh | Personvern | Low | Bekreftet i kode |
@@ -510,7 +510,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   - Ta i tillegg en ukentlig `pg_dump` til et privat sted. Det kan ikke være en offentlig Actions-artefakt.
   - Skriv en kort gjenopprettingsrutine i `docs/`.
 - **Arbeidsmengde:** S
-- **Status:** Potensiell svakhet. Oppsettet i Supabase kunne ikke verifiseres.
+- **Status:** Delvis rettet i 1.7.0. Rutinen for kopi og gjenoppretting står i `docs/sikkerhetskopi.md`. Oppsettet i Supabase kunne fortsatt ikke verifiseres, og kopien må tas i bruk.
 
 ### SEC-05 · Ingen Content Security Policy og ikke noe vern mot innramming
 
