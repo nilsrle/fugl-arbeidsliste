@@ -117,8 +117,9 @@ Bruk bildefilene, ikke en ny tegning. Begge er petrol med oransje nebb og gjenno
 | `icons/logo-liggende.png` | 557 x 120 | Toppen hos forelderen, 28 px høy på mobil og 34 px på nettbrett. Over overskriften i personvernerklæringen, 32 px |
 | `icons/logo-staende.png` | 480 x 410 | Innloggingen, 180 px bred på mobil og 220 px på nettbrett |
 
-- En logo som er en knapp, har navnet «KryssAv, si hei til fuglen» (`LOGO_LABEL`). Bildet inni har `alt=""`, så navnet ikke leses to ganger.
-- Innloggingen har `<h1 class="sr">KryssAv</h1>`, fordi navnet står i bildet.
+- Logoene er bilder, ikke knapper.
+- Logoen hos forelderen har `alt="KryssAv"`, fordi appens navn ikke står noe annet sted der.
+- Innloggingen har `<h1 class="sr">KryssAv</h1>`, fordi navnet står i bildet. Logoen der har `alt=""`, så navnet ikke leses to ganger.
 - Logoen i personvernerklæringen er pynt, med `alt=""`.
 - Barnets side har ingen logo. Der står fuglen ved hilsenen, så det ikke blir to fugler øverst.
 
@@ -139,7 +140,7 @@ Ikonene er sjekket i faktisk størrelse med sirkel (Android), avrundet firkant (
 
 ## Fuglen
 
-`birdMarkup` i `js/bird.js` tegner den samme fuglen som i logoen. Omrisset er sporet fra logoen i et felt på 200 x 140 og står i `BODY`. Øyet er krem, og glad fugl har en buet strek i stedet. Antrekkene (sløyfe på halen, lue, skjerf, krone og stjerner) er oransje med en mørkere oransje kant (`#C97F0A`). Reiret og flammen bruker de samme fargene. Fuglen i toppen og på Meg er pynt (`aria-hidden`) inni en knapp med navn.
+`birdMarkup` i `js/bird.js` tegner den samme fuglen som i logoen. Omrisset er sporet fra logoen i et felt på 200 x 140 og står i `BODY`. Øyet er krem, og glad fugl har en buet strek i stedet. Antrekkene (sløyfe på halen, lue, skjerf, krone og stjerner) er oransje med en mørkere oransje kant (`#C97F0A`). Reiret og flammen bruker de samme fargene. Fuglen i toppen og på Meg er pynt (`aria-hidden`) og ikke en knapp.
 
 ## Tilgjengelighet
 
@@ -160,4 +161,4 @@ Ikonene er sjekket i faktisk størrelse med sirkel (Android), avrundet firkant (
 
 ## Tester
 
-`js/render.test.js` sjekker at avkrysningen har riktig navn og `aria-pressed`, at den fullførte raden har klassen `checked`, at bare én oppgave er «Neste», at avkrysningen og detaljknappen er to knapper, at innsendt har haken uten knapp, tomme uker, «Denne uken» med det som gjenstår først, og at logoene har navn eller er pynt. `scripts/build-site.test.mjs` sjekker at merkefargene, skriften, `theme-color` og manifestet har verdiene i denne filen, at logoene kommer med når siden publiseres, og at service workeren lagrer dem.
+`js/render.test.js` sjekker at avkrysningen har riktig navn og `aria-pressed`, at den fullførte raden har klassen `checked`, at bare én oppgave er «Neste», at avkrysningen og detaljknappen er to knapper, at innsendt har haken uten knapp, tomme uker, «Denne uken» med det som gjenstår først, at logoene har navn eller er pynt, og at verken logoene eller fuglen er knapper. `scripts/build-site.test.mjs` sjekker at merkefargene, skriften, `theme-color` og manifestet har verdiene i denne filen, at logoene kommer med når siden publiseres, og at service workeren lagrer dem.

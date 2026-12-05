@@ -121,15 +121,6 @@ function celebrateOverlay(vm) {
     </div>`;
 }
 
-// Logoen er en knapp som får fuglen til å si hei. Navnet sier hva den er og hva den gjør.
-const LOGO_LABEL = "KryssAv, si hei til fuglen";
-
-function birdButton(kind, inner, hello, label = "Hei") {
-  const bubble = hello ? `<span class="speech" role="status">Du er en fugl!</span>` : "";
-  const mascot = kind === "mascot";
-  return `<button type="button" class="bird-hit${mascot ? " bird-hit-mascot" : ""}" data-action="bird-hello" aria-label="${e(label)}">${inner}${bubble}</button>`;
-}
-
 // Googles «G» slik Google selv tegner den på innloggingsknapper. Fargene skal ikke endres.
 const GOOGLE_G = `<svg class="google-g" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
   <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
@@ -141,7 +132,7 @@ const GOOGLE_G = `<svg class="google-g" viewBox="0 0 48 48" aria-hidden="true" f
 function loginView(vm) {
   return `
     <main class="login">
-      ${birdButton("logo", `<img class="login-logo" src="./icons/logo-staende.png" alt="" width="480" height="410">`, vm.birdHello === "logo", LOGO_LABEL)}
+      <img class="login-logo" src="./icons/logo-staende.png" alt="" width="480" height="410">
       <h1 class="sr">KryssAv</h1>
       ${loginIntro()}
       ${installBlock(vm)}
@@ -656,7 +647,7 @@ function childHeader(vm, mascot = true) {
   return `
     <header class="top compact">
       <div><h1>Hei, ${e(vm.child?.name || "du")}</h1></div>
-      ${mascot ? birdButton("mascot", birdMarkup(bird.current.id, vm.celebrate ? "happy" : "calm", true), vm.birdHello === "mascot") : ""}
+      ${mascot ? birdMarkup(bird.current.id, vm.celebrate ? "happy" : "calm", true) : ""}
     </header>
   `;
 }
@@ -879,7 +870,7 @@ function parentView(vm) {
   const side = perChild && vm.child;
   return `
     <header class="top app-bar">
-      ${birdButton("logo", `<img class="logo-wide" src="./icons/logo-liggende.png" alt="" width="557" height="120">`, vm.birdHello === "logo", LOGO_LABEL)}
+      <img class="logo-wide" src="./icons/logo-liggende.png" alt="KryssAv" width="557" height="120">
       <div class="who">
         <h1>${e(homeName(vm.state))}</h1>
         <p class="lede">Forelder${vm.memberName && !vm.memberName.includes("@") ? ` · ${e(vm.memberName)}` : ""}</p>

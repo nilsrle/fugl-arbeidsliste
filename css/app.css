@@ -117,74 +117,12 @@ h3 { font-size: var(--text-lg); }
 }
 .top.compact { margin-bottom: var(--space-2); }
 .top.compact h1 { font-size: var(--text-2xl); }
-.top .bird { width: 64px; }
+.top .bird { flex: none; width: 64px; margin-left: auto; }
 .app-bar { justify-content: space-between; }
 .app-bar .who { min-width: 0; text-align: right; }
 .app-bar h1 { font-size: var(--text-lg); line-height: 1.2; }
 .app-bar .lede { font-size: var(--text-xs); }
-.logo-wide { display: block; width: auto; height: 28px; }
-.bird-hit {
-  position: relative;
-  flex: none;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  line-height: 0;
-  border-radius: var(--radius-md);
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-/* Logoen er lav, men treffområdet er minst 44 px høyt. */
-.app-bar .bird-hit { padding: var(--space-2) 0; margin: calc(-1 * var(--space-2)) 0; }
-.bird-hit-mascot { margin-left: auto; }
-.speech {
-  position: absolute;
-  z-index: 6;
-  top: 50%;
-  left: calc(100% + 10px);
-  transform: translateY(-50%);
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 2px solid var(--color-primary);
-  border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3);
-  font-weight: var(--weight-bold);
-  white-space: nowrap;
-  line-height: 1.25;
-  box-shadow: var(--shadow-md);
-  pointer-events: none;
-}
-.speech::before {
-  content: "";
-  position: absolute;
-  left: -9px;
-  top: 50%;
-  transform: translateY(-50%);
-  border: 7px solid transparent;
-  border-left-width: 0;
-  border-right-color: var(--color-primary);
-}
-.bird-hit-mascot .speech { left: auto; right: calc(100% + 10px); }
-.bird-hit-mascot .speech::before {
-  left: auto;
-  right: -9px;
-  border-right-width: 0;
-  border-left-width: 7px;
-  border-right-color: transparent;
-  border-left-color: var(--color-primary);
-}
-.login .bird-hit { display: inline-block; margin: 0 auto var(--space-2); }
-.login .speech { top: auto; bottom: calc(100% + 2px); left: 50%; right: auto; transform: translateX(-50%); }
-.login .speech::before {
-  left: 50%;
-  right: auto;
-  top: auto;
-  bottom: -9px;
-  transform: translateX(-50%);
-  border: 7px solid transparent;
-  border-bottom-width: 0;
-  border-top-color: var(--color-primary);
-}
+.logo-wide { display: block; flex: none; width: auto; height: 28px; }
 
 /* Flater. Hvite kort samler det som hører sammen. Små opplysninger står rett på bakgrunnen. */
 .card, .login {

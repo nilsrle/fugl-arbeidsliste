@@ -75,7 +75,6 @@ function viewModel(state, overrides = {}) {
     memberName: EVIL,
     codeSent: true,
     pendingEmail: EVIL,
-    birdHello: null,
     missionDraft: { title: EVIL, problem: EVIL, solution: EVIL, priceKr: EVIL },
     install: { standalone: false, canPrompt: false, apple: true },
     ...overrides,
@@ -407,16 +406,21 @@ test("forelderen ser «Denne uken» med det som gjenstår først", () => {
   }
 });
 
-test("logoene har tilgjengelig navn der de er knapper, og er pynt ellers", () => {
+test("logoene og fuglen er bilder, ikke knapper, og ingen sier «Du er en fugl!»", () => {
   const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
   const quiet = { notice: "", error: "", dbWarning: "", missionDraft: null, codeSent: false, pendingEmail: "" };
   const login = renderApp(viewModel(state, { ...quiet, authView: "login" }));
-  assert.ok(login.includes('aria-label="KryssAv, si hei til fuglen"><img class="login-logo" src="./icons/logo-staende.png" alt=""'));
+  assert.ok(login.includes('<img class="login-logo" src="./icons/logo-staende.png" alt=""'), "Navnet står i overskriften, så logoen er pynt");
   assert.ok(login.includes('<h1 class="sr">KryssAv</h1>'));
   const parent = renderApp(viewModel(state, { ...quiet }));
-  assert.ok(parent.includes('aria-label="KryssAv, si hei til fuglen"><img class="logo-wide" src="./icons/logo-liggende.png" alt=""'));
+  assert.ok(parent.includes('<img class="logo-wide" src="./icons/logo-liggende.png" alt="KryssAv"'), "Appens navn står bare i logoen");
   assert.ok(parent.includes("<h1>Familie</h1>"));
   const child = renderApp(viewModel(state, { ...quiet, role: "child" }));
   assert.ok(!child.includes("logo-"), "Barnet har fuglen ved hilsenen, ikke en logo i tillegg");
-  assert.ok(child.includes('<svg class="bird calm" viewBox="0 0 220 200" aria-hidden="true">'), "Fuglen i toppen er pynt inni en knapp med navn");
+  assert.ok(child.includes('<svg class="bird calm" viewBox="0 0 220 200" aria-hidden="true">'), "Fuglen i toppen er pynt");
+  for (const html of [login, parent, child]) {
+    assert.ok(!html.includes("Du er en fugl"));
+    assert.ok(!html.includes("bird-hello"));
+    assert.ok(!html.includes("bird-hit"));
+  }
 });
