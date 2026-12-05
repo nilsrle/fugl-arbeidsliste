@@ -1452,6 +1452,38 @@ export function stats(state, childId = null) {
   };
 }
 
+// «Det jeg har fått til» på barnets Meg: ukene der noe er godkjent, nyeste først. Beløpet er
+// utbetalingene for uken, med bonus. Takken er fra forelderen. whole betyr at uken telte for uker på rad.
+export const WEEKS_SHOWN = 8;
+
+export function weeksAchieved(state, childId = null) {
+  const byPeriod = new Map();
+  for (const payout of state.payouts || []) {
+    if (childId && payout.childId !== childId) continue;
+    if (!byPeriod.has(payout.periodId)) byPeriod.set(payout.periodId, []);
+    byPeriod.get(payout.periodId).push(payout);
+  }
+  const sum = (items, key) => items.reduce((total, item) => total + (Number(item[key]) || 0), 0);
+  return [...byPeriod.entries()]
+    .map(([periodId, payouts]) => {
+      const period = state.periods?.[periodId] || null;
+      const weekItems = state.instances.filter((item) => item.periodId === periodId);
+      const approved = weekItems.filter((item) => item.status === "approved");
+      return {
+        periodId,
+        period,
+        titles: approved.map((item) => occurrenceLabel(item, weekItems, state.chores)),
+        count: approved.length,
+        amountKr: sum(payouts, "amountKr"),
+        bonusKr: sum(payouts, "bonusKr"),
+        paid: payouts.every((item) => item.paid),
+        thanks: payouts.map((item) => item.thanks).filter(Boolean),
+        whole: period ? periodQualifies(state, period) : false,
+      };
+    })
+    .sort((a, b) => String(b.period?.start || "").localeCompare(String(a.period?.start || "")) || b.periodId.localeCompare(a.periodId));
+}
+
 // Etter så mange dager uten betaling viser «Å betale» hvor lenge utbetalingen har ventet.
 export const PAY_LATE_DAYS = 3;
 

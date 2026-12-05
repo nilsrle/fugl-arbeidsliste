@@ -25,6 +25,8 @@ import {
   approvePending,
   PAY_LATE_DAYS,
   unpaidDays,
+  WEEKS_SHOWN,
+  weeksAchieved,
   approvalPreview,
   birdProgress,
   blankState,
@@ -36,6 +38,7 @@ import {
   isAppleTouch,
   isHere,
   markReminded,
+  markPaid,
   materialize,
   nextPeriodStart,
   occurrenceLabel,
@@ -1174,4 +1177,25 @@ test("dager uten betaling regnes i norsk tid fra godkjenningen", () => {
   assert.equal(unpaidDays({ createdAt: "2026-12-15T08:00:00Z", paid: false }, "2026-12-15"), 0);
   assert.equal(unpaidDays({ createdAt: "2026-12-11T08:00:00Z", paid: true }, "2026-12-15"), null);
   assert.equal(unpaidDays({ createdAt: "ikke en dato", paid: false }, "2026-12-15"), null);
+});
+
+test("«Det jeg har fått til» viser hver uke som er godkjent, med oppgavene, beløpet og takken", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  const period = state.periods["fugl_2026-12-11"];
+  const week = state.instances.filter((item) => item.periodId === period.id);
+  toggleInstance(state, week[0].id);
+  toggleInstance(state, week[1].id);
+  submitWeek(state, period.id, "2026-12-15");
+  const approved = approvePending(state, period.id, "2026-12-15", "2026-12-15T18:00:00Z", "Godt jobbet!");
+  const [first] = weeksAchieved(state, "fugl");
+  assert.equal(first.periodId, period.id);
+  assert.equal(first.count, 2);
+  assert.equal(first.titles.length, 2);
+  assert.equal(first.amountKr, approved.payout.amountKr);
+  assert.deepEqual(first.thanks, ["Godt jobbet!"]);
+  assert.equal(first.paid, false);
+  markPaid(state, approved.payout.id);
+  assert.equal(weeksAchieved(state, "fugl")[0].paid, true);
+  assert.deepEqual(weeksAchieved(state, "ola"), []);
+  assert.equal(WEEKS_SHOWN, 8);
 });

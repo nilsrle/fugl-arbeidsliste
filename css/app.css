@@ -666,3 +666,9 @@ button.kid-card.on { border-color: var(--ink); }
 .privacy summary { font-weight: 800; cursor: pointer; }
 .privacy ul { margin: 8px 0; padding-left: 20px; }
 .privacy li { margin: 4px 0; }
+
+/* «Det jeg har fått til» på barnets Meg. */
+.done-list li { align-items: flex-start; border-top: 1px solid #f3e6d8; padding-top: 8px; }
+.done-list li:first-child { border-top: 0; padding-top: 0; }
+.done-list .pills { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.done-list .thanks-line { font-style: italic; }

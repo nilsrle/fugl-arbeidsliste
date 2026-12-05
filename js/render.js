@@ -21,6 +21,8 @@ import {
   occurrenceLabel,
   PAY_LATE_DAYS,
   unpaidDays,
+  WEEKS_SHOWN,
+  weeksAchieved,
   adultsOf,
   approvalPreview,
   homeName,
@@ -376,7 +378,7 @@ function childMine(vm) {
       ${nestMarkup(coinCount(wallet.earned))}
       <p class="tiny">${wallet.earned ? `Reiret fylles med en mynt for hver 100 kr du har tjent. Du har tjent ${e(formatKr(wallet.earned))} til sammen.` : "Reiret fylles med mynter når du tjener penger. Den første kommer når en uke er godkjent."}</p>
     </section>
-    ${payoutList(vm.state, wallet.payouts)}
+    ${achievedList(vm.state, child?.id)}
     ${weekRules(vm, current, unchecked, failed, streak)}
     ${vm.role === "parent" ? "" : reminderCard(state, child)}
     ${aboutMe(vm)}
@@ -404,19 +406,29 @@ function walletCard(wallet, title) {
 }
 
 // Barnets liste over utbetalinger, nyeste først.
-const PAYOUTS_SHOWN = 10;
-function payoutList(state, payouts) {
-  if (!payouts.length) return "";
+// «Det jeg har fått til»: én linje per uke der noe er godkjent, med oppgavene, beløpet og takken.
+function achievedList(state, childId) {
+  const weeks = weeksAchieved(state, childId);
+  if (!weeks.length) return "";
   return `
     <section class="card">
-      <h3>Utbetalinger</h3>
-      <ul class="pay-list">
-        ${payouts.slice(0, PAYOUTS_SHOWN).map((payout) => {
-          const period = state.periods[payout.periodId];
-          return `<li><span><strong>${e(formatKr(payout.amountKr))}</strong><span class="tiny">${period ? e(formatRange(period.start, period.end)) : ""}${payout.bonusKr ? ` · med bonus ${e(formatKr(payout.bonusKr))}` : ""}</span></span><span class="pill ${payout.paid ? "green" : "wait"}">${payout.paid ? "Betalt" : "Ikke betalt"}</span></li>`;
-        }).join("")}
+      <h3>Det jeg har fått til</h3>
+      <ul class="pay-list done-list">
+        ${weeks.slice(0, WEEKS_SHOWN).map((week) => `
+          <li>
+            <span>
+              <strong>${week.period ? e(formatRange(week.period.start, week.period.end)) : "Uke"}</strong>
+              <span class="tiny">${week.count === 1 ? "1 oppgave" : `${e(week.count)} oppgaver`} · ${e(formatKr(week.amountKr))}${week.bonusKr ? `, med bonus ${e(formatKr(week.bonusKr))}` : ""}</span>
+              ${week.titles.length ? `<span class="tiny">${e(week.titles.join(", "))}</span>` : ""}
+              ${week.thanks.map((text) => `<span class="tiny thanks-line">«${e(text)}»</span>`).join("")}
+            </span>
+            <span class="pills">
+              ${week.whole ? `<span class="pill green">Hel uke</span>` : ""}
+              <span class="pill ${week.paid ? "green" : "wait"}">${week.paid ? "Betalt" : "Ikke betalt"}</span>
+            </span>
+          </li>`).join("")}
       </ul>
-      ${payouts.length > PAYOUTS_SHOWN ? `<p class="tiny">Viser de ${PAYOUTS_SHOWN} siste.</p>` : ""}
+      ${weeks.length > WEEKS_SHOWN ? `<p class="tiny">Viser de ${WEEKS_SHOWN} siste ukene.</p>` : ""}
     </section>`;
 }
 

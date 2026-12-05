@@ -98,6 +98,7 @@ test("fritekst blir tekst på alle skjermene til barnet", () => {
     const html = renderApp(viewModel(state, { role: "child", tab, expandedId: week[3].id }));
     assertSafe(html, `barn, ${tab}`);
     assert.ok(html.includes(escapeHtml(EVIL)), `barn, ${tab}: teksten vises`);
+    if (tab === "meg") assert.ok(html.includes("Det jeg har fått til") && html.includes(`«${escapeHtml(EVIL)}»`), "takken står i historikken");
   }
   const celebrate = renderApp(viewModel(state, { role: "child", celebrate: { title: EVIL, text: EVIL, quote: EVIL } }));
   assertSafe(celebrate, "feiringen");
