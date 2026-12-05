@@ -23,7 +23,10 @@ import {
   pickChore,
   removeAdult,
   planFor,
+  endGoal,
   proposeMission,
+  setGoal,
+  validateGoal,
   rejectMission,
   reorderChore,
   reorderDuty,
@@ -340,6 +343,38 @@ async function commit(work, after = null, save = null) {
 }
 
 // Lagrer tekst som en fil via en midlertidig lenke.
+async function copyAmount(amount) {
+  try {
+    await navigator.clipboard.writeText(String(amount));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Åpner Vipps-appen. Forlater ikke siden telefonen innen litt over to sekunder, åpnet Vipps seg ikke,
+// for eksempel på en PC eller en telefon uten Vipps. Da sier appen det i stedet for å late som.
+const VIPPS_APP = "vipps://";
+function openVipps(amount) {
+  let left = false;
+  const away = () => {
+    left = true;
+  };
+  document.addEventListener("visibilitychange", away);
+  window.addEventListener("pagehide", away);
+  window.addEventListener("blur", away);
+  setTimeout(() => {
+    document.removeEventListener("visibilitychange", away);
+    window.removeEventListener("pagehide", away);
+    window.removeEventListener("blur", away);
+    if (left || document.visibilityState !== "visible") return;
+    ui.notice = "";
+    ui.error = `Vipps åpnet seg ikke på denne enheten. Beløpet er ${formatKr(amount)}. Betal i Vipps eller nettbanken, og trykk «Marker som betalt» etterpå.`;
+    render();
+  }, 2500);
+  window.location.href = VIPPS_APP;
+}
+
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");
@@ -435,7 +470,7 @@ async function boot() {
 
 // Sanntid bare for familien som er åpen, og bare for tabellene appen viser.
 // E-postlisten og medlemskapene er ikke med: slettinger der filtreres ikke av RLS.
-const LIVE_TABLES = ["families", "adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "missions"];
+const LIVE_TABLES = ["families", "adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "missions", "goals"];
 let liveChannel = null;
 let liveFamily = null;
 
@@ -1008,6 +1043,20 @@ async function onAction(button) {
     await sendBackItems(button.dataset.period, [button.dataset.id], note);
     return;
   }
+  // Et nådd mål avsluttes uten spørsmål, så barnet kan lage et nytt. Ellers spør appen først.
+  if (action === "end-goal") {
+    if (ui.preview) return;
+    const child = activeChild();
+    if (!child) return;
+    const reached = button.dataset.reached === "1";
+    if (!reached && !confirm("Avslutte sparemålet? Det du har tjent, teller ikke mot et nytt mål.")) return;
+    await commit(async () => {
+      if (cloudChild()) await childDo("end_goal");
+      else if (!changed(endGoal(state, child.id))) return false;
+      ui.notice = reached ? "Godt jobbet! Lag et nytt mål når du vil." : "Sparemålet er avsluttet.";
+    });
+    return;
+  }
   if (action === "withdraw-mission") {
     if (!confirm("Trekke tilbake anbudet?")) return;
     await commit(async () => {
@@ -1103,16 +1152,28 @@ async function onAction(button) {
   }
   // Bare tallet kopieres, så det kan limes rett inn i Vipps eller nettbanken.
   if (action === "copy-amount") {
-    const amount = String(Math.round(Number(button.dataset.amount) || 0));
-    try {
-      await navigator.clipboard.writeText(amount);
+    const amount = Math.round(Number(button.dataset.amount) || 0);
+    if (await copyAmount(amount)) {
       ui.error = "";
-      ui.notice = `${formatKr(Number(amount))} er kopiert. Lim inn beløpet i Vipps eller nettbanken, og trykk «Marker som betalt» etterpå.`;
-    } catch {
+      ui.notice = `${formatKr(amount)} er kopiert. Lim inn beløpet i Vipps eller nettbanken, og trykk «Marker som betalt» etterpå.`;
+    } else {
       ui.notice = "";
-      ui.error = `Kunne ikke kopiere. Beløpet er ${formatKr(Number(amount))}.`;
+      ui.error = `Kunne ikke kopiere. Beløpet er ${formatKr(amount)}.`;
     }
     render();
+    return;
+  }
+  // Vipps har ingen lenke som fyller inn mottaker og beløp for en privat overføring.
+  // Beløpet kopieres, og Vipps-appen åpnes. Barnets telefonnummer lagres ikke.
+  if (action === "open-vipps") {
+    const amount = Math.round(Number(button.dataset.amount) || 0);
+    const copied = await copyAmount(amount);
+    ui.error = "";
+    ui.notice = copied
+      ? `${formatKr(amount)} er kopiert. Velg mottakeren i Vipps og lim inn beløpet. Trykk «Marker som betalt» når du er tilbake.`
+      : `Beløpet er ${formatKr(amount)}. Velg mottakeren i Vipps og skriv inn beløpet. Trykk «Marker som betalt» når du er tilbake.`;
+    render();
+    openVipps(amount);
     return;
   }
   if (action === "save-reminder" || action === "clear-reminder") {
@@ -1341,6 +1402,27 @@ async function onSubmit(form) {
         body: `${title}: ${formatKr(priceKr)}\n\nProblemet: ${problem}\nLøsningen: ${solution}\n\nSvar under Godkjenn.`,
         tags: "bulb",
       });
+    });
+    return;
+  }
+  if (kind === "set-goal") {
+    if (ui.preview) {
+      ui.notice = "Dette er bare en forhåndsvisning. Ingenting lagres.";
+      render();
+      return;
+    }
+    const child = activeChild();
+    if (!child) return;
+    const input = { title: form.querySelector('[name="title"]').value, targetKr: form.querySelector('[name="target"]').value };
+    await commit(async () => {
+      const checked = validateGoal(input);
+      if (!changed(checked)) return false;
+      if (cloudChild()) {
+        await childDo("set_goal", { title: checked.goal.title, target_kr: checked.goal.targetKr });
+      } else if (!changed(setGoal(state, child.id, input))) {
+        return false;
+      }
+      ui.notice = `Sparemålet er lagret: ${checked.goal.title}, ${formatKr(checked.goal.targetKr)}.`;
     });
     return;
   }

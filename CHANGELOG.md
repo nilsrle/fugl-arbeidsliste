@@ -1,5 +1,31 @@
 # Endringslogg
 
+## 1.8.0 – 2026-12-05
+
+Sparemål for barnet (P-12), og resten av betalingshjelpen: en knapp som åpner Vipps, og en påminnelse til den som skal betale (P-13).
+
+Sparemål:
+
+- Under Meg kan barnet lage ett sparemål om gangen: hva det sparer til, og hva det koster. Stolpen fylles med det barnet har tjent siden målet ble satt. Det er alt som er godkjent fra da av, med bonus, betalt eller ikke. Det som var tjent før, teller ikke. Brukeren bestemte regelen: «det som er tjent siden målet ble satt».
+- Barnet kan endre navnet og beløpet under «Endre målet». Da teller det fortsatt fra da målet ble satt. Når målet er nådd, står «Nådd!» og «Lag et nytt mål». Et nytt mål starter på null. Barnet kan også avslutte et mål før det er nådd. Appen spør først.
+- Foreldrene ser barnets mål under Penger, men kan ikke endre det. Søsken ser ikke hverandres mål.
+- Ny tabell `goals` med RLS. Barnet lager og endrer målet med `child_action` (`set_goal` og `end_goal`). Ingen skriver i tabellen direkte. En unik indeks gir høyst ett aktivt mål per barn. Målene er med i sanntid, i nedlastingen, i «Hva appen lagrer» og i «Dette vet appen om meg».
+- Mangler tabellen fordi `schema.sql` ikke er kjørt, virker resten av appen. Foreldrene får den gule stripen.
+
+Betaling:
+
+- Hver rad under «Å betale» har fått «Åpne Vipps». Den kopierer beløpet og åpner Vipps-appen. Mottakeren velger du i Vipps. Vipps har ingen dokumentert lenke som fyller inn mottaker og beløp for en privat overføring, og barnets telefonnummer skal ikke lagres for dette. Åpner ikke Vipps seg, for eksempel på en PC, sier appen fra og viser beløpet.
+- «Ubetalt i N dager» vises nå fra dagen etter godkjenningen, med «Ubetalt i 1 dag» første dag. Før kom den etter tre dager.
+- Den som skal betale, får en påminnelse dagen etter en godkjenning som ikke er markert som betalt. Brukeren bestemte «påminnelse etter 1 dag». Den kommer på familiens tid for påminnelser (standard klokken 18), hvilken som helst ukedag, og bare én gang per utbetaling. Har flere barn noe til gode, står alt i én melding, for eksempel «Fugl venter på 140 kr og Ola på 90 kr». Den går bare til den voksne som skal betale, og bare hvis den voksne har et emne.
+- Ny tabell `pay_reminders` husker hvilke utbetalinger som har fått påminnelse. Bare påminnelsen i GitHub Actions bruker den. `service_role` får lese `payouts` og `pay_reminders` og skrive i `pay_reminders`. Ingen innlogget bruker kan lese eller skrive den.
+- Påminnelsen om betaling følger samme regel når oppdraget kjøres manuelt. Kan den ikke lese tabellene fordi `schema.sql` ikke er kjørt, skriver loggen et gult varsel, og barna får påminnelsen som før.
+
+Ellers:
+
+- Nye tester i `js/logic.test.js` (`payerReminders`, `goalProgress`, `setGoal`, `endGoal`, `validateGoal`), `js/render.test.js` (Vipps-knappen, «Ubetalt i 1 dag», sparemålet på Meg og Penger, og sparemålet med tekst som prøver å bli HTML), `js/storage.test.js` (sparemål fra databasen, telefonen og i eksporten, og at forelderen aldri skriver dem), `supabase/test/08-godkjenning.sql` (`pay_reminders`) og ny `supabase/test/09-sparemal.sql`.
+- Hurtigbufferen er `fugl-v20`, og skriptene hentes som `?v=20`.
+- `schema.sql` må kjøres på nytt i Supabase → SQL Editor, helst før denne versjonen publiseres. Filen virker også med 1.7.0.
+
 ## 1.7.0 – 2026-12-05
 
 Godkjenningen lagres samlet i databasen, og forelderens lagring overskriver ikke lenger barnets avhuking (P-03, DATA-02, DATA-01).

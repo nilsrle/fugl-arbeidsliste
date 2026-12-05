@@ -36,7 +36,7 @@ Et bilde som er valgt i appen, ligger i selve raden (`instruction_image`), så d
 
 ## Raskere kopi av det viktigste
 
-Mangler du CLI-en, kan du i Supabase → Table Editor laste ned hver tabell som CSV. De viktigste er `payouts`, `periods`, `chore_instances`, `chores`, `children`, `adults`, `families` og `allowed_emails`. En slik kopi er lettere å lese, men vanskeligere å legge tilbake.
+Mangler du CLI-en, kan du i Supabase → Table Editor laste ned hver tabell som CSV. De viktigste er `payouts`, `periods`, `chore_instances`, `chores`, `children`, `adults`, `families`, `allowed_emails` og `goals`. En slik kopi er lettere å lese, men vanskeligere å legge tilbake.
 
 ## Gjenoppretting
 

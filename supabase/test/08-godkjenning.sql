@@ -134,3 +134,37 @@ reset role;
 select test.logout();
 select test.ok((select amount_kr = 30 and bonus_kr = 0 and payer = 'mor' and thanks is null
   from public.payouts where id = 'pay-mia_2026-01-05-b1'), 'Den andre utbetalingen har ingen bonus og ingen takk');
+
+-- Påminnelsen om betaling (fra 1.8.0): service-nøkkelen leser utbetalingene og skriver i sin egen logg.
+set role service_role;
+select test.login(null, 'service_role');
+select test.ok((select count(*) from public.payouts where family_id = 'f-5' and not paid) = 2,
+  'Service-nøkkelen ser utbetalingene som ikke er betalt');
+insert into public.pay_reminders (payout_id, family_id) values
+  ('pay-mia_2026-01-05-a1', 'f-5'),
+  ('pay-mia_2026-01-05-b1', 'f-5');
+insert into public.pay_reminders (payout_id, family_id) values ('pay-mia_2026-01-05-a1', 'f-5') on conflict do nothing;
+select test.ok((select count(*) from public.pay_reminders where family_id = 'f-5') = 2,
+  'Service-nøkkelen skriver i loggen for betaling, én rad per utbetaling');
+select test.throws($$delete from public.pay_reminders$$, 'Service-nøkkelen sletter i loggen for betaling');
+select test.throws($$update public.payouts set paid = true$$, 'Service-nøkkelen endrer en utbetaling');
+reset role;
+select test.logout();
+
+-- Ingen innlogget leser loggen. Sletter en forelder utbetalingen, forsvinner raden i loggen.
+set role authenticated;
+select test.login('aaaaaaaa-0000-0000-0000-000000000005');
+select test.throws($$select * from public.pay_reminders$$, 'Forelderen leser loggen for betaling');
+select test.throws($$insert into public.pay_reminders (payout_id, family_id) values ('pay-mia_2026-01-05-a1', 'f-5')$$,
+  'Forelderen skriver i loggen for betaling');
+delete from public.payouts where id = 'pay-mia_2026-01-05-b1';
+reset role;
+select test.logout();
+select test.ok(not exists (select 1 from public.pay_reminders where payout_id = 'pay-mia_2026-01-05-b1'),
+  'Raden i loggen forsvant med utbetalingen');
+
+set role anon;
+select test.login(null, 'anon');
+select test.throws($$select * from public.pay_reminders$$, 'anon leser loggen for betaling');
+reset role;
+select test.logout();

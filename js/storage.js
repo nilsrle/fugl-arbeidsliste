@@ -3,6 +3,7 @@ import {
   choreFromRow,
   dutyFromRow,
   emailFromRow,
+  goalFromRow,
   instanceFromRow,
   missionFromRow,
   payoutFromRow,
@@ -145,6 +146,16 @@ export function hydrate(raw) {
       instance_id: item.instanceId || item.instance_id || null,
       created_at: item.createdAt || item.created_at || null,
       decided_at: item.decidedAt || item.decided_at || null,
+    }));
+  state.goals = asArray(parsed.goals, [])
+    .filter((item) => item && item.id && (item.childId || item.child_id))
+    .map((item) => goalFromRow({
+      id: item.id,
+      child_id: item.childId || item.child_id,
+      title: item.title || "",
+      target_kr: item.targetKr ?? item.target_kr ?? 0,
+      started_at: item.startedAt || item.started_at || null,
+      ended_at: item.endedAt || item.ended_at || null,
     }));
   return state;
 }
@@ -347,7 +358,7 @@ export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjone
 
 // Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
 // schema.sql. js/storage.test.js sjekker at de er like.
-export const DB_VERSION = "1.7.0";
+export const DB_VERSION = "1.8.0";
 
 // Versjonen i databasen. "" betyr at tabellen mangler (eldre enn 1.7.0). null betyr at den ikke kunne leses.
 export async function schemaVersion(client) {
@@ -413,7 +424,7 @@ export async function selectAll(client, table, order, familyId = null) {
 // Leser familien som er åpen. Familiens rad i public.families har påminnelsen og emnene.
 export async function loadCloud(client, familyId) {
   if (!familyId) throw new Error(OUTDATED_DATABASE);
-  const [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions] = await Promise.all([
+  const [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions, goals] = await Promise.all([
     client.from("families").select("*").eq("id", familyId).maybeSingle(),
     selectAll(client, "adults", ["position", "id"], familyId),
     selectAll(client, "children", ["position", "id"], familyId),
@@ -426,8 +437,12 @@ export async function loadCloud(client, familyId) {
     selectAll(client, "reminder_log", ["child_id", "day"], familyId),
     selectAll(client, "allowed_emails", ["email"], familyId),
     selectAll(client, "missions", ["id"], familyId),
+    selectAll(client, "goals", ["id"], familyId),
   ]);
-  for (const result of [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions]) {
+  // Sparemålene kom i 1.8.0. Mangler tabellen, virker resten av appen, og foreldrene får beskjed om
+  // å kjøre schema.sql (databaseWarning).
+  if (goals.error && outdatedDatabase(goals.error)) Object.assign(goals, { data: [], error: null });
+  for (const result of [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions, goals]) {
     if (result.error && outdatedDatabase(result.error)) throw new Error(OUTDATED_DATABASE);
     if (result.error) throw result.error;
   }
@@ -448,6 +463,7 @@ export async function loadCloud(client, familyId) {
     reminders: reminders.data,
     emails: emails.data,
     missions: missions.data,
+    goals: goals.data,
   });
 }
 

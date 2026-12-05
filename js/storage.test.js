@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveMission, approvePending, blankState, counterMission, deleteChore, materialize, proposeMission, removeAdult, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
+import { approveMission, approvePending, blankState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
 import { EXPORT_FORMAT, exportFamily, payoutsCsv, stateFromTables, tablesFromState } from "./map.js";
 import { readFileSync } from "node:fs";
 import { DB_VERSION, approveCloud, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, olderVersion, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaVersion, selectAll } from "./storage.js";
@@ -172,10 +172,11 @@ test("versjonen i databasen er den samme som appen trenger, og en eldre gir besk
   assert.equal(olderVersion("1.7.0", "1.7.0"), false);
   assert.equal(olderVersion("1.10.0", "1.7.0"), false);
   assert.equal(olderVersion("2.0", "1.7.0"), false);
-  assert.equal(databaseWarning("1.7.0"), "");
   assert.equal(databaseWarning("1.8.0"), "");
+  assert.equal(databaseWarning("1.9.0"), "");
   assert.equal(databaseWarning(null), "");
-  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.7\.0.*schema\.sql/);
+  assert.match(databaseWarning("1.7.0"), /på versjon 1\.7\.0.*trenger 1\.8\.0.*schema\.sql/);
+  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.8\.0/);
   assert.match(databaseWarning(""), /eldre enn 1\.7\.0/);
 
   const answer = (result) => ({ from: () => ({ select: () => ({ limit: async () => result }) }) });
@@ -347,7 +348,7 @@ test("loadCloud leser bare familien som er åpen", async () => {
   assert.equal(state.settings.autoSubmit, true);
   assert.deepEqual(state.adults.map((adult) => [adult.id, adult.name, adult.ntfyTopic]), [["nils", "Nils", "n"], ["mor", "Mamma", "m"]]);
   assert.deepEqual(filters.find((item) => item.table === "families"), { table: "families", column: "id", value: "f-1" });
-  for (const table of ["adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "reminder_log", "allowed_emails", "missions"]) {
+  for (const table of ["adults", "children", "chores", "duties", "periods", "chore_instances", "payouts", "duty_checks", "reminder_log", "allowed_emails", "missions", "goals"]) {
     assert.deepEqual(filters.find((item) => item.table === table), { table, column: "family_id", value: "f-1" }, table);
   }
   await assert.rejects(() => loadCloud(client, null), /schema\.sql/);
@@ -522,6 +523,45 @@ test("egne oppdrag kommer likt tilbake fra databasen og fra telefonen", () => {
   const phone = hydrate(JSON.parse(JSON.stringify(state)));
   assert.deepEqual(phone.missions, state.missions);
   assert.deepEqual(phone.instances, state.instances);
+});
+
+test("sparemål kommer likt tilbake fra databasen og fra telefonen, og forelderen skriver dem aldri", async () => {
+  const state = familyState();
+  setGoal(state, "fugl", { title: "Sykkel", targetKr: 500 }, "2026-12-01T10:00:00Z");
+  endGoal(state, "fugl", "2026-12-02T10:00:00Z");
+  setGoal(state, "fugl", { title: "Fotball", targetKr: 300 }, "2026-12-02T11:00:00Z");
+  const tables = tablesFromState(state);
+  assert.deepEqual(tables.goals.map((row) => [row.title, row.target_kr, row.family_id, row.ended_at]),
+    [["Sykkel", 500, "f-1", "2026-12-02T10:00:00Z"], ["Fotball", 300, "f-1", null]]);
+  assert.deepEqual(stateFromTables(tables).goals, state.goals);
+  assert.deepEqual(hydrate(JSON.parse(JSON.stringify(state))).goals, state.goals);
+  assert.deepEqual(hydrate({}).goals, []);
+  assert.ok(exportFamily(state, "2026-12-05T10:00:00Z").tables.goals.length === 2);
+  // Barnet lager målene med child_action. Lagringen til forelderen tar dem ikke med.
+  assert.equal("goals" in planCloudSave(null, state), false);
+  const writes = [];
+  await saveCloud(clientWithDeletes({ writes }), familyState(), state);
+  assert.ok(!writes.some((write) => write.table === "goals"));
+});
+
+test("mangler tabellen for sparemål, lastes resten av familien likevel", async () => {
+  const client = {
+    from(table) {
+      const query = {
+        select: () => query,
+        order: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: { id: "f-1", name: "Familie" }, error: null }),
+        range: async () => (table === "goals"
+          ? { data: null, error: { code: "PGRST205", message: "Could not find the table 'public.goals' in the schema cache" }, count: null }
+          : { data: [], error: null, count: 0 }),
+      };
+      return query;
+    },
+  };
+  const state = await loadCloud(client, "f-1");
+  assert.deepEqual(state.goals, []);
+  assert.equal(state.familyName, "Familie");
 });
 
 test("et oppdrag lagres før oppgaven som peker på det", async () => {

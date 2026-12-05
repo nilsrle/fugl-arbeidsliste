@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approvePending, blankState, childrenOf, materialize, proposeMission, submitWeek, toggleInstance } from "./logic.js";
+import { approvePending, blankState, childrenOf, materialize, proposeMission, setGoal, submitWeek, toggleInstance } from "./logic.js";
 import { escapeHtml, renderApp } from "./render.js";
 
 // Fritekst fra databasen kan inneholde hva som helst en forelder eller et barn har skrevet.
@@ -45,6 +45,8 @@ function evilState() {
   }
   for (const mission of state.missions) Object.assign(mission, { title: EVIL, problem: EVIL, solution: EVIL, parentNote: EVIL });
   state.allowedEmails = [{ email: EVIL, role: "parent", displayName: EVIL, childId: null }];
+  assert.equal(setGoal(state, "fugl", { title: "Sykkel", targetKr: 500 }, `${DAY}T08:00:00Z`).ok, true);
+  state.goals[0].title = EVIL;
   period.feedback = EVIL;
   return { state, period, week };
 }
@@ -122,7 +124,7 @@ test("fritekst blir tekst på alle skjermene til forelderen", () => {
   assertSafe(renderApp(viewModel(state, { preview: true })), "forhåndsvisning");
 });
 
-test("«Å betale» har «Kopier beløp» og viser hvor lenge en utbetaling har ventet", () => {
+test("«Å betale» har «Kopier beløp» og «Åpne Vipps» og viser hvor lenge en utbetaling har ventet", () => {
   const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
   const period = Object.values(state.periods).find((item) => item.start <= DAY && item.end >= DAY);
   const week = state.instances.filter((item) => item.periodId === period.id);
@@ -132,8 +134,11 @@ test("«Å betale» har «Kopier beløp» og viser hvor lenge en utbetaling har 
   const html = renderApp(viewModel(state, { tab: "godkjenning", notice: "", error: "", dbWarning: "" }));
   const kr = state.payouts[0].amountKr;
   assert.ok(html.includes(`data-action="copy-amount" data-amount="${kr}"`));
+  assert.ok(html.includes(`data-action="open-vipps" data-amount="${kr}"`));
   assert.ok(html.includes("Ubetalt i 5 dager"));
-  const fresh = renderApp(viewModel(state, { tab: "godkjenning", today: "2026-12-11", notice: "", error: "", dbWarning: "" }));
+  const next = renderApp(viewModel(state, { tab: "godkjenning", today: "2026-12-11", notice: "", error: "", dbWarning: "" }));
+  assert.ok(next.includes("Ubetalt i 1 dag<"));
+  const fresh = renderApp(viewModel(state, { tab: "godkjenning", today: "2026-12-10", notice: "", error: "", dbWarning: "" }));
   assert.ok(!fresh.includes("Ubetalt i"));
 });
 
@@ -153,4 +158,33 @@ test("innlogging og avvist konto viser e-post og feil som tekst", () => {
   assertSafe(renderApp(viewModel(state, { authView: "login" })), "innlogging");
   assertSafe(renderApp(viewModel(state, { authView: "denied" })), "avvist");
   assertSafe(renderApp(viewModel(state, { mode: "local", role: "child" })), "prøvemodus");
+});
+
+test("barnet lager et sparemål på Meg og ser fremdriften, og forelderen ser det under Penger", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const quiet = { notice: "", error: "", dbWarning: "" };
+  const empty = renderApp(viewModel(state, { role: "child", tab: "meg", ...quiet }));
+  assert.ok(empty.includes('data-form="set-goal"') && empty.includes("Lag sparemål"));
+  assert.ok(!renderApp(viewModel(state, { tab: "penger", ...quiet })).includes("Sparemål:"));
+
+  setGoal(state, "fugl", { title: "Sykkel", targetKr: 500 }, "2026-12-01T08:00:00Z");
+  state.payouts.push({ id: "p-1", childId: "fugl", periodId: "x", amountKr: 120, bonusKr: 0, choreKr: 120, payer: "nils", detail: [], paid: false, createdAt: "2026-12-10T08:00:00Z" });
+  const child = renderApp(viewModel(state, { role: "child", tab: "meg", ...quiet }));
+  assert.ok(child.includes("<h3>Sykkel</h3>"));
+  assert.ok(child.includes('<progress max="500" value="120"'));
+  assert.ok(child.includes("380 kr igjen"));
+  assert.ok(child.includes("Endre målet") && child.includes('data-action="end-goal"'));
+  assert.ok(!child.includes("Lag et nytt mål"));
+  const parent = renderApp(viewModel(state, { tab: "penger", ...quiet }));
+  assert.ok(parent.includes("Sparemål: Sykkel"));
+  assert.ok(!parent.includes('data-form="set-goal"'));
+
+  state.payouts[0].amountKr = 600;
+  const reached = renderApp(viewModel(state, { role: "child", tab: "meg", ...quiet }));
+  assert.ok(reached.includes("Nådd!"));
+  assert.ok(reached.includes('<progress max="500" value="500"'));
+  assert.ok(reached.includes('data-action="end-goal" data-reached="1"'));
+  // I forhåndsvisningen kan forelderen se, men ikke endre.
+  const preview = renderApp(viewModel(state, { role: "parent", preview: true, tab: "meg", ...quiet }));
+  assert.ok(/data-action="end-goal" data-reached="1" disabled/.test(preview));
 });

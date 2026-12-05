@@ -297,6 +297,29 @@ export function missionFromRow(row) {
   };
 }
 
+// Sparemål. Barnet lager og endrer dem med child_action, så appen skriver aldri denne tabellen.
+export function goalToRow(goal) {
+  return {
+    id: goal.id,
+    child_id: goal.childId,
+    title: goal.title,
+    target_kr: goal.targetKr,
+    started_at: goal.startedAt,
+    ended_at: goal.endedAt || null,
+  };
+}
+
+export function goalFromRow(row) {
+  return {
+    id: row.id,
+    childId: row.child_id,
+    title: row.title,
+    targetKr: row.target_kr,
+    startedAt: row.started_at,
+    endedAt: row.ended_at || null,
+  };
+}
+
 export function emailToRow(email) {
   const role = email.role === "child" ? "child" : "parent";
   return {
@@ -352,6 +375,7 @@ export function stateFromTables(tables) {
     reminderLog: (tables.reminders || []).map((row) => reminderKey(row.child_id, row.day)),
     allowedEmails: (tables.emails || []).map(emailFromRow),
     missions: (tables.missions || []).map(missionFromRow),
+    goals: (tables.goals || []).map(goalFromRow),
   };
 }
 
@@ -387,6 +411,7 @@ export function tablesFromState(state) {
     }).map(tag),
     emails: (state.allowedEmails || []).map(emailToRow).filter((row) => row.email.includes("@")).map(tag),
     missions: (state.missions || []).map(missionToRow).map(tag),
+    goals: (state.goals || []).map(goalToRow).map(tag),
   };
 }
 

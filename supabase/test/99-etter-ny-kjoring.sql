@@ -70,3 +70,6 @@ select test.ok((select auto_submit from public.families where id = 'f-1'), 'Valg
 select test.ok(not (select auto_submit from public.families where id = 'f-4'), 'Valget er fortsatt av der det var av');
 select test.ok((select status from public.chore_instances where child_id = 'lise' and chore_id = 'ferdig') = 'pending',
   'Innsendingen ved ukeslutt venter fortsatt');
+select test.ok((select count(*) from public.goals) = 3 and (select count(*) from public.goals where ended_at is null) = 2,
+  'Sparemålene er beholdt');
+select test.ok((select count(*) from public.pay_reminders) = 1, 'Loggen for betaling er beholdt');

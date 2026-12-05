@@ -221,6 +221,33 @@ drop policy if exists schema_version_read on public.schema_version;
 create policy schema_version_read on public.schema_version
   for select to authenticated using (true);
 
+-- Påminnelsene til den som betaler (fra 1.8.0). Én rad per utbetaling som har fått påminnelse, så den
+-- bare kommer én gang. Bare påminnelsen i GitHub Actions (service_role) bruker tabellen. RLS er på
+-- uten regler, så ingen innlogget kan lese eller endre den. Raden forsvinner med utbetalingen.
+create table if not exists public.pay_reminders (
+  payout_id text primary key references public.payouts (id) on delete cascade,
+  family_id text not null references public.families (id) on delete cascade,
+  sent_at timestamptz not null default now()
+);
+create index if not exists pay_reminders_family on public.pay_reminders (family_id);
+alter table public.pay_reminders enable row level security;
+
+-- Sparemål (fra 1.8.0). Barnet har ett mål om gangen, og lager og endrer det med child_action.
+-- Fremdriften regnes ut i appen: det barnet har tjent fra started_at. ended_at settes når målet er
+-- avsluttet. Barnet ser bare sine egne mål, foreldrene alle i familien. Ingen skriver direkte i tabellen.
+create table if not exists public.goals (
+  id text primary key,
+  family_id text not null references public.families (id) on delete cascade,
+  child_id text not null references public.children (id) on delete cascade,
+  title text not null check (char_length(btrim(title)) between 1 and 40),
+  target_kr int not null check (target_kr between 1 and 50000),
+  started_at timestamptz not null default now(),
+  ended_at timestamptz
+);
+create unique index if not exists goals_one_active on public.goals (child_id) where ended_at is null;
+create index if not exists goals_family on public.goals (family_id);
+alter table public.goals enable row level security;
+
 -- Betaleren er en voksen i familien, fast eller etter tur. Før 1.5.0 var det bare Nils og Mamma.
 alter table public.children drop constraint if exists children_payer_mode_check;
 alter table public.children add constraint children_payer_mode_check
@@ -523,12 +550,14 @@ revoke all on all tables in schema public from anon;
 
 -- Påminnelsen i GitHub Actions (scripts/remind.mjs) bruker service-nøkkelen. Nyere Supabase-prosjekter
 -- gir ikke service_role tilgang til tabellene av seg selv, så den får her det skriptet trenger:
--- lese familiene, de voksne, barna, oppgavene og ukene, og skrive i påminnelsesloggen.
+-- lese familiene, de voksne, barna, oppgavene, ukene og utbetalingene, og skrive i de to påminnelsesloggene.
 -- service_role går forbi RLS og brukes aldri i nettleseren.
 grant usage on schema public to service_role;
 grant select on public.families, public.adults, public.children, public.chores, public.periods,
-  public.chore_instances, public.reminder_log to service_role;
-grant insert on public.reminder_log to service_role;
+  public.chore_instances, public.reminder_log, public.payouts, public.pay_reminders to service_role;
+grant insert on public.reminder_log, public.pay_reminders to service_role;
+-- Loggen for betaling er bare for påminnelsen.
+revoke all on public.pay_reminders from anon, authenticated;
 
 -- Alt er per familie. is_parent(family_id) er en forelder i radens familie, is_member(family_id) alle i den.
 drop policy if exists members_read on public.members;
@@ -637,6 +666,11 @@ create policy missions_write on public.missions
   for all to authenticated
   using (public.is_parent(family_id))
   with check (public.is_parent(family_id));
+
+-- Barnet leser sine egne sparemål. Søsken ser ikke hverandres. Bare child_action skriver.
+drop policy if exists goals_read on public.goals;
+create policy goals_read on public.goals
+  for select to authenticated using (public.sees_child(child_id));
 
 -- Standardoppgavene og eksempeladressene legges bare inn første gang, når innstillingene ikke finnes.
 -- Ellers ville en oppgave eller adresse familien har slettet, kommet tilbake ved hver ny kjøring.
@@ -1008,7 +1042,7 @@ begin
   end if;
   foreach tab in array array[
     'families', 'adults', 'children', 'chores', 'duties',
-    'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log', 'missions'
+    'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log', 'missions', 'goals'
   ]
   loop
     begin
@@ -1412,6 +1446,8 @@ declare
   m_problem text;
   m_solution text;
   m_price int;
+  g_title text;
+  g_target int;
 begin
   if me is null then
     if not exists (select 1 from public.members where user_id = auth.uid() and role = 'child') then
@@ -1657,6 +1693,35 @@ begin
     else
       update public.missions set status = 'withdrawn', decided_at = now() where id = mission.id;
     end if;
+  elsif action = 'set_goal' then
+    -- Lager et sparemål, eller endrer navnet og beløpet på målet barnet har. started_at endres ikke.
+    g_title := btrim(coalesce(payload->>'title', ''));
+    if g_title = '' then
+      raise exception 'skriv hva du sparer til';
+    end if;
+    if char_length(g_title) > 40 then
+      raise exception 'navnet på målet kan ha 40 tegn';
+    end if;
+    if coalesce(payload->>'target_kr', '') !~ '^[0-9]{1,6}$' then
+      raise exception 'skriv beløpet som et helt tall fra 1 til 50 000, for eksempel 500';
+    end if;
+    g_target := (payload->>'target_kr')::int;
+    if g_target < 1 or g_target > 50000 then
+      raise exception 'skriv beløpet som et helt tall fra 1 til 50 000, for eksempel 500';
+    end if;
+    -- Lås barnet, så to forsøk samtidig ikke lager to mål.
+    perform 1 from public.children where id = me for update;
+    update public.goals set title = g_title, target_kr = g_target where child_id = me and ended_at is null;
+    if not found then
+      insert into public.goals (id, family_id, child_id, title, target_kr)
+        select 'g-' || replace(gen_random_uuid()::text, '-', ''), c.family_id, me, g_title, g_target
+        from public.children c where c.id = me;
+    end if;
+  elsif action = 'end_goal' then
+    update public.goals set ended_at = now() where child_id = me and ended_at is null;
+    if not found then
+      raise exception 'du har ikke noe sparemål';
+    end if;
   else
     raise exception 'ukjent handling';
   end if;
@@ -1842,6 +1907,6 @@ grant execute on function public.child_action(text, jsonb) to authenticated;
 grant execute on function public.approve_week(jsonb, text[]) to authenticated;
 
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
-insert into public.schema_version (id, version) values (true, '1.7.0')
+insert into public.schema_version (id, version) values (true, '1.8.0')
   on conflict (id) do update set version = excluded.version, updated_at = now();
 

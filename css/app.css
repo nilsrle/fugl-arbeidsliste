@@ -672,3 +672,10 @@ button.kid-card.on { border-color: var(--ink); }
 .done-list li:first-child { border-top: 0; padding-top: 0; }
 .done-list .pills { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
 .done-list .thanks-line { font-style: italic; }
+
+/* Sparemålet på Meg og under Penger. */
+.goal .progress { margin: 8px 0; }
+.goal .row h3 { margin: 0; overflow-wrap: anywhere; }
+.goal-edit { margin-top: 8px; }
+.goal-edit summary { font-weight: 800; cursor: pointer; padding: 4px 0; }
+.goal-edit[open] summary { margin-bottom: 8px; }
