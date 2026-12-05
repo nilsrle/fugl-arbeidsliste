@@ -37,7 +37,7 @@ export async function dispatch(env, fetchImpl = fetch) {
       Accept: "application/vnd.github+json",
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
-      "User-Agent": "fugleappen-paminnelse",
+      "User-Agent": "kryssav-paminnelse",
       "X-GitHub-Api-Version": "2022-11-28",
     },
     // test = false: en vanlig kjøring som følger tidene familiene har valgt. Aldri testvarsel herfra.

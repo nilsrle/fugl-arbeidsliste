@@ -242,7 +242,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 8. Lim dem inn i `js/config.js` i feltet `supabaseAnonKey`:
 
 ```js
-window.FUGL_CONFIG = {
+window.KRYSSAV_CONFIG = {
   supabaseUrl: "https://DITT-PROSJEKT.supabase.co",
   supabaseAnonKey: "sb_publishable_...",
   codeLogin: false,
@@ -376,7 +376,7 @@ Sett den opp når 1.14.0 er på `main`. Før det tar ikke oppdraget imot starten
    - Repository access: «Only select repositories», og velg bare dette repoet.
    - Repository permissions: «Actions: Read and write». Ingenting annet. «Metadata: Read-only» kommer med av seg selv.
    - Kopier tokenet. Det vises bare én gang.
-2. Cloudflare → Workers & Pages → Create application → Start with Hello World!. Kall den `fugleappen-paminnelse`, og trykk Deploy. Navnet er fra før appen het KryssAv, og det står også i `worker/wrangler.jsonc`. Bruker du Wrangler, må navnet der være det samme som i Cloudflare. Ellers får du to workere, og påminnelsen starter to ganger.
+2. Cloudflare → Workers & Pages → Create application → Start with Hello World!. Kall den `kryssav-paminnelse`, og trykk Deploy. Navnet står også i `worker/wrangler.jsonc`. Bruker du Wrangler, må navnet der være det samme som i Cloudflare. Ellers får du to workere, og påminnelsen starter to ganger.
 3. Trykk Edit code. Erstatt alt med innholdet i [`worker/remind.js`](worker/remind.js), og trykk Deploy. Trykk Raw på GitHub for å kopiere filen uten linjenumre.
 4. I workeren: Settings → Variables and Secrets → Add. Velg typen Secret, skriv navnet `GITHUB_TOKEN`, og lim inn tokenet. Lagre. Heter repoet noe annet enn `nilsrle/fugl-arbeidsliste`, legg også inn `GITHUB_REPO` som tekst, for eksempel `eier/repo`.
 5. Under Settings, legg til en Cron Trigger med `8,38 * * * *`. Det er 8 og 38 minutter over hver time.
@@ -419,13 +419,23 @@ Et nytt barn starter med uken det er i nå. Setter du første dag i første uke 
 
 Appen het Fugleappen til og med 1.15.0. Fra 1.16.0 heter den KryssAv. Navnet står i fanen i nettleseren, under ikonet på hjemskjermen, øverst på innloggingssiden, i personvernerklæringen, i testvarselet og i navnet på filene som lastes ned. Maskoten heter fortsatt fuglen.
 
-Noen navn som brukerne ikke ser, har fortsatt «fugl» i seg, fordi lagrede data og oppsett er knyttet til dem. Det gjelder repoet `fugl-arbeidsliste`, det som er lagret på telefonen (`fugl-arbeidsliste-v1` og de andre `fugl-`-nøklene), hurtigbufferen `fugl-v…`, eksportformatet `fugleappen-eksport` og workeren `fugleappen-paminnelse`.
+Navnene brukerne ikke ser, er også byttet, fordi ingen brukte appen ennå:
+
+- Det som lagres på telefonen, heter `kryssav-v1`, `kryssav-familie`, `kryssav-barn`, `kryssav-rolle` og `kryssav-sett-utbetaling`. Det som var lagret under de gamle `fugl-`-navnene, blir ikke flyttet. Prøvedata og valgt familie og barn er derfor borte første gang 1.16.0 åpnes. Innloggingen blir stående, fordi Supabase lagrer den under sitt eget navn.
+- Hurtigbufferen heter `kryssav-v…`. De gamle `fugl-v…`-cachene slettes.
+- Oppsettet i `js/config.js` heter `window.KRYSSAV_CONFIG`.
+- Eksportfilene har formatet `kryssav-eksport`.
+- Nye emner i ntfy begynner med `kryssav-`. Emnene som allerede er lagret, virker som før.
+- Workeren i `worker/wrangler.jsonc` heter `kryssav-paminnelse`.
+
+Repoet heter fortsatt `fugl-arbeidsliste`, og databasen bruker fortsatt `fugl.` i noen interne innstillinger. Barnet Fugl har id-en `fugl`.
 
 Dette må du endre selv:
 
-1. Google Cloud → APIs & Services → OAuth consent screen: bytt appnavnet til «KryssAv». Google viser navnet når noen logger inn med Google.
+1. Google Cloud: velg prosjektet øverst, åpne ☰ → APIs & Services → OAuth consent screen (i nyere utgaver Google Auth Platform) → Branding. Skriv «KryssAv» i App name, og trykk Save. Navnet står på Googles side der brukeren gir appen tilgang. Når brukeren velger konto, viser Google ofte Supabase-adressen (`…supabase.co`) i stedet.
 2. Supabase → Authentication → Emails: står Fugleappen i emnet eller teksten i en av e-postene, bytt det til KryssAv.
-3. På iPhone står det gamle navnet under ikonet til appen legges på Hjem-skjerm på nytt. På Android kan Chrome oppdatere navnet av seg selv etter en stund. Vent gjerne med å legge appen på nytt til den har flyttet til kryssav.no. Da må den legges på nytt uansett, fordi adressen er ny.
+3. Workeren `fugleappen-paminnelse` i Cloudflare virker som før, og navnet vises ingen steder. Vil du ha det nye navnet, åpne workeren → Settings. Kan navnet endres der, skriv `kryssav-paminnelse`, og lim inn `worker/remind.js` på nytt. Ellers lag en ny worker med stegene i [Start påminnelsen fra Cloudflare](#start-påminnelsen-fra-cloudflare). Den trenger et nytt token, fordi Cloudflare ikke viser det gamle. Når den nye har startet påminnelsen, slett den gamle workeren og det gamle tokenet. La aldri begge stå, for da starter påminnelsen to ganger.
+4. På iPhone står det gamle navnet under ikonet til appen legges på Hjem-skjerm på nytt. På Android kan Chrome oppdatere navnet av seg selv etter en stund. Vent gjerne med å legge appen på nytt til den har flyttet til kryssav.no. Da må den legges på nytt uansett, fordi adressen er ny.
 
 ## Flytte til Vercel eller Netlify
 

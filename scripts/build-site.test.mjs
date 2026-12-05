@@ -9,7 +9,7 @@ import { buildSite, missingReferences, SITE_FILES } from "./build-site.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("GitHub Pages får bare appens filer, og alt sidene peker på, er med (FUGL-01)", () => {
-  const out = mkdtempSync(join(tmpdir(), "fugl-site-"));
+  const out = mkdtempSync(join(tmpdir(), "kryssav-site-"));
   try {
     const files = buildSite(root, out);
     for (const needed of ["index.html", "personvern.html", "manifest.webmanifest", "sw.js", "css/app.css", "js/app.js", "icons/icon-192.png"]) {
@@ -40,10 +40,12 @@ test("appen heter KryssAv i fanen, på hjemskjermen, på innloggingen og i perso
   assert.match(read("js/render.js"), /<h1>KryssAv<\/h1>/);
   assert.match(read("js/app.js"), /title: "Test fra KryssAv"/);
 
-  // Det gamle navnet står bare igjen i eksportformatet, som beholdes så alle filene har samme format.
+  // Det gamle navnet står ingen steder, heller ikke i nøklene på telefonen, cachen eller eksportformatet.
   for (const file of SITE_FILES) {
-    const text = read(file).replace(/fugleappen-eksport/g, "").replace(/het Fugleappen/g, "");
+    const text = read(file);
     assert.ok(!/fugleappen/i.test(text), `${file} har ikke det gamle navnet`);
+    assert.ok(!/["'`]fugl-/.test(text), `${file} har ingen navn som begynner med fugl-`);
+    assert.ok(!/FUGL_CONFIG/.test(text), `${file} bruker KRYSSAV_CONFIG`);
   }
 });
 

@@ -7,7 +7,7 @@
 // turnstileSiteKey er den offentlige site key fra Cloudflare → Turnstile. Tom streng slår CAPTCHA av.
 // Legg den inn og publiser FØR secret key limes inn i Supabase → Authentication → Attack Protection,
 // ellers stopper Supabase all innlogging med e-post og kode. Secret key skal aldri ligge her.
-window.FUGL_CONFIG = {
+window.KRYSSAV_CONFIG = {
   supabaseUrl: "https://qjkeohhskmhglyeozoxo.supabase.co",
   supabaseAnonKey: "sb_publishable_UveDfzoDHSjepCYntsyW5w_WRDCAaHd",
   codeLogin: true,
