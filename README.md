@@ -114,6 +114,8 @@ Tallet under fanen Meg er antall uker på rad der hele listen ble sendt inn inne
 
 En uke der noe ble stengt som «ikke gjort», bryter rekken. En uke som venter på godkjenning, kan fortsatt telle hvis alt var sendt inn i tide og blir godkjent.
 
+Kjent feil: en uke uten egne oppgaver bryter i dag også rekken, for eksempel en ferieuke der alle oppgavene er fjernet. Se LOGIC-01 i [CODE_REVIEW.md](CODE_REVIEW.md).
+
 Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker. Reiret fylles med én mynt for hver 100 kr som er godkjent, høyst 12. Teksten under reiret sier hva det betyr.
 
 ### Valg, eget område og hverdagsplikter
@@ -344,7 +346,7 @@ E-postadressen må stå i familielisten, og den må være bekreftet. Første gan
 2. I KryssAv, under Mer → Varsler → «Avansert: emner i ntfy», trykk Lag ved emnet til hver voksen, og trykk Lagre varsler. Det lager et langt, tilfeldig navn. Barnas emner står på hvert barn under Mer → Barna.
 3. I ntfy, abonner på emnet. Nils abonnerer på sitt, Mamma på sitt, hvert barn på sitt. Barna ser ikke emnene til de voksne.
 4. Trykk «Send testvarsel». Det går til alle emnene. Varslene når barnet sender inn uken eller et anbud, kommer fra databasen og krever pg_net (se over). Står det en gul stripe om pg_net, kommer de ikke.
-5. Standard påminnelse er tirsdag klokken 18, norsk tid. En forelder kan gi et barn en annen tid under Mer → Barna, og barnet kan velge selv under Meg. Beskjeden går til barnet og de voksne, hvis emnene er fylt inn, og bare når barnet fortsatt har åpne oppgaver i en uke det er hos Mamma og Nils. Hvert barn får sin egen påminnelse.
+5. Standard påminnelse er tirsdag klokken 18, norsk tid. En forelder kan gi et barn en annen tid under Mer → Barna, og barnet kan velge selv under Meg. Beskjeden går til barnet og de voksne, hvis emnene er fylt inn, og bare når barnet fortsatt har åpne oppgaver i en uke det er hos Mamma og Nils. Hvert barn får sin egen påminnelse. Kjent feil: oppgaver som er huket av, men ikke sendt inn, telles som åpne. Se LOGIC-02 i [CODE_REVIEW.md](CODE_REVIEW.md).
 6. Den som skal betale, får en påminnelse dagen etter at noe er godkjent og ikke markert som betalt. Den kommer på familiens tid for påminnelser (standard klokken 18), hvilken som helst ukedag, og bare én gang per utbetaling. Den går bare til den voksne som skal betale, og bare hvis den voksne har et emne. Har flere barn noe til gode, står alt i én melding.
 
 For at påminnelsen skal gå uten at noen har appen åpen:
@@ -458,3 +460,5 @@ Etterpå:
 ## Videre endringer
 
 Les `AGENTS.md` før du endrer noe. Der står arkitektur, filkart, dataflyt og reglene agenten må følge. Lengre forklaring av skjema og lagring ligger i `docs/arkitektur.md`. Oppdater README, `docs/regler.md` og `CHANGELOG.md` i samme endring når oppførselen endres.
+
+Siste kodegjennomgang står i [CODE_REVIEW.md](CODE_REVIEW.md), med funn og en handlingsplan. Forslag til ny funksjonalitet, med kilder, står i [docs/funksjonsforslag.md](docs/funksjonsforslag.md).

@@ -14,6 +14,8 @@ Barnas fane Oppdrag sier ikke lenger «anbud» og «motbud». Barna skjønte ikk
 - Foreldrene ser fortsatt «oppdrag», «anbud» og «motbud» under Godkjenn, og varslene til de voksne er de samme.
 - Noen sjeldne feilmeldinger kommer fra databasen (`child_action`) og sier fortsatt «anbud», «motbud» eller «oppdraget». Barnet ser dem bare etter 20 forslag på ett døgn, eller når skjermen er gammel. De er ikke endret, fordi det krever at schema.sql kjøres på nytt.
 - Ny test: fanen heter Oppdrag, og innholdet i Oppdrag, Oppgaver og Meg sier aldri «oppdrag», «anbud» eller «motbud», i alle utfallene.
+- Ny kodegjennomgang av 1.17.1 i `CODE_REVIEW.md`. Den gamle for 1.11.0 ligger i git-historikken (`git show 1151f86:CODE_REVIEW.md`). Nye funn: en uke uten oppgaver nullstiller streaken (LOGIC-01), påminnelsen teller oppgaver som er huket av (LOGIC-02), én feil i påminnelsesskriptet stopper resten og kan gi doble varsler (OPS-07), og påminnelsen henter all historikk hver gang (PERF-05). Ingen av dem er rettet ennå.
+- Nytt dokument `docs/funksjonsforslag.md` med forslag til ny funksjonalitet fra et søk på nett, blant annet pause for et barn, påminnelse siste dag og varsler i appen.
 - Hurtigbufferen heter `kryssav-v30`, og skriptene hentes som `?v=30`. Databasen er uendret.
 
 ## 1.17.0 – 2026-12-05
