@@ -103,7 +103,7 @@ Status på funnene:
 | PERF-03 | `maintain_periods` går gjennom alle familiers åpne oppgaver ved hver barnehandling | Ytelse | Low | Bekreftet i kode |
 | A11Y-03 | Skjermleser får ikke vite om meldinger, aktiv fane og hovedinnhold | Universell utforming | Low | Rettet i 1.6.0 |
 | UX-01 | Appen åpner ikke uten nett når den er koblet til Supabase | PWA | Low | Bekreftet i kode |
-| TEST-01 | Hull i testene, og publiseringen venter ikke på databasetestene | Testing | Low | Delvis rettet i 1.6.0: publiseringen kjører databasetestene. Testhullene gjenstår. |
+| TEST-01 | Hull i testene, og publiseringen venter ikke på databasetestene | Testing | Low | Delvis rettet: publiseringen kjører databasetestene (1.6.0), og `js/render.test.js` tester escaping (1.7.0). Tester for `app.js`, `sw.js`, nettleser og lint gjenstår. |
 | CI-01 | Actions er ikke låst til versjon, mangler `permissions`, og `main` er ikke beskyttet | Leverandørkjede, CI | Low | Delvis rettet i 1.6.0: `checkout` og `setup-node` er låst, og påminnelsen har `permissions`. Pages-handlingene og beskyttelse av `main` gjenstår. |
 | CODE-01 | Hardkodet «Fugl», Nils og Mamma som standard også for nye familier | Kodekvalitet | Low | Bekreftet |
 | CODE-02 | Små robusthetsfeil i `app.js` | Kodekvalitet | Low | Rettet i 1.6.0 |
@@ -710,7 +710,7 @@ Dette er ikke funn, men det påvirker vurderingen:
   - `// @ts-check` med JSDoc.
   - La publiseringen vente på `test.yml`, med `workflow_run` eller én felles workflow.
 - **Arbeidsmengde:** M
-- **Status:** Bekreftet
+- **Status:** Delvis rettet. Databasetestene stopper publiseringen (1.6.0), og `js/render.test.js` tester escaping på alle skjermene (1.7.0).
 
 ### CI-01 · Actions er ikke låst til versjon, mangler `permissions`, og `main` er ikke beskyttet
 

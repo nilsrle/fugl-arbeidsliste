@@ -95,6 +95,7 @@ Ikke endre disse uten å oppdatere tester, `docs/regler.md`, README og CHANGELOG
 | `js/render.js` | HTML for barn (oppgaverader, lommebok, frist, feiring med takk), forelder (ett kort per barn, Godkjenn med «Send tilbake» per rad og «Å betale», Mer i fire deler), ikonvalg, barneskjema, anbud (barnets fane Oppdrag og «Anbud» under Godkjenn), innlogging og avvist konto. |
 | `js/storage.js` | `localStorage`, `loadCloud` og `saveCloud` for familien som er åpen, `familyRole`, feiltekst når skriving avvises. `selectAll` og `readAllPages` leser en tabell side for side. |
 | `js/storage.test.js` | Tester at endret beløp er med i skriveplanen, at avvist svar kaster, at barn og anbud kommer likt tilbake og lagres i riktig rekkefølge, at en godkjenning lagrer utbetalingen før uken og oppgavene, at `approveCloud` sender utbetalingen og oppgavene til `approve_week`, at bare endrede kolonner sendes for uker og oppgaver som finnes, at lesingen får med alle radene når databasen gir færre per svar, og at familien følger med i alt som leses, lagres og slettes. |
+| `js/render.test.js` | Legger tekst som prøver å bli HTML i alle felt fra databasen og sjekker at ingen skjerm, skjema, feiring eller innlogging gjør den til HTML (TEST-01). |
 | `js/map.js` | Tilstand ↔ database-rader. Med `state.familyId` får hver rad `family_id`, og innstillingene og familiens navn blir familiens rad i `families`. De voksne blir rader i `adults`. |
 | `js/bird.js` | SVG for fuglen. |
 | `js/notify.js` | POST til ntfy.sh. |
@@ -173,7 +174,7 @@ npm run test:db
 npm start
 ```
 
-`npm test` er `node --test` og tar med `js/logic.test.js`, `js/storage.test.js` og `scripts/rest.test.mjs`. `npm run test:db` trenger en lokal Postgres (standard `postgres`/`postgres` på localhost, ellers `PGHOST`, `PGUSER`, `PGPASSWORD`). Kjør den når du endrer `supabase/schema.sql`. Åpne http://127.0.0.1:4173/ . På localhost virker `?dato=2026-12-02`. Det virker ikke på GitHub Pages.
+`npm test` er `node --test` og tar med `js/logic.test.js`, `js/storage.test.js`, `js/render.test.js` og `scripts/rest.test.mjs`. Viser du ny fritekst i `render.js`, legg feltet inn i `evilState` i `js/render.test.js`. `npm run test:db` trenger en lokal Postgres (standard `postgres`/`postgres` på localhost, ellers `PGHOST`, `PGUSER`, `PGPASSWORD`). Kjør den når du endrer `supabase/schema.sql`. Åpne http://127.0.0.1:4173/ . På localhost virker `?dato=2026-12-02`. Det virker ikke på GitHub Pages.
 
 Prøvemodus lokalt krever tom `supabaseUrl` og `supabaseAnonKey`. Den publiserte `js/config.js` er fylt ut, så den vanlige serveren viser innlogging. Ikke tøm nøkkelen i en commit for å teste.
 
