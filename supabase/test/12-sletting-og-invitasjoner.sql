@@ -22,6 +22,8 @@ select test.throws($$select public.accept_invite('f-1')$$, 'anon godtar en invit
 select test.throws($$select public.decline_invite('f-1')$$, 'anon sier nei til en invitasjon');
 select test.throws($$select public.delete_child('f-1', 'fugl')$$, 'anon sletter et barn');
 select test.throws($$select public.delete_family('f-1', 'Mamma og Nils')$$, 'anon sletter en familie');
+select test.throws($$select public.restore_family('f-1')$$, 'anon angrer en sletting');
+select test.throws($$select public.purge_deleted_families()$$, 'anon sletter for godt');
 reset role;
 select test.logout();
 
@@ -196,14 +198,91 @@ reset role;
 select test.logout();
 select test.ok((select count(*) from test.ntfy) = 1, 'Ett varsel når en forelder blir barn, ingen når navnet endres');
 
--- Sol sletter hele familien. Navnet må skrives.
+-- Sol sletter hele familien. Navnet må skrives. Fra 1.12.0 står familien i sju dager, og en forelder kan angre.
 delete from test.ntfy;
 set role authenticated;
 select test.login('dddddddd-0000-0000-0000-000000000001');
 select test.throws_with($$select public.delete_family((select verdi from himmel where navn = 'familie'), 'Himmelen')$$,
   'skriv navnet', 'Sol skriver feil navn');
+-- Datoen for slettingen kan bare settes av delete_family, så ingen kan få familien slettet for godt med en gang.
+update public.families set deleted_at = now() - interval '30 days', deleted_by = 'Sol' where id = (select verdi from himmel where navn = 'familie');
+select test.ok((select deleted_at is null and deleted_by is null from public.families where id = (select verdi from himmel where navn = 'familie')),
+  'En forelder kan ikke sette datoen for slettingen selv');
 select public.delete_family((select verdi from himmel where navn = 'familie'), '  himmel ');
 select test.ok(not (public.claim_membership() ->> 'ok')::boolean, 'Sol er ikke med i noen familie lenger');
+select test.ok((public.claim_membership() ->> 'message') like 'Familien er slettet%', 'Sol får vite at familien er slettet');
+select test.ok((public.claim_membership() -> 'deleted' -> 0 ->> 'family_name') = 'Himmel', 'Sol ser familien som er slettet');
+select test.ok((public.claim_membership() -> 'deleted' -> 0 ->> 'deleted_by') = 'Sol', 'Det står hvem som slettet');
+select test.ok((public.claim_membership() -> 'deleted' -> 0 ->> 'purge_at')::timestamptz > now() + interval '6 days',
+  'Det står når familien slettes for godt');
+select test.ok((select count(*) from public.families) = 0, 'Sol ser ikke familien imens');
+select test.ok((select count(*) from public.children) = 0, 'Sol ser ingen barn imens');
+select test.ok((select count(*) from public.chores) = 0, 'Sol ser ingen oppgaver imens');
+select test.throws($$select count(*) from public.deleted_members$$, 'Sol leser medlemskapene i slettede familier');
+select test.throws($$select public.purge_deleted_families()$$, 'Sol sletter for godt');
+select test.throws_with($$select public.delete_family((select verdi from himmel where navn = 'familie'), 'Himmel')$$, 'bare en forelder', 'Sol sletter familien to ganger');
+select test.throws_with($$select public.create_join_code((select verdi from himmel where navn = 'familie'), 'parent')$$, 'forelder', 'Sol lager en kode i familien som er slettet');
+reset role;
+select test.logout();
+select test.ok((select deleted_at is not null from public.families where id = (select verdi from himmel where navn = 'familie')), 'Familien står i sju dager');
+select test.ok(exists (select 1 from public.children where family_id = (select verdi from himmel where navn = 'familie')), 'Barna står imens');
+select test.ok(exists (select 1 from public.periods where family_id = (select verdi from himmel where navn = 'familie')), 'Ukene står imens');
+select test.ok(not exists (select 1 from public.members where family_id = (select verdi from himmel where navn = 'familie')), 'Ingen er med i familien imens');
+select test.ok((select count(*) from public.deleted_members where family_id = (select verdi from himmel where navn = 'familie')) = 1, 'Medlemskapet til Sol er tatt vare på');
+select test.ok(not exists (select 1 from public.join_codes where family_id = (select verdi from himmel where navn = 'familie')), 'Kodene er slettet');
+select test.ok((select count(*) from test.ntfy) = 1, 'Ett varsel når familien slettes');
+select test.ok((select body ->> 'topic' from test.ntfy) = 'himmel-sol', 'Varselet går til de voksne med emne');
+select test.ok((select body ->> 'title' from test.ntfy) = 'Familien er slettet', 'Varselet sier at familien er slettet');
+select test.ok((select body ->> 'message' from test.ntfy) like 'Himmel er slettet av Sol. Alt slettes for godt om sju dager.%',
+  'Varselet sier hvem som slettet og når alt er borte');
+
+-- Måne er invitert, men var ikke med. Hun ser ikke invitasjonen og kan verken bli med eller angre.
+set role authenticated;
+select test.login('dddddddd-0000-0000-0000-000000000002');
+select test.ok(jsonb_array_length(public.claim_membership() -> 'invites') = 0, 'Måne ser ikke invitasjonen til en slettet familie');
+select test.ok(jsonb_array_length(public.claim_membership() -> 'deleted') = 0, 'Måne ser ikke familien som er slettet');
+select test.throws_with($$select public.accept_invite((select verdi from himmel where navn = 'familie'))$$, 'fant ikke invitasjonen', 'Måne blir med i en slettet familie');
+select test.throws_with($$select public.restore_family((select verdi from himmel where navn = 'familie'))$$, 'fant ikke familien', 'Måne angrer slettingen');
+reset role;
+select test.logout();
+
+-- Sol angrer. Alt er som før, og de voksne får vite det.
+delete from test.ntfy;
+set role authenticated;
+select test.login('dddddddd-0000-0000-0000-000000000001');
+select test.ok((public.restore_family((select verdi from himmel where navn = 'familie')) ->> 'family_id') = (select verdi from himmel where navn = 'familie'), 'Sol angrer slettingen');
+select test.ok((public.claim_membership() ->> 'ok')::boolean, 'Sol er med igjen');
+select test.ok(public.family_role((select verdi from himmel where navn = 'familie')) = 'parent', 'Sol er forelder igjen');
+select test.ok(jsonb_array_length(public.claim_membership() -> 'deleted') = 0, 'Ingen familie står som slettet');
+select test.ok((select count(*) from public.children) = 1, 'Sol ser Komet igjen');
+select test.ok((select count(*) from public.chores where family_id = (select verdi from himmel where navn = 'familie')) > 0, 'Oppgavene er tilbake');
+select test.throws_with($$select public.restore_family((select verdi from himmel where navn = 'familie'))$$, 'fant ikke familien', 'Sol angrer to ganger');
+reset role;
+select test.logout();
+select test.ok((select deleted_at is null and deleted_by is null from public.families where id = (select verdi from himmel where navn = 'familie')), 'Familien er ikke merket som slettet');
+select test.ok(not exists (select 1 from public.deleted_members where family_id = (select verdi from himmel where navn = 'familie')), 'Medlemskapene er flyttet tilbake');
+select test.ok((select count(*) from test.ntfy) = 1, 'Ett varsel når familien hentes tilbake');
+select test.ok((select body ->> 'message' from test.ntfy) like 'Himmel er hentet tilbake av Sol.%', 'Varselet sier hvem som hentet den tilbake');
+
+-- Sol sletter igjen. Etter sju dager er det for sent å angre, og påminnelsen sletter alt for godt.
+delete from test.ntfy;
+set role authenticated;
+select test.login('dddddddd-0000-0000-0000-000000000001');
+select public.delete_family((select verdi from himmel where navn = 'familie'), 'Himmel');
+reset role;
+select test.logout();
+select set_config('fugl.family_deletion', (select verdi from himmel where navn = 'familie'), false);
+update public.families set deleted_at = now() - interval '8 days' where id = (select verdi from himmel where navn = 'familie');
+select set_config('fugl.family_deletion', '', false);
+set role authenticated;
+select test.login('dddddddd-0000-0000-0000-000000000001');
+select test.throws_with($$select public.restore_family((select verdi from himmel where navn = 'familie'))$$, 'fristen', 'Sol angrer etter sju dager');
+reset role;
+select test.logout();
+set role service_role;
+select test.login(null, 'service_role');
+select test.ok(public.purge_deleted_families() = 1, 'Påminnelsen sletter familien for godt');
+select test.ok(public.purge_deleted_families() = 0, 'Neste gang er det ingenting å slette');
 reset role;
 select test.logout();
 select test.ok(not exists (select 1 from public.families where id = (select verdi from himmel where navn = 'familie')), 'Familien er slettet');
@@ -214,6 +293,29 @@ select test.ok(not exists (select 1 from public.periods where family_id = (selec
 select test.ok(not exists (select 1 from public.chore_instances where family_id = (select verdi from himmel where navn = 'familie')), 'Oppgavene i ukene er slettet');
 select test.ok(not exists (select 1 from public.allowed_emails where family_id = (select verdi from himmel where navn = 'familie')), 'Familielisten er slettet');
 select test.ok(not exists (select 1 from public.members where family_id = (select verdi from himmel where navn = 'familie')), 'Medlemskapene er slettet');
+select test.ok(not exists (select 1 from public.deleted_members where family_id = (select verdi from himmel where navn = 'familie')), 'De lagrede medlemskapene er slettet');
 select test.ok(not exists (select 1 from public.join_codes where family_id = (select verdi from himmel where navn = 'familie')), 'Kodene er slettet');
-select test.ok((select count(*) from test.ntfy) = 0, 'Å slette familien varsler ikke om hver forelder');
+select test.ok((select count(*) from test.ntfy) = 1, 'Bare varselet om slettingen, ikke ett om hver forelder');
 select test.ok(exists (select 1 from public.families where id = 'f-1'), 'De andre familiene er der fortsatt');
+
+-- Sol lager familien Sky og sletter den. Den står fortsatt etter at schema.sql er kjørt på nytt
+-- (99-etter-ny-kjoring.sql). claim_membership sletter også for godt det som er eldre enn sju dager.
+set role authenticated;
+select test.login('dddddddd-0000-0000-0000-000000000001');
+insert into himmel values ('sky', public.create_family('Sky', 'Sol', 'Sky-barn'));
+insert into himmel values ('sky2', public.create_family('Sky to', 'Sol', 'Sky-barn'));
+select public.delete_family((select verdi from himmel where navn = 'sky'), 'Sky');
+select public.delete_family((select verdi from himmel where navn = 'sky2'), 'Sky to');
+reset role;
+select test.logout();
+select set_config('fugl.family_deletion', (select verdi from himmel where navn = 'sky2'), false);
+update public.families set deleted_at = now() - interval '8 days' where id = (select verdi from himmel where navn = 'sky2');
+select set_config('fugl.family_deletion', '', false);
+set role authenticated;
+select test.login('dddddddd-0000-0000-0000-000000000001');
+select test.ok(jsonb_array_length(public.claim_membership() -> 'deleted') = 1, 'Sol ser bare Sky, ikke den som er for gammel');
+reset role;
+select test.logout();
+select test.ok(not exists (select 1 from public.families where id = (select verdi from himmel where navn = 'sky2')),
+  'claim_membership slettet Sky to for godt');
+create table if not exists test.slettet_familie as select verdi as id from himmel where navn = 'sky';

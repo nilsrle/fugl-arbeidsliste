@@ -58,6 +58,20 @@ function explain(error) {
 
 await rest("rpc/maintain_periods", { method: "POST", body: "{}" }).catch(explain);
 
+// Fra 1.12.0: familier som ble slettet for mer enn sju dager siden, slettes for godt. Med en eldre
+// database sendes påminnelsene likevel, og loggen sier hva som må gjøres. Loggen har bare tallet.
+const purged = await rest("rpc/purge_deleted_families", {
+  method: "POST",
+  body: "{}",
+  headers: { Prefer: "return=representation" },
+}).catch((error) => {
+  console.log(`::warning::Slettede familier er ikke slettet for godt. ${restErrorHint(error?.message) || "Supabase svarte ikke."}`);
+  return null;
+});
+if (typeof purged === "number" && purged > 0) {
+  console.log(`Slettet for godt: ${purged} ${purged === 1 ? "familie" : "familier"}.`);
+}
+
 let rows;
 try {
   rows = await Promise.all([
@@ -72,7 +86,9 @@ try {
 } catch (error) {
   explain(error);
 }
-const [families, adults, children, chores, periods, instances, reminders] = rows;
+const [allFamilies, adults, children, chores, periods, instances, reminders] = rows;
+// En slettet familie får ingen påminnelser i de sju dagene den kan hentes tilbake (fra 1.12.0).
+const families = allFamilies.filter((family) => !family.deleted_at);
 
 // Påminnelsen om betaling trenger utbetalingene og sin egen logg (fra 1.8.0). Er schema.sql ikke kjørt
 // etter oppdateringen, sendes påminnelsene til barna likevel, og loggen sier hva som må gjøres.
@@ -89,7 +105,7 @@ try {
   console.log(`::warning::Påminnelsen om betaling er ikke sendt. ${restErrorHint(error?.message) || "Supabase svarte ikke."}`);
 }
 
-if (!families.length) {
+if (!allFamilies.length) {
   console.log("Ingen familier i databasen. Kjør supabase/schema.sql.");
   process.exit(0);
 }

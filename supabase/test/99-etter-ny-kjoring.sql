@@ -93,3 +93,11 @@ select test.ok((select count(*) from public.join_codes) = 20, 'Kodene er beholdt
 select test.ok((select count(*) from public.code_attempts) > 0, 'Forsøkene med kode er beholdt');
 select test.ok((select count(*) from pg_index where indexrelid = 'public.members_family_email'::regclass and indpred is not null) = 1,
   'En e-post kan bare være med én gang i en familie, men flere telefoner uten e-post kan');
+
+-- Familien Sky ble slettet i 12-sletting-og-invitasjoner.sql. Den er fortsatt slettet, og kan hentes tilbake.
+select test.ok((select deleted_at is not null from public.families where id = (select id from test.slettet_familie)),
+  'En slettet familie er fortsatt slettet etter ny kjøring');
+select test.ok((select count(*) from public.deleted_members where family_id = (select id from test.slettet_familie)) = 1,
+  'Medlemskapene i den slettede familien er tatt vare på');
+select test.ok(not exists (select 1 from public.members where family_id = (select id from test.slettet_familie)),
+  'Ingen har fått tilgang til den slettede familien');

@@ -146,7 +146,7 @@ Samlet: et lite prosjekt med uvanlig god tilgangskontroll, tester og dokumentasj
 
 ### DATA-03 · Sletting av et barn eller en familie kan ikke angres, og det finnes ingen automatisk sikkerhetskopi
 
-- **Status:** Bekreftet i kode
+- **Status:** Bekreftet i kode. Delvis rettet i 1.12.0: familien slettes mykt med sju dagers angrefrist (`restore_family`, `purge_deleted_families`), og telefonen laster ned alt før et barn eller en familie slettes. Medlemskapene flyttes til `deleted_members` i stedet for at hver tilgangsfunksjon sjekker `deleted_at` som i forslaget under. Et barn slettes fortsatt med en gang, og automatisk sikkerhetskopi gjenstår.
 - **Filer:** `supabase/schema.sql:2550-2608` (`delete_child`, `delete_family`), `js/app.js:1688-1750`, `docs/sikkerhetskopi.md`
 - **Problem:**
   - `delete_family` sletter familien og alt som hører til, med en gang (`on delete cascade`).
@@ -348,7 +348,7 @@ De fem viktigste tiltakene, i rekkefølge:
 
 - [ ] **1. Få påminnelsen til å gå (OPS-03).** Flytt den til en Cron Trigger i Cloudflare i samme PR som flyttingen av nettsiden. Legg inn sjekken for siste kjøring med gul stripe til foreldrene.
 - [ ] **2. Sett opp egen SMTP og sjekk e-postkoden utenfor teamet (OPS-04).** Gjøres i Supabase. Rett feilmeldingen i `signIn`, og legg leverandøren inn i `personvern.html`. Gjør dette før `open_families` slås på.
-- [ ] **3. Myk sletting med angrefrist og nedlasting før sletting (DATA-03).** Ta også en sikkerhetskopi automatisk, ikke for hånd.
+- [ ] **3. Myk sletting med angrefrist og nedlasting før sletting (DATA-03).** Ta også en sikkerhetskopi automatisk, ikke for hånd. *Myk sletting av familien og nedlasting før sletting kom i 1.12.0. Automatisk sikkerhetskopi gjenstår.*
 - [ ] **4. CSP og eget Supabase-bibliotek (SEC-09).** I `_headers` når siden flyttes til Cloudflare. Skriftene inn i repoet samtidig (PRIV-03).
 - [ ] **5. Fast rekkefølge for publisering, og beskyttet `main` (OPS-05, CI-02).** Bakoverkompatible databaseendringer, en sjekk i CI som stopper publiseringen når databasen er for gammel, og krav om grønne tester før merge.
 

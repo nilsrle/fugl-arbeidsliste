@@ -12,6 +12,7 @@ import {
   dutyDone,
   effectiveReminder,
   formatDate,
+  formatShortDate,
   formatKr,
   formatRange,
   groupsOf,
@@ -100,7 +101,7 @@ export function renderApp(vm) {
   if (vm.authView === "denied") return deniedView(vm);
   const role = vm.preview ? "child" : vm.role;
   const body = role === "parent" ? parentView(vm) : childView(vm);
-  return `${notice(vm)}${invitesCard(vm)}${body}${celebrateOverlay(vm)}`;
+  return `${notice(vm)}${invitesCard(vm)}${deletedFamiliesCard(vm)}${body}${celebrateOverlay(vm)}`;
 }
 
 function celebrateOverlay(vm) {
@@ -190,6 +191,22 @@ function invitesCard(vm) {
           </div>
         </div>`).join("")}
       <p class="tiny">Kjenner du ikke familien, trykk «Nei takk». Da fjernes e-posten din fra listen deres.</p>
+    </section>`;
+}
+
+// Familier kontoen var forelder i, som er slettet de siste sju dagene (fra 1.12.0). En forelder kan angre.
+function deletedFamiliesCard(vm) {
+  const list = vm.deletedFamilies || [];
+  if (vm.mode !== "cloud" || vm.preview || !list.length) return "";
+  return `
+    <section class="card stack invites deleted-families">
+      <h2>${list.length > 1 ? "Slettede familier" : "Slettet familie"}</h2>
+      ${list.map((family) => `
+        <div class="invite">
+          <p><strong>${e(family.familyName || "Familien")}</strong> er slettet${family.deletedBy ? ` av ${e(family.deletedBy)}` : ""}. Alt slettes for godt ${family.purgeDay ? e(formatShortDate(family.purgeDay)) : "om sju dager"}.</p>
+          <button class="primary" type="button" data-action="restore-family" data-family="${e(family.familyId)}" data-name="${e(family.familyName || "")}">Angre sletting</button>
+        </div>`).join("")}
+      <p class="tiny">Da kommer alle som var med, tilbake, og alt er som før.</p>
     </section>`;
 }
 
@@ -293,10 +310,11 @@ function deniedView(vm) {
   return `
     <main class="login">
       ${birdMarkup("base", "calm")}
-      <h1>Ikke med ennå</h1>
+      <h1>${(vm.deletedFamilies || []).length && !(vm.invites || []).length ? "Familien er slettet" : "Ikke med ennå"}</h1>
       <p class="account">${who}</p>
       <p>${e(vm.error || "E-posten ligger ikke i familielisten, så ingenting kan lagres.")}</p>
       ${invitesCard(vm)}
+      ${deletedFamiliesCard(vm)}
       <section class="card stack join">
         <h2>Har du fått en kode?</h2>
         <p class="tiny">En voksen i familien lager koden under Mer → Konto og personvern.</p>
@@ -1094,7 +1112,7 @@ function deleteChildCard(child, vm) {
   return `
     <details class="card advanced">
       <summary>Slett ${e(child.name)}</summary>
-      <p class="tiny">Ukene, pengene, anbudene, sparemålene, kontoene og oppgavene bare ${e(child.name)} har, slettes for godt. Felles oppgaver blir. Last ned alt under Mer først hvis du vil ta vare på det.</p>
+      <p class="tiny">Ukene, pengene, anbudene, sparemålene, kontoene og oppgavene bare ${e(child.name)} har, slettes for godt. Felles oppgaver blir. Telefonen laster ned alt familien har før slettingen, så du har en kopi.</p>
       <button class="ghost danger" type="button" data-action="delete-child" data-id="${e(child.id)}">Slett ${e(child.name)} for godt</button>
     </details>`;
 }
@@ -1376,16 +1394,16 @@ function settingsTab(vm) {
   `;
 }
 
-// Sletter hele familien. Navnet må skrives, så ingen gjør det ved et uhell.
+// Sletter hele familien. Navnet må skrives, så ingen gjør det ved et uhell. En forelder kan angre i sju dager.
 function deleteFamilyBox(vm) {
   const name = vm.state.familyName || "";
   return `
     <details class="advanced">
       <summary>Slett hele familien</summary>
-      <p class="tiny">Alt familien har i appen, slettes for godt: barna, de voksne, oppgavene, ukene, pengene, anbudene, sparemålene, kontoene og kodene. Det kan ikke angres. Last ned alt over først hvis du vil ta vare på det.</p>
+      <p class="tiny">Ingen kommer inn i familien lenger, og kodene slettes. De voksne får varsel. En forelder i familien kan angre i sju dager. Så slettes alt for godt: barna, de voksne, oppgavene, ukene, pengene, anbudene, sparemålene og kontoene. Telefonen laster ned alt familien har før slettingen, så du har en kopi.</p>
       <form class="stack" data-form="delete-family">
         <label class="field"><span>Skriv «${e(name)}» for å slette familien</span><input name="confirm" required autocomplete="off" spellcheck="false"></label>
-        <button class="ghost danger" type="submit">Slett familien for godt</button>
+        <button class="ghost danger" type="submit">Slett familien</button>
       </form>
     </details>`;
 }

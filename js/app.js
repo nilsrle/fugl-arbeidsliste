@@ -118,6 +118,8 @@ const ui = {
   codeOpen: false,
   // Familier som har invitert e-posten, men som kontoen ikke har sagt ja til (SEC-06).
   invites: [],
+  // Familier kontoen var forelder i, som er slettet de siste sju dagene og kan hentes tilbake (1.12.0).
+  deletedFamilies: [],
 };
 
 let state = null;
@@ -208,6 +210,7 @@ function viewModel() {
     joinCode: ui.joinCode,
     codeMembers: ui.codeMembers,
     invites: ui.invites,
+    deletedFamilies: ui.deletedFamilies,
     install: {
       standalone: standalone(),
       canPrompt: !!installPrompt,
@@ -541,7 +544,7 @@ async function refreshMemberBody() {
     member = null;
     state = null;
     baseline = null;
-    Object.assign(ui, { anonymous: false, openFamilies: false, settingsUser: null, families: [], joinCode: null, codeMembers: [], invites: [] });
+    Object.assign(ui, { anonymous: false, openFamilies: false, settingsUser: null, families: [], joinCode: null, codeMembers: [], invites: [], deletedFamilies: [] });
     ui.authView = "login";
     render();
     return;
@@ -555,6 +558,12 @@ async function refreshMemberBody() {
     familyName: invite.family_name || "",
     role: invite.role,
     childName: invite.child_name || "",
+  }));
+  ui.deletedFamilies = (claim.data?.deleted || []).map((family) => ({
+    familyId: family.family_id,
+    familyName: family.family_name || "",
+    deletedBy: family.deleted_by || "",
+    purgeDay: family.purge_at ? osloToday(new Date(family.purge_at)) : "",
   }));
   if (claim.error) {
     member = null;
@@ -760,7 +769,7 @@ function readChildForm(form) {
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
-  const openActions = ["login", "logout", "send-code", "verify-code", "bird-hello", "install", "accept-invite", "decline-invite"];
+  const openActions = ["login", "logout", "send-code", "verify-code", "bird-hello", "install", "accept-invite", "decline-invite", "restore-family"];
   if (!state && !openActions.includes(button.dataset.action)) return;
   onAction(button);
 });
@@ -848,6 +857,10 @@ async function onAction(button) {
   }
   if (action === "accept-invite" || action === "decline-invite") {
     await answerInvite(button.dataset.family, action === "accept-invite", button.dataset.name);
+    return;
+  }
+  if (action === "restore-family") {
+    await restoreFamily(button.dataset.family, button.dataset.name);
     return;
   }
   if (action === "delete-child") {
@@ -1688,7 +1701,8 @@ async function answerInvite(family, accept, name) {
 async function deleteChild(id) {
   const child = childById(state, id);
   if (!child || ui.busy) return;
-  if (!confirm(`Slette ${child.name} for godt? Ukene, pengene, anbudene, sparemålene, kontoene og oppgavene bare ${child.name} har, slettes. Det kan ikke angres.`)) return;
+  if (!confirm(`Slette ${child.name} for godt? Ukene, pengene, anbudene, sparemålene, kontoene og oppgavene bare ${child.name} har, slettes. Det kan ikke angres. Telefonen laster ned alt familien har først.`)) return;
+  downloadBeforeDelete();
   if (mode !== "cloud") {
     await commit(() => {
       const result = removeChild(state, id);
@@ -1710,7 +1724,7 @@ async function deleteChild(id) {
       return;
     }
     Object.assign(ui, { screen: null, childId: null, error: "" });
-    ui.notice = `${child.name} er slettet.`;
+    ui.notice = `${child.name} er slettet. Det som ble lastet ned, ligger på denne telefonen.`;
   } finally {
     ui.busy = false;
   }
@@ -1726,7 +1740,8 @@ async function deleteFamily(typed) {
     render();
     return;
   }
-  if (!confirm(`Slette ${name} og alt familien har i appen, for godt? Det kan ikke angres.`)) return;
+  if (!confirm(`Slette ${name}? Ingen kommer inn i familien lenger. En forelder kan angre i sju dager, og så slettes alt for godt. Telefonen laster ned alt familien har først.`)) return;
+  downloadBeforeDelete();
   ui.busy = true;
   try {
     const { error } = await client.rpc("delete_family", { p_family: familyId(), p_name: typed });
@@ -1737,11 +1752,39 @@ async function deleteFamily(typed) {
     }
     localStorage.removeItem(FAMILY_KEY);
     Object.assign(ui, { childId: null, tab: "oppgaver", screen: null, joinCode: null, preview: false, error: "" });
-    ui.notice = `${name} er slettet.`;
+    ui.notice = `${name} er slettet. Du kan angre i sju dager.`;
   } finally {
     ui.busy = false;
   }
   await queueRefresh();
+}
+
+// Henter tilbake en familie som er slettet de siste sju dagene (restore_family, fra 1.12.0).
+async function restoreFamily(family, name) {
+  if (ui.busy || !client || !family) return;
+  ui.busy = true;
+  try {
+    const { data, error } = await client.rpc("restore_family", { p_family: family });
+    if (error) {
+      ui.error = missingFunction(error) ? OUTDATED_DATABASE : sentence(error.message);
+      render();
+      return;
+    }
+    localStorage.setItem(FAMILY_KEY, data?.family_id || family);
+    Object.assign(ui, { childId: null, tab: "oppgaver", screen: null, joinCode: null, preview: false, error: "" });
+    ui.notice = name ? `${name} er hentet tilbake.` : "Familien er hentet tilbake.";
+  } finally {
+    ui.busy = false;
+  }
+  await queueRefresh();
+}
+
+// Før et barn eller familien slettes, lastes alt familien har ned, slik som under Mer → Konto og personvern.
+// Filen lages av det som er lastet på denne telefonen, og sendes ingen steder.
+function downloadBeforeDelete() {
+  if (!state) return;
+  const data = JSON.stringify(exportFamily(state, new Date().toISOString()), null, 2);
+  download(`fugleappen-${today()}-for-sletting.json`, data, "application/json");
 }
 
 function clockTime(iso) {

@@ -14,6 +14,12 @@ Kilder: [Database Backups](https://supabase.com/docs/guides/platform/backups), [
 
 Er prosjektet på gratisplanen, er den egne kopien under den eneste.
 
+## Det appen selv tar vare på (fra 1.12.0)
+
+- En familie som slettes med «Slett hele familien», står i sju dager. En forelder i familien kan trykke «Angre sletting». Etter sju dager slettes den for godt (`purge_deleted_families`).
+- Før et barn eller en familie slettes, laster telefonen ned alt familien har som JSON. Filen kan leses, men appen kan ikke legge den tilbake.
+- Dette hjelper mot feiltrykk, ikke mot en forelder som sletter rader én og én, eller mot feil i databasen. Den egne kopien under trengs fortsatt.
+
 ## Egen kopi en gang i uken
 
 En kopi har e-postadressene og barnas navn. Den skal ligge et privat sted, for eksempel en kryptert mappe på din egen maskin. Den skal aldri inn i repoet, som er offentlig, og aldri bli en artefakt i GitHub Actions, som andre kan laste ned.

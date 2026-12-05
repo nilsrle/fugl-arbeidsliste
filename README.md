@@ -68,7 +68,7 @@ Sparemål: barnet har ett sparemål om gangen. Det som teller, er det barnet har
 - En oppgave et søsken har tatt, teller ikke mot uken til de andre. Den gjør ikke uken hel alene, og den bryter ikke rekken.
 - Hverdagsplikter er for ett barn eller for alle barna. Hvert barn huker av sine egne.
 - Barna ser bare sine egne oppgaver, uker, plikter og penger. De ser ikke søsknenes. Foreldre ser alt.
-- Et barn kan ikke slettes i appen. Oppgaver, uker og penger hører til barnet.
+- Oppgaver, uker og penger hører til barnet. Slettes barnet, slettes de også. Se [Slette et barn eller hele familien](#slette-et-barn-eller-hele-familien).
 
 ### Egne oppdrag
 
@@ -143,7 +143,7 @@ Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familie
 
 Uten konfigurasjon brukes `localStorage` på telefonen. Da finnes en bryter med hvert barn og Forelder, så alle visningene kan prøves. Den bryteren finnes ikke når innloggingen er på.
 
-Varsler sendes til [ntfy.sh](https://ntfy.sh). Det en forelder gjør (godkjenner, sender tilbake, svarer på et anbud), varsles fra forelderens telefon. Det barnet gjør (sender inn uken, sender et anbud, svarer på et motbud), varsles fra databasen med pg_net, så barnets telefon aldri trenger emnene til de voksne. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Den som skal betale, får en påminnelse dagen etter en godkjenning som ikke er markert som betalt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen. Har familien valgt det, sender det samtidig inn det som er huket av.
+Varsler sendes til [ntfy.sh](https://ntfy.sh). Det en forelder gjør (godkjenner, sender tilbake, svarer på et anbud), varsles fra forelderens telefon. Det barnet gjør (sender inn uken, sender et anbud, svarer på et motbud), varsles fra databasen med pg_net, så barnets telefon aldri trenger emnene til de voksne. Påminnelse midt i uken kjører som et GitHub Actions-oppdrag to ganger i timen (`scripts/remind.mjs`). Det sjekker klokken i Oslo og sender fra timen som er valgt og inntil to timer etter, hvis GitHub er sent ute. Hvert barn får sin egen påminnelse, én gang per dag og aldri etter midnatt. Den som skal betale, får en påminnelse dagen etter en godkjenning som ikke er markert som betalt. Oppdraget stenger også uker som er gått ut, selv om ingen har åpnet appen. Har familien valgt det, sender det samtidig inn det som er huket av. En familie som er slettet, får ingen påminnelser, og etter sju dager sletter oppdraget den for godt.
 
 ## Kjøre lokalt
 
@@ -213,6 +213,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
    Fra versjon 1.8.0 har barna sparemål (`goals`), og påminnelsen husker hvilke utbetalinger den har minnet om (`pay_reminders`). Til `schema.sql` er kjørt på nytt, mangler sparemålet, og den som betaler, får ingen påminnelse. Resten virker.
    Fra versjon 1.10.0 kan en familie opprettes i appen, og en forelder kan lage koder for å bli med. Det krever at `schema.sql` er kjørt. Se [Nye familier og koder](#nye-familier-og-koder). Til den er kjørt, sier appen at databasen ikke kjenner koder ennå.
    Fra versjon 1.11.0 må den som står i familielisten, svare ja før kontoen blir med. Kontoer som allerede er med, merker ingen forskjell. En forelder kan slette et barn eller hele familien i appen. Til `schema.sql` er kjørt, sier appen at databasen ikke er oppdatert når noen prøver.
+   Fra versjon 1.12.0 kan en slettet familie hentes tilbake i sju dager. Kjør `schema.sql` før appen publiseres. Databasen virker også med 1.11.0 av appen, men 1.12.0 av appen sier at slettingen kan angres, og det stemmer ikke før `schema.sql` er kjørt.
    Fra versjon 1.9.0 ser barna ikke emnene til de voksne, og databasen sender varslene som starter hos barnet. `schema.sql` slår på utvidelsen pg_net. Kan den ikke det, står det en advarsel i SQL Editor, og foreldrene får en gul stripe. Slå da på pg_net i Supabase → Database → Extensions, og kjør filen på nytt. Barna kan ha sett emnene før, så lag gjerne nye emner for de voksne under Mer → Varsler → Avansert, og abonner på dem i ntfy. Til `schema.sql` er kjørt, varsler barnets telefon som før.
    ```sql
    -- En ny familie med ett barn og en forelder, laget for hånd. Fra 1.10.0 kan forelderen gjøre dette i appen.
@@ -283,8 +284,9 @@ Vil du slå det av igjen, gjør det i motsatt rekkefølge: først Supabase, så 
 ### Slette et barn eller hele familien
 
 - Et barn: Mer → Barna, trykk på barnet og «Slett …» nederst. Ukene, utbetalingene, anbudene, sparemålene, kontoene og oppgavene bare barnet har, slettes. Felles oppgaver blir. Har barnet tatt en felles oppgave i en uke som ikke er stengt, blir den ledig for søsknene igjen. Det siste barnet kan ikke slettes alene.
-- Hele familien: Mer → Konto og personvern → «Slett hele familien». Skriv familiens navn. Alt familien har i appen, slettes, også kontoene i familien og kodene. Kontoene i Supabase blir, men er ikke lenger med i noen familie.
-- Last ned alt under Mer → Konto og personvern først hvis du vil ta vare på det.
+- Hele familien: Mer → Konto og personvern → «Slett hele familien». Skriv familiens navn. Fra 1.12.0 kommer ingen inn i familien lenger, kodene slettes, og de voksne med emne får varsel. I sju dager ser foreldrene «Slettet familie» med «Angre sletting» når de logger inn. Den som trykker, henter tilbake familien med alle som var med. Etter sju dager slettes alt for godt, også kontoene i familien. Det skjer neste gang noen logger inn eller påminnelsen kjører. Kontoene i Supabase blir, men er ikke lenger med i noen familie.
+- Før et barn eller familien slettes, laster telefonen ned alt familien har som en JSON-fil (`fugleappen-…-for-sletting.json`), slik som «Last ned» under Mer → Konto og personvern. Et barn kan ikke hentes tilbake i appen, men alt barnet hadde, står i filen.
+- En forelder som vil skade, kan fortsatt slette rader én og én. Ta derfor sikkerhetskopi som beskrevet i [docs/sikkerhetskopi.md](docs/sikkerhetskopi.md).
 
 ### Personvern
 
