@@ -1844,7 +1844,7 @@ export function proposeMission(state, childId, input, nowIso = new Date().toISOS
   const checked = validateMission(input);
   if (!checked.ok) return checked;
   if (openMissions(state, childId).length >= MAX_OPEN_MISSIONS) {
-    return { ok: false, message: `Du har allerede ${MAX_OPEN_MISSIONS} anbud som venter på svar.` };
+    return { ok: false, message: `Du har allerede ${MAX_OPEN_MISSIONS} forslag som venter på svar.` };
   }
   const mission = {
     id: newMissionId(),
@@ -1865,7 +1865,7 @@ export function proposeMission(state, childId, input, nowIso = new Date().toISOS
 export function withdrawMission(state, id, nowIso = new Date().toISOString()) {
   const mission = findMission(state, id);
   if (!mission || (mission.status !== "proposed" && mission.status !== "countered")) {
-    return { ok: false, message: "Anbudet kan ikke trekkes tilbake." };
+    return { ok: false, message: "Forslaget kan ikke trekkes tilbake." };
   }
   mission.status = "withdrawn";
   mission.decidedAt = nowIso;
@@ -1908,7 +1908,7 @@ export function rejectMission(state, id, note, nowIso = new Date().toISOString()
 
 export function answerOffer(state, id, accept, today, nowIso = new Date().toISOString()) {
   const mission = findMission(state, id);
-  if (!mission || mission.status !== "countered") return { ok: false, message: "Det er ikke noe motbud å svare på." };
+  if (!mission || mission.status !== "countered") return { ok: false, message: "Det er ingen ny pris å svare på." };
   mission.decidedAt = nowIso;
   if (!accept) {
     mission.status = "withdrawn";

@@ -816,7 +816,7 @@ test("barnet kan ha fem anbud som venter, og kan trekke dem tilbake", () => {
   }
   const extra = proposeMission(state, "fugl", idea);
   assert.equal(extra.ok, false);
-  assert.equal(extra.message, "Du har allerede 5 anbud som venter på svar.");
+  assert.equal(extra.message, "Du har allerede 5 forslag som venter på svar.");
   // Søsken har sin egen grense.
   assert.equal(proposeMission(state, "ola", idea).ok, true);
   assert.equal(missionsFor(state, "fugl")[0].title, "Idé 4");

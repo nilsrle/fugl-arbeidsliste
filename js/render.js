@@ -403,7 +403,7 @@ function childTasks(vm) {
 
 const MISSION_PILL = {
   proposed: `<span class="pill wait">Venter på svar</span>`,
-  countered: `<span class="pill">Motbud</span>`,
+  countered: `<span class="pill">Ny pris</span>`,
   rejected: `<span class="pill grey">Ikke godkjent</span>`,
   withdrawn: `<span class="pill grey">Trukket</span>`,
   waiting: `<span class="pill green">Godkjent</span>`,
@@ -414,16 +414,17 @@ const MISSION_PILL = {
 };
 
 const MISSION_LINE = {
-  proposed: "En forelder ser på anbudet ditt.",
+  proposed: "En voksen ser på forslaget ditt.",
   waiting: "Oppdraget kommer i listen din når neste uke hos {home} starter.",
   open: "Oppdraget ligger i listen din under Oppgaver. Huk det av og send det inn med uken.",
   pending: "Sendt inn. Venter på godkjenning.",
   approved: "Godkjent og betalt med uken.",
   missed: "Ble ikke gjort, så det ga ingen penger. Streaken din er ikke brutt.",
-  withdrawn: "Du trakk anbudet.",
+  withdrawn: "Du trakk tilbake forslaget.",
 };
 
-// Barnets egne oppdrag: send et anbud, svar på motbud, se hva som har skjedd.
+// Barnets egne oppdrag: foreslå et oppdrag, svar på en ny pris, se hva som har skjedd.
+// Barnet ser ordene «forslag» og «ny pris». Foreldrene ser «anbud» og «motbud».
 function childMissions(vm) {
   const { state, child } = vm;
   const missions = missionsFor(state, child.id);
@@ -438,16 +439,16 @@ function childMissions(vm) {
     ${offers.map((mission) => `
       <article class="card stack mission">
         <div class="row"><h3>${e(mission.title)}</h3>${MISSION_PILL.countered}</div>
-        <p>Du ba om ${e(formatKr(mission.priceKr))}. En forelder foreslår <strong>${e(formatKr(mission.offerKr))}</strong>.</p>
+        <p>Du ba om ${e(formatKr(mission.priceKr))}. En voksen vil gi deg <strong>${e(formatKr(mission.offerKr))}</strong>. Vil du gjøre det for ${e(formatKr(mission.offerKr))}?</p>
         ${mission.parentNote ? `<p class="tiny">«${e(mission.parentNote)}»</p>` : ""}
         <button class="primary" type="button" data-action="answer-offer" data-accept="1" data-id="${e(mission.id)}" ${locked}>Ja, ${e(formatKr(mission.offerKr))}</button>
         <button class="ghost" type="button" data-action="answer-offer" data-accept="0" data-id="${e(mission.id)}" ${locked}>Nei takk</button>
       </article>`).join("")}
     ${full
-      ? `<section class="card">${helpTitle("Nytt anbud", "oppdrag", vm)}${missionHelp(vm)}<p>Du har ${MAX_OPEN_MISSIONS} anbud som venter på svar. Vent på svar før du sender flere.</p></section>`
+      ? `<section class="card">${helpTitle("Foreslå et oppdrag", "oppdrag", vm)}${missionHelp(vm)}<p>Du har ${MAX_OPEN_MISSIONS} forslag som venter på svar. Vent til en voksen har svart før du sender flere.</p></section>`
       : `<form class="card stack" data-form="propose-mission">
-      ${helpTitle("Nytt anbud", "oppdrag", vm)}
-      <p class="tiny">Ser du noe som bør fikses? Gi et anbud.</p>
+      ${helpTitle("Foreslå et oppdrag", "oppdrag", vm)}
+      <p class="tiny">Ser du noe hjemme som bør fikses? Si hva du vil gjøre, og hvor mye du vil ha for det.</p>
       ${missions.length ? "" : `<ul class="examples">
         <li><strong>Noe er ødelagt.</strong> En løs knott eller en sykkel med flatt dekk.</li>
         <li><strong>Noe er skittent.</strong> Vinduene, bilen eller grillen.</li>
@@ -455,19 +456,19 @@ function childMissions(vm) {
       </ul>`}
       ${missionHelp(vm)}
       <label class="field"><span>Hva vil du fikse?</span><input name="title" maxlength="80" value="${e(draft.title || "")}" placeholder="Den løse knotten på skapet" ${locked}></label>
-      <label class="field"><span>Hva er problemet?</span><textarea name="problem" rows="3" maxlength="500" placeholder="Knotten faller av hver gang noen åpner skapet." ${locked}>${e(draft.problem || "")}</textarea></label>
-      <label class="field"><span>Hvordan vil du løse det?</span><textarea name="solution" rows="3" maxlength="500" placeholder="Skru den fast med skrutrekker." ${locked}>${e(draft.solution || "")}</textarea></label>
-      <label class="field"><span>Din pris i kroner</span><input name="price" inputmode="numeric" value="${e(draft.priceKr || "")}" placeholder="30" ${locked}></label>
-      <button class="primary" type="submit" ${locked}>Send anbud</button>
+      <label class="field"><span>Hva er galt?</span><textarea name="problem" rows="3" maxlength="500" placeholder="Knotten faller av hver gang noen åpner skapet." ${locked}>${e(draft.problem || "")}</textarea></label>
+      <label class="field"><span>Hvordan vil du fikse det?</span><textarea name="solution" rows="3" maxlength="500" placeholder="Skru den fast med skrutrekker." ${locked}>${e(draft.solution || "")}</textarea></label>
+      <label class="field"><span>Hvor mange kroner vil du ha?</span><input name="price" inputmode="numeric" value="${e(draft.priceKr || "")}" placeholder="30" ${locked}></label>
+      <button class="primary" type="submit" ${locked}>Send forslaget</button>
     </form>`}
-    ${rest.length ? `<h2 class="section-title">Dine anbud</h2>${rest.map((mission) => {
+    ${rest.length ? `<h2 class="section-title">Oppdragene dine</h2>${rest.map((mission) => {
       const stage = missionStage(state, mission);
       const price = mission.status === "accepted" ? mission.amountKr : mission.priceKr;
       const line = mission.status === "rejected" ? (mission.parentNote || "") : (MISSION_LINE[stage] || "").replace("{home}", homeName(state));
       return `
       <article class="card mission">
         <div class="row"><h3>${e(mission.title)}</h3>${MISSION_PILL[stage] || ""}</div>
-        <p class="tiny">${e(formatKr(price))}${mission.status === "rejected" ? " · Svar fra en forelder:" : ""}</p>
+        <p class="tiny">${e(formatKr(price))}${mission.status === "rejected" ? " · Svar fra en voksen:" : ""}</p>
         ${line ? `<p class="tiny">${e(line)}</p>` : ""}
         ${mission.status === "proposed" ? `<button class="text-btn" type="button" data-action="withdraw-mission" data-id="${e(mission.id)}" ${locked}>Trekk tilbake</button>` : ""}
       </article>`;
@@ -477,9 +478,9 @@ function childMissions(vm) {
 
 function missionHelp(vm) {
   return helpBox("oppdrag", vm, [
-    "Skriv hva problemet er, hvordan du vil løse det og hva du vil ha for det. En forelder godkjenner, foreslår en annen pris eller sier nei.",
-    `Et godkjent oppdrag kommer som en ekstra oppgave i listen din, denne uken eller neste gang du er hos ${homeName(vm.state)}. Du sender det inn med uken, og det teller mot bonusen.`,
-    "Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det ingen penger, men streaken brytes ikke.",
+    "Skriv hva som er galt, hvordan du vil fikse det og hvor mye du vil ha for det. En voksen sier ja, foreslår en annen pris eller sier nei.",
+    `Sier en voksen ja, kommer oppdraget som en ekstra oppgave i listen din, denne uken eller neste gang du er hos ${homeName(vm.state)}. Du sender det inn sammen med uken, og det teller mot bonusen.`,
+    "Oppdrag er ekstra. Du trenger dem ikke for å få en hel uke. Blir oppdraget ikke gjort, får du ikke penger for det, men streaken din fortsetter.",
   ]);
 }
 
@@ -1492,11 +1493,11 @@ function aboutMe(vm) {
         <li>Navnet ditt, og e-posten du logger inn med hvis du har en.</li>
         <li>Hvilke uker du er hos ${e(home)}.</li>
         <li>Oppgavene dine, hva du har huket av, og beskjedene du har fått.</li>
-        <li>Anbudene du har sendt.</li>
+        <li>Oppdragene du har foreslått.</li>
         <li>Sparemålet ditt, og de du har hatt før.</li>
         <li>Pengene du har tjent, og takken du har fått.</li>
       </ul>
-      <p class="tiny">De voksne i familien kan se alt dette. Søsknene dine kan ikke se oppgavene, pengene, anbudene eller sparemålet ditt. Vil du at noe skal slettes, spør en voksen. <a href="./personvern.html">Personvern</a></p>
+      <p class="tiny">De voksne i familien kan se alt dette. Søsknene dine kan ikke se oppgavene, pengene, oppdragene eller sparemålet ditt. Vil du at noe skal slettes, spør en voksen. <a href="./personvern.html">Personvern</a></p>
     </details>`;
 }
 

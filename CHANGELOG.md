@@ -1,5 +1,19 @@
 # Endringslogg
 
+## 1.17.1 – 2026-12-05
+
+Barnas side Oppdrag sier ikke lenger «anbud» og «motbud». Barna skjønte ikke ordene.
+
+- Skjemaet heter «Foreslå et oppdrag». Under står «Ser du noe hjemme som bør fikses? Si hva du vil gjøre, og hvor mye du vil ha for det.» Feltene heter «Hva vil du fikse?», «Hva er galt?», «Hvordan vil du fikse det?» og «Hvor mange kroner vil du ha?». Knappen heter «Send forslaget».
+- Et motbud heter «Ny pris» hos barnet: «Du ba om 50 kr. En voksen vil gi deg 40 kr. Vil du gjøre det for 40 kr?»
+- Listen heter «Oppdragene dine». «En forelder ser på anbudet ditt» er nå «En voksen ser på forslaget ditt».
+- Forklaringen bak «?», beskjedene etter sending, trekking og svar, feilmeldingene i appen og «Dette vet appen om meg» bruker de samme ordene.
+- Fire sjeldne feilmeldinger kommer fra databasen (`child_action`) og sier fortsatt «anbud» eller «motbud». Barnet ser dem bare etter 20 forslag på ett døgn, eller når skjermen er gammel. De er ikke endret, fordi det krever at schema.sql kjøres på nytt.
+- Varslene til barnet heter «Du fikk ja til oppdraget», «Ny pris på oppdraget ditt» og «Du fikk nei til oppdraget».
+- Foreldrene ser fortsatt «anbud» og «motbud» under Godkjenn, og varslene til de voksne er de samme.
+- Ny test: barnets Oppdrag og Meg sier aldri «anbud» eller «motbud», i alle utfallene.
+- Hurtigbufferen heter `kryssav-v30`, og skriptene hentes som `?v=30`. Databasen er uendret.
+
 ## 1.17.0 – 2026-12-05
 
 Ny designprofil. Målet er at barnet raskt finner neste oppgave og krysser den av, og at en forelder raskt ser hva som gjenstår. Alt står i `docs/designprofil.md`.

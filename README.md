@@ -74,7 +74,7 @@ Sparemål: barnet har ett sparemål om gangen. Det som teller, er det barnet har
 
 ### Egne oppdrag
 
-Barnet kan se et problem, finne en løsning og gi foreldrene et anbud. Det gjøres under fanen Oppdrag.
+Barnet kan se et problem, finne en løsning og gi foreldrene et anbud. Det gjøres under fanen Oppdrag. Barnet ser ordene «forslag» og «ny pris», fordi barn ikke skjønner «anbud» og «motbud». Foreldrene ser «anbud» og «motbud» under Godkjenn.
 
 - Et anbud har hva barnet vil fikse, hva problemet er, hvordan det skal løses, og en pris i hele kroner (1–10 000).
 - Et barn kan ha 5 anbud som venter på svar. Et anbud som venter, kan trekkes tilbake.

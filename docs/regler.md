@@ -43,6 +43,7 @@ Med brukerens ord: barna skal selv kunne lage arbeidsoppgaver, «gjenkjenne et p
 - Oppdraget gir beløpet som ble avtalt, og teller mot bonusen.
 - Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det 0 kr, men det bryter ikke rekken. Det flyttes ikke til neste uke.
 - En forelder kan avlyse et godkjent oppdrag til det er sendt inn.
+- Barna skjønner ikke ordet «anbud». Barnet ser derfor «forslag» og «ny pris». Foreldrene ser «anbud» og «motbud».
 
 ## Uken stenges
 

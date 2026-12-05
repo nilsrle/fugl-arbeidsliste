@@ -108,7 +108,7 @@ const ui = {
   memberName: "",
   codeSent: false,
   pendingEmail: "",
-  // Det barnet har skrevet i et anbud, så teksten ikke forsvinner hvis sendingen feiler.
+  // Det barnet har skrevet i et forslag til oppdrag, så teksten ikke forsvinner hvis sendingen feiler.
   missionDraft: null,
   // Innlogget med kode, uten e-post (Anonymous Sign-Ins i Supabase).
   anonymous: false,
@@ -1195,11 +1195,11 @@ async function onAction(button) {
     return;
   }
   if (action === "withdraw-mission") {
-    if (!confirm("Trekke tilbake anbudet?")) return;
+    if (!confirm("Vil du trekke tilbake forslaget?")) return;
     await commit(async () => {
       if (cloudChild()) await childDo("withdraw_mission", { mission_id: button.dataset.id });
       else if (!changed(withdrawMission(state, button.dataset.id))) return false;
-      ui.notice = "Anbudet er trukket tilbake.";
+      ui.notice = "Forslaget er trukket tilbake.";
     });
     return;
   }
@@ -1211,7 +1211,7 @@ async function onAction(button) {
       if (cloudChild()) await childDo("answer_offer", { mission_id: mission.id, accept });
       else if (!changed(answerOffer(state, mission.id, accept, today()))) return false;
       const name = childName(mission.childId);
-      ui.notice = accept ? missionPlacedText(mission.id) : "Du sa nei takk. Anbudet er trukket.";
+      ui.notice = accept ? missionPlacedText(mission.id) : "Du sa nei takk. Forslaget er trukket tilbake.";
       await tell(topics(...adultTopics(state)), accept
         ? { title: `${name} sa ja til motbudet`, body: `${mission.title}: ${formatKr(mission.offerKr)}.`, tags: "handshake" }
         : { title: `${name} sa nei takk til motbudet`, body: `${mission.title}. Anbudet er trukket.`, tags: "hatched_chick" });
@@ -1226,7 +1226,7 @@ async function onAction(button) {
       if (!changed(approveMission(state, mission.id, today()))) return false;
       ui.notice = `${mission.title} er godkjent. ${mission.instanceId ? "Det ligger i listen denne uken." : "Det kommer i listen neste uke."}`;
     }, () => tell([childById(state, mission.childId)?.ntfyTopic], {
-      title: "Anbudet er godkjent",
+      title: "Du fikk ja til oppdraget",
       body: `${mission.title}: ${formatKr(mission.amountKr)}. ${mission.instanceId ? "Det ligger i listen din nå." : "Det kommer i listen din neste uke."}`,
       tags: "tada",
     }));
@@ -1245,12 +1245,12 @@ async function onAction(button) {
       ui.notice = counter ? "Motbudet er sendt." : "Svaret er sendt.";
     }, () => tell([childById(state, mission.childId)?.ntfyTopic], counter
       ? {
-        title: "Motbud på anbudet ditt",
+        title: "Ny pris på oppdraget ditt",
         body: `${mission.title}: ${formatKr(mission.offerKr)} i stedet for ${formatKr(mission.priceKr)}.${mission.parentNote ? `\n\n${mission.parentNote}` : ""}\n\nSvar under Oppdrag.`,
         tags: "speech_balloon",
       }
       : {
-        title: "Anbudet ble ikke godkjent",
+        title: "Du fikk nei til oppdraget",
         body: `${mission.title}\n\n${mission.parentNote}`,
         tags: "speech_balloon",
       }));
@@ -1880,7 +1880,7 @@ async function onSubmit(form) {
         return false;
       }
       ui.missionDraft = null;
-      ui.notice = "Anbudet er sendt. En forelder svarer.";
+      ui.notice = "Forslaget er sendt. En voksen svarer deg.";
       const { title, problem, solution, priceKr } = checked.mission;
       await tell(topics(...adultTopics(state)), {
         title: `Nytt anbud fra ${child.name}`,
