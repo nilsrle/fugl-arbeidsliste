@@ -23,6 +23,7 @@ import {
   periodForDate,
   pickChore,
   removeAdult,
+  removeChild,
   planFor,
   endGoal,
   proposeMission,
@@ -115,6 +116,8 @@ const ui = {
   codeMembers: [],
   // Feltet for koden på innloggingssiden er åpent.
   codeOpen: false,
+  // Familier som har invitert e-posten, men som kontoen ikke har sagt ja til (SEC-06).
+  invites: [],
 };
 
 let state = null;
@@ -204,6 +207,7 @@ function viewModel() {
     familyId: familyId(),
     joinCode: ui.joinCode,
     codeMembers: ui.codeMembers,
+    invites: ui.invites,
     install: {
       standalone: standalone(),
       canPrompt: !!installPrompt,
@@ -537,7 +541,7 @@ async function refreshMemberBody() {
     member = null;
     state = null;
     baseline = null;
-    Object.assign(ui, { anonymous: false, openFamilies: false, settingsUser: null, families: [], joinCode: null, codeMembers: [] });
+    Object.assign(ui, { anonymous: false, openFamilies: false, settingsUser: null, families: [], joinCode: null, codeMembers: [], invites: [] });
     ui.authView = "login";
     render();
     return;
@@ -546,6 +550,12 @@ async function refreshMemberBody() {
   ui.anonymous = session.user.is_anonymous === true;
   await loadAppSettings();
   const claim = await client.rpc("claim_membership");
+  ui.invites = (claim.data?.invites || []).map((invite) => ({
+    familyId: invite.family_id,
+    familyName: invite.family_name || "",
+    role: invite.role,
+    childName: invite.child_name || "",
+  }));
   if (claim.error) {
     member = null;
     state = null;
@@ -750,7 +760,7 @@ function readChildForm(form) {
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
-  const openActions = ["login", "logout", "send-code", "verify-code", "bird-hello", "install"];
+  const openActions = ["login", "logout", "send-code", "verify-code", "bird-hello", "install", "accept-invite", "decline-invite"];
   if (!state && !openActions.includes(button.dataset.action)) return;
   onAction(button);
 });
@@ -834,6 +844,14 @@ async function onAction(button) {
     if (ui.anonymous && !confirm("Du logget inn med kode. Logger du ut, trenger du en ny kode fra en voksen for å komme inn igjen. Vil du logge ut?")) return;
     ui.preview = false;
     if (client) await client.auth.signOut();
+    return;
+  }
+  if (action === "accept-invite" || action === "decline-invite") {
+    await answerInvite(button.dataset.family, action === "accept-invite", button.dataset.name);
+    return;
+  }
+  if (action === "delete-child") {
+    await deleteChild(button.dataset.id);
     return;
   }
   if (action === "remove-code-member") {
@@ -1441,10 +1459,18 @@ async function signIn(action) {
       render();
       return;
     }
-    const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+    let captcha;
+    try {
+      captcha = await captchaToken();
+    } catch {
+      ui.error = codeLoginError({ message: "captcha" });
+      render();
+      return;
+    }
+    const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: true, captchaToken: captcha } });
     ui.pendingEmail = email;
     ui.codeSent = !error;
-    ui.error = error ? "Kunne ikke sende koden." : "";
+    ui.error = !error ? "" : /captcha/i.test(error.message || "") ? codeLoginError(error) : "Kunne ikke sende koden.";
     ui.notice = error ? "" : "Skriv koden fra e-posten her. Ikke åpne lenken i en annen fane.";
     render();
     return;
@@ -1455,6 +1481,75 @@ async function signIn(action) {
     ui.error = "Koden stemte ikke. Be om en ny og prøv igjen.";
     render();
   }
+}
+
+// Cloudflare Turnstile (CAPTCHA) foran e-postkoden og koden fra en voksen.
+// Av når turnstileSiteKey i config.js er tom. Hvert token brukes bare én gang, så hver innlogging får et nytt.
+const TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+let turnstileScript = null;
+let captchaPending = null;
+
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (!turnstileScript) {
+    turnstileScript = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = TURNSTILE_URL;
+      script.async = true;
+      script.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error("captcha")));
+      script.onerror = () => {
+        turnstileScript = null;
+        script.remove();
+        reject(new Error("captcha"));
+      };
+      document.head.append(script);
+    });
+  }
+  return turnstileScript;
+}
+
+function captchaToken() {
+  const sitekey = String(window.FUGL_CONFIG?.turnstileSiteKey || "").trim();
+  if (!sitekey) return Promise.resolve(undefined);
+  if (!captchaPending) {
+    captchaPending = solveCaptcha(sitekey).finally(() => {
+      captchaPending = null;
+    });
+  }
+  return captchaPending;
+}
+
+async function solveCaptcha(sitekey) {
+  const turnstile = await loadTurnstile();
+  let box = document.getElementById("captcha");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "captcha";
+    document.body.append(box);
+  }
+  return new Promise((resolve, reject) => {
+    let widget = null;
+    const finish = (fn) => (value) => {
+      clearTimeout(timer);
+      setTimeout(() => {
+        if (widget !== null) turnstile.remove(widget);
+      });
+      fn(value);
+    };
+    const fail = finish(() => reject(new Error("captcha")));
+    const timer = setTimeout(fail, 120000);
+    widget = turnstile.render(box, {
+      sitekey,
+      appearance: "interaction-only",
+      callback: finish(resolve),
+      "error-callback": () => {
+        fail();
+        return true;
+      },
+      "expired-callback": fail,
+      "timeout-callback": fail,
+    });
+  });
 }
 
 // Kode fra en voksen. Uten innlogging blir telefonen først en konto uten e-post.
@@ -1474,9 +1569,17 @@ async function joinWithCode(raw) {
   try {
     if (!client) client = await createClient(window.FUGL_CONFIG.supabaseUrl.trim(), window.FUGL_CONFIG.supabaseAnonKey.trim());
     if (!session) {
-      const { data, error } = await client.auth.signInAnonymously();
-      if (error || !data?.session) message = codeLoginError(error);
-      else session = data.session;
+      let captcha;
+      try {
+        captcha = await captchaToken();
+      } catch {
+        message = codeLoginError({ message: "captcha" });
+      }
+      if (!message) {
+        const { data, error } = await client.auth.signInAnonymously({ options: { captchaToken: captcha } });
+        if (error || !data?.session) message = codeLoginError(error);
+        else session = data.session;
+      }
     }
     if (session) {
       const { data, error } = await client.rpc("redeem_code", { p_code: code });
@@ -1561,6 +1664,92 @@ async function makeCode(who) {
   render();
 }
 
+// Svar på en invitasjon (SEC-06). Nei takk fjerner e-posten fra familielisten.
+async function answerInvite(family, accept, name) {
+  if (ui.busy || !client || !family) return;
+  if (!accept && !confirm(`Si nei takk til ${name || "familien"}? E-posten din fjernes fra listen deres.`)) return;
+  ui.busy = true;
+  try {
+    const { data, error } = await client.rpc(accept ? "accept_invite" : "decline_invite", { p_family: family });
+    if (error) {
+      ui.error = missingFunction(error) ? OUTDATED_DATABASE : sentence(error.message);
+      render();
+      return;
+    }
+    if (accept) {
+      localStorage.setItem(FAMILY_KEY, data?.family_id || family);
+      Object.assign(ui, { childId: null, tab: "oppgaver", screen: null, joinCode: null, preview: false });
+      ui.notice = name ? `Du er med i ${name}.` : "Du er med i familien.";
+    } else {
+      ui.notice = "Du sa nei takk.";
+    }
+    ui.error = "";
+  } finally {
+    ui.busy = false;
+  }
+  await queueRefresh();
+}
+
+// Sletter et barn med alt som er barnets. I skyen gjør databasen det samlet (delete_child).
+async function deleteChild(id) {
+  const child = childById(state, id);
+  if (!child || ui.busy) return;
+  if (!confirm(`Slette ${child.name} for godt? Ukene, pengene, anbudene, sparemålene, kontoene og oppgavene bare ${child.name} har, slettes. Det kan ikke angres.`)) return;
+  if (mode !== "cloud") {
+    await commit(() => {
+      const result = removeChild(state, id);
+      if (!result.ok) {
+        ui.error = result.message;
+        return false;
+      }
+      Object.assign(ui, { screen: null, childId: null, error: "" });
+      ui.notice = `${child.name} er slettet.`;
+    });
+    return;
+  }
+  ui.busy = true;
+  try {
+    const { error } = await client.rpc("delete_child", { p_family: familyId(), p_child: id });
+    if (error) {
+      ui.error = missingFunction(error) ? OUTDATED_DATABASE : sentence(error.message);
+      render();
+      return;
+    }
+    Object.assign(ui, { screen: null, childId: null, error: "" });
+    ui.notice = `${child.name} er slettet.`;
+  } finally {
+    ui.busy = false;
+  }
+  await queueRefresh();
+}
+
+// Sletter hele familien. Navnet må skrives, og databasen sjekker det samme (delete_family).
+async function deleteFamily(typed) {
+  if (ui.busy || mode !== "cloud" || !familyId() || !state) return;
+  const name = String(state.familyName || "");
+  if (String(typed || "").trim().toLowerCase() !== name.trim().toLowerCase()) {
+    ui.error = `Skriv «${name}» for å slette familien.`;
+    render();
+    return;
+  }
+  if (!confirm(`Slette ${name} og alt familien har i appen, for godt? Det kan ikke angres.`)) return;
+  ui.busy = true;
+  try {
+    const { error } = await client.rpc("delete_family", { p_family: familyId(), p_name: typed });
+    if (error) {
+      ui.error = missingFunction(error) ? OUTDATED_DATABASE : sentence(error.message);
+      render();
+      return;
+    }
+    localStorage.removeItem(FAMILY_KEY);
+    Object.assign(ui, { childId: null, tab: "oppgaver", screen: null, joinCode: null, preview: false, error: "" });
+    ui.notice = `${name} er slettet.`;
+  } finally {
+    ui.busy = false;
+  }
+  await queueRefresh();
+}
+
 function clockTime(iso) {
   return new Date(iso).toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Oslo" });
 }
@@ -1581,6 +1770,10 @@ async function onSubmit(form) {
   }
   if (kind === "make-code") {
     await makeCode(form.elements.namedItem("who")?.value);
+    return;
+  }
+  if (kind === "delete-family") {
+    await deleteFamily(form.elements.namedItem("confirm")?.value);
     return;
   }
   if (kind === "propose-mission") {

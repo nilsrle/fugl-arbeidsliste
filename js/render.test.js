@@ -255,3 +255,53 @@ test("barnet logger inn med kode, og foreldrene lager koder og ser telefonene", 
   const preview = renderApp(viewModel(state, { role: "parent", preview: true, tab: "meg", ...quiet, families, familyId: "f-1" }));
   assert.ok(!preview.includes('data-form="switch-family"') && !preview.includes('data-form="join-code"'));
 });
+
+test("invitasjoner, sletting og innloggingen viser navn som tekst", () => {
+  const { state } = evilState();
+  const invites = [{ familyId: EVIL, familyName: EVIL, role: "child", childName: EVIL }, { familyId: "f-2", familyName: EVIL, role: "parent", childName: "" }];
+  assertSafe(renderApp(viewModel(state, { invites })), "invitasjon i appen");
+  assertSafe(renderApp(viewModel(state, { authView: "denied", invites })), "invitasjon uten familie");
+  const child = childrenOf(state)[0];
+  assertSafe(renderApp(viewModel(state, { tab: "mer", screen: { type: "child", child } })), "slett barnet");
+  assertSafe(renderApp(viewModel(state, { tab: "mer" })), "slett familien");
+});
+
+test("den som er invitert, svarer ja eller nei, og ingen blir med av seg selv", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const quiet = { notice: "", error: "", dbWarning: "", email: "nils@example.com", codeSent: false, pendingEmail: "", missionDraft: null };
+  const invites = [{ familyId: "f-2", familyName: "Berg", role: "child", childName: "Ola" }, { familyId: "f-3", familyName: "Dal", role: "parent", childName: "" }];
+  const denied = renderApp(viewModel(state, { authView: "denied", ...quiet, invites }));
+  assert.ok(denied.includes("<h2>Invitasjoner</h2>"));
+  assert.ok(denied.includes("<strong>Berg</strong> vil ha deg med som Ola."));
+  assert.ok(denied.includes("<strong>Dal</strong> vil ha deg med som forelder."));
+  assert.ok(denied.includes('data-action="accept-invite" data-family="f-2" data-name="Berg"'));
+  assert.ok(denied.includes('data-action="decline-invite" data-family="f-3" data-name="Dal"'));
+  const app = renderApp(viewModel(state, { ...quiet, invites: invites.slice(0, 1) }));
+  assert.ok(app.includes("<h2>Invitasjon</h2>") && app.includes('data-action="accept-invite"'));
+  assert.ok(!renderApp(viewModel(state, { ...quiet })).includes('data-action="accept-invite"'));
+  assert.ok(!renderApp(viewModel(state, { ...quiet, invites, preview: true, role: "parent" })).includes('data-action="accept-invite"'), "Ikke i forhåndsvisningen");
+  assert.ok(!renderApp(viewModel(state, { ...quiet, invites, mode: "local" })).includes('data-action="accept-invite"'), "Ikke i prøvemodus");
+});
+
+test("en forelder sletter et barn eller hele familien, og innloggingen sier hva appen er", () => {
+  const state = materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const quiet = { notice: "", error: "", dbWarning: "", email: "nils@example.com", codeSent: false, pendingEmail: "", missionDraft: null };
+  const [only] = childrenOf(state);
+  const alone = renderApp(viewModel(state, { ...quiet, tab: "mer", screen: { type: "child", child: only } }));
+  assert.ok(!alone.includes('data-action="delete-child"'));
+  assert.ok(alone.includes("Det siste barnet kan ikke slettes alene"));
+  const two = [only, { ...only, id: "ola", name: "Ola" }];
+  const many = renderApp(viewModel(state, { ...quiet, tab: "mer", children: two, screen: { type: "child", child: two[1] } }));
+  assert.ok(many.includes('data-action="delete-child" data-id="ola"') && many.includes("Slett Ola for godt"));
+  const newChild = renderApp(viewModel(state, { ...quiet, tab: "mer", children: two, screen: { type: "child", child: null } }));
+  assert.ok(!newChild.includes('data-action="delete-child"'), "Et nytt barn har ingenting å slette");
+
+  const mer = renderApp(viewModel(state, { ...quiet, tab: "mer" }));
+  assert.ok(mer.includes('data-form="delete-family"') && mer.includes("Skriv «Familie» for å slette familien"));
+  assert.ok(mer.includes('href="./personvern.html"'));
+  assert.ok(!renderApp(viewModel(state, { ...quiet, tab: "mer", mode: "local" })).includes('data-form="delete-family"'), "Prøvemodus har ingen familie i skyen");
+
+  const login = renderApp(viewModel(state, { ...quiet, authView: "login" }));
+  assert.ok(login.includes("Oppgaver hjemme som blir til lommepenger."));
+  assert.ok(login.includes('href="./personvern.html"'));
+});

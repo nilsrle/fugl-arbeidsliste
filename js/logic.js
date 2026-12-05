@@ -1465,6 +1465,39 @@ export function upsertChild(state, input) {
   return { ok: true, child };
 }
 
+// Sletter barnet med alt som er barnets: oppgavene og pliktene bare barnet har, ukene, pengene,
+// anbudene, sparemålene, avhukingene og barnekontoene. Det siste barnet kan ikke slettes, da slettes
+// hele familien. En felles oppgave barnet hadde tatt i en uke som ikke er stengt, blir ledig igjen.
+// Samme regel som delete_child i supabase/schema.sql.
+export function removeChild(state, id) {
+  const child = childById(state, id);
+  if (!child) return { ok: false, message: "Fant ikke barnet." };
+  if (childrenOf(state).length < 2) {
+    return { ok: false, message: "Familien må ha minst ett barn. Slett hele familien i stedet." };
+  }
+  const periods = new Set(Object.values(state.periods).filter((period) => period.childId === id).map((period) => period.id));
+  state.children = state.children.filter((item) => item.id !== id);
+  state.chores = state.chores.filter((item) => item.childId !== id);
+  state.duties = state.duties.filter((item) => item.childId !== id);
+  for (const periodId of periods) delete state.periods[periodId];
+  state.instances = state.instances.filter((item) => item.childId !== id && !periods.has(item.periodId));
+  for (const instance of state.instances) {
+    if (instance.takenBy !== id) continue;
+    if (instance.status === "taken" && !state.periods[instance.periodId]?.closed) instance.status = "open";
+    instance.takenBy = null;
+  }
+  state.payouts = state.payouts.filter((item) => item.childId !== id);
+  delete state.dutyChecks[id];
+  state.reminderLog = state.reminderLog.filter((key) => !String(key).startsWith(`${id}|`));
+  state.missions = (state.missions || []).filter((item) => item.childId !== id);
+  state.goals = (state.goals || []).filter((item) => item.childId !== id);
+  state.allowedEmails = state.allowedEmails.filter((item) => item.childId !== id);
+  normalizePositions(state.children);
+  normalizePositions(state.chores);
+  normalizePositions(state.duties);
+  return { ok: true, child };
+}
+
 // Planen for barnet som eier uken. Gamle uker uten barn bruker det første barnet.
 export function planFor(state, period) {
   return childById(state, period?.childId) || childrenOf(state)[0] || normalizeChild(DEFAULT_CHILD);

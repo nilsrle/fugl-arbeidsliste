@@ -65,6 +65,7 @@ import {
   payerModes,
   payerName,
   removeAdult,
+  removeChild,
   setPayerOverride,
   updateFamily,
   updateSettings,
@@ -1347,4 +1348,60 @@ test("grensene mot misbruk gjelder lengde og antall, og er de samme som i databa
   assert.equal(most("duties"), LIMITS.duties);
   assert.equal(most("allowed_emails"), LIMITS.accounts);
   assert.equal(most("adults"), MAX_ADULTS);
+});
+
+test("et barn slettes med alt som er barnets, og en felles oppgave det hadde tatt, blir ledig", () => {
+  const state = family();
+  const shared = upsertChore(state, { title: "Tøm søppel", amountKr: 30, childId: null }).chore;
+  const own = upsertChore(state, { title: "Mat hunden", amountKr: 20, childId: "ola" }).chore;
+  const duty = upsertDuty(state, { title: "Puss tennene", childId: "ola" }).duty;
+  const sharedDuty = upsertDuty(state, { title: "Re sengen", childId: null }).duty;
+  materialize(state, "2026-12-02");
+  const fugl = find(state, "fugl", shared.id, "2026-11-27");
+  const ola = find(state, "ola", shared.id, "2026-11-27");
+  assert.equal(toggleInstance(state, ola.id, "2026-12-02").ok, true);
+  assert.equal(fugl.status, "taken");
+  toggleDuty(state, "ola", duty.id, "2026-12-02");
+  assert.equal(proposeMission(state, "ola", { title: "Vask bilen", problem: "Skitten", solution: "Vaske", priceKr: 50 }).ok, true);
+  assert.equal(setGoal(state, "ola", { title: "Ball", targetKr: 200 }, "2026-12-02T08:00:00Z").ok, true);
+  state.allowedEmails.push({ email: "ola@example.com", role: "child", displayName: "Ola", childId: "ola" });
+  state.allowedEmails.push({ email: "nils@example.com", role: "parent", displayName: "Nils", childId: null });
+  state.payouts.push({ id: "p-ola", childId: "ola", periodId: "ola_2026-11-27", amountKr: 20, paid: false });
+  state.reminderLog.push("ola|2026-12-01", "fugl|2026-12-01");
+
+  const result = removeChild(state, "ola");
+  assert.equal(result.ok, true);
+  assert.deepEqual(childrenOf(state).map((child) => child.id), ["fugl"]);
+  assert.equal(state.chores.some((chore) => chore.id === own.id), false);
+  assert.equal(state.chores.some((chore) => chore.id === shared.id), true);
+  assert.deepEqual(state.duties.map((item) => item.id), [sharedDuty.id]);
+  assert.equal(Object.values(state.periods).some((period) => period.childId === "ola"), false);
+  assert.equal(state.instances.some((item) => item.childId === "ola"), false);
+  assert.equal(state.payouts.length, 0);
+  assert.equal(state.dutyChecks.ola, undefined);
+  assert.deepEqual(state.reminderLog, ["fugl|2026-12-01"]);
+  assert.equal(state.missions.length, 0);
+  assert.equal(state.goals.length, 0);
+  assert.deepEqual(state.allowedEmails.map((item) => item.email), ["nils@example.com"]);
+  // Søppelet Ola tok, er ledig for Fugl igjen.
+  assert.equal(fugl.status, "open");
+  assert.equal(fugl.takenBy, null);
+
+  // Det siste barnet kan ikke slettes.
+  assert.match(removeChild(state, "fugl").message, /minst ett barn/);
+  assert.equal(childrenOf(state).length, 1);
+  assert.match(removeChild(state, "finnes-ikke").message, /Fant ikke/);
+});
+
+test("en felles oppgave i en stengt uke beholder at den var tatt, men ikke av hvem", () => {
+  const state = family();
+  const shared = upsertChore(state, { title: "Tøm søppel", amountKr: 30, childId: null }).chore;
+  materialize(state, "2026-12-02");
+  const fugl = find(state, "fugl", shared.id, "2026-11-27");
+  const ola = find(state, "ola", shared.id, "2026-11-27");
+  toggleInstance(state, ola.id, "2026-12-02");
+  state.periods["fugl_2026-11-27"].closed = true;
+  removeChild(state, "ola");
+  assert.equal(fugl.status, "taken");
+  assert.equal(fugl.takenBy, null);
 });

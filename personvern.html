@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffb347">
+  <title>Personvern – Fugleappen</title>
+  <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="stylesheet" href="./css/app.css?v=23">
+</head>
+<body>
+  <main class="app doc">
+    <p class="tiny"><a href="./">← Tilbake til appen</a></p>
+    <h1>Personvern i Fugleappen</h1>
+    <p class="tiny">Sist endret 5. desember 2026.</p>
+
+    <section class="card">
+      <h2>Kort fortalt</h2>
+      <ul>
+        <li>Appen lagrer bare det familien trenger for oppgaver, uker og lommepenger.</li>
+        <li>Ingen reklame, ingen analyseverktøy og ingen sporing.</li>
+        <li>En forelder kan laste ned alt, rette det og slette et barn eller hele familien i appen.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Hvem som er ansvarlig</h2>
+      <p>Nils Leganger driver Fugleappen og er behandlingsansvarlig. Spørsmål om personvern sendes til <a href="mailto:nils_l@outlook.com">nils_l@outlook.com</a>.</p>
+      <p>Foreldrene i hver familie bestemmer hva som legges inn om barna, og hvem som er med i familien.</p>
+    </section>
+
+    <section class="card">
+      <h2>Hva appen lagrer</h2>
+      <ul>
+        <li><strong>Familien:</strong> navnet, de voksnes navn og når påminnelsene skal komme.</li>
+        <li><strong>Kontoer:</strong> e-postadressene i familielisten, og hvem som er forelder og barn. Supabase lagrer e-posten til den som logger inn, og når kontoen sist logget inn.</li>
+        <li><strong>Telefoner med kode:</strong> en konto uten e-post, hvilket barn den hører til, og når den ble med. Selve koden lagres bare som en hash.</li>
+        <li><strong>Barna:</strong> navnet, hvilke uker barnet er hos dere, bonusen, hvem som betaler, og påminnelsen.</li>
+        <li><strong>Oppgaver og uker:</strong> oppgavene og pliktene med beløp, forklaringer og bilder, hva barnet har huket av, beskjeder og hva som ble godkjent.</li>
+        <li><strong>Penger:</strong> utbetalingene, takken og om de er betalt. Sparemålene og anbudene barna har sendt.</li>
+        <li><strong>Varsler:</strong> emnet for ntfy hvis familien har lagt det inn.</li>
+      </ul>
+      <p>Appen ber ikke om fødselsnummer, adresse, telefonnummer eller kontonummer. Skriv ikke slikt i fritekst.</p>
+      <p>På telefonen lagres innloggingen, hvilken familie som er valgt, og i prøvemodus alle dataene. Det er nødvendig for at appen skal virke, og brukes ikke til sporing.</p>
+    </section>
+
+    <section class="card">
+      <h2>Hvorfor, og hva som gir lov</h2>
+      <ul>
+        <li>For å levere appen familien har valgt å bruke. Grunnlaget er avtale (personvernforordningen artikkel 6 nr. 1 bokstav b).</li>
+        <li>For å holde appen trygg: grense for feil forsøk med kode, sjekk mot roboter og tekniske logger. Grunnlaget er berettiget interesse (artikkel 6 nr. 1 bokstav f).</li>
+      </ul>
+      <p>Opplysningene brukes ikke til markedsføring, og selges ikke.</p>
+    </section>
+
+    <section class="card">
+      <h2>Hvem andre som får opplysninger</h2>
+      <p>Disse tjenestene trengs for å drive appen. Noen av dem ligger i USA. Overføring ut av EU og EØS bygger på EUs standard personvernbestemmelser i avtalene deres.</p>
+      <ul>
+        <li><strong>Supabase</strong> (database og innlogging): lagrer alt over og sender e-posten med innloggingskoden.</li>
+        <li><strong>ntfy.sh</strong> (varsler): får teksten i varslene, med navn og beløp. Varslene ligger der i rundt 12 timer.</li>
+        <li><strong>GitHub Pages</strong> (nettsiden): får IP-adressen når appen lastes ned.</li>
+        <li><strong>Google Fonts</strong> (skrifter) og <strong>esm.sh</strong> (Supabase-biblioteket): får IP-adressen når appen lastes ned.</li>
+        <li><strong>Google</strong>, bare for den som logger inn med Google: deler navnet og e-posten med Supabase.</li>
+        <li><strong>Cloudflare Turnstile</strong>, når sjekken mot roboter er slått på: ser nettleseren og IP-adressen ved innlogging, for å skille folk fra roboter.</li>
+      </ul>
+      <p>I familien ser foreldrene alt. Et barn ser sine egne oppgaver, penger, anbud og sparemål, men ikke søsknenes, og ikke emnene til de voksne.</p>
+    </section>
+
+    <section class="card">
+      <h2>Hvor lenge</h2>
+      <ul>
+        <li>Det familien legger inn, ligger til familien sletter det.</li>
+        <li>Koder for å bli med, og feil forsøk på å bruke en kode, slettes når de er over et døgn gamle.</li>
+        <li>Supabase, Cloudflare og GitHub fører egne tekniske logger med IP-adresse, og sletter dem etter sine egne frister. Det som er slettet i appen, kan ligge i Supabases sikkerhetskopier en kort tid.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Slik bestemmer dere over dataene</h2>
+      <ul>
+        <li><strong>Se og ta med:</strong> Mer → Konto og personvern → Last ned gir alt familien har i appen.</li>
+        <li><strong>Rette:</strong> alt kan endres i appen.</li>
+        <li><strong>Slette en konto:</strong> en forelder fjerner e-posten eller telefonen under Mer → Konto og personvern.</li>
+        <li><strong>Slette et barn:</strong> Mer → Barna, trykk på barnet og velg «Slett» nederst.</li>
+        <li><strong>Slette hele familien:</strong> nederst under Mer → Konto og personvern.</li>
+      </ul>
+      <p>Du har rett til innsyn, retting, sletting, å få dataene med deg, og å protestere. Skriv til <a href="mailto:nils_l@outlook.com">nils_l@outlook.com</a> om noe ikke går i appen. Du får svar innen en måned.</p>
+      <p>Du kan klage til <a href="https://www.datatilsynet.no/" rel="noopener">Datatilsynet</a>.</p>
+    </section>
+
+    <section class="card">
+      <h2>Barn</h2>
+      <p>En forelder legger inn barnet og bestemmer hva som lagres. Barnet kan se hva appen vet under Meg → Dette vet appen om meg. Vil barnet ha noe slettet, kan det spørre en voksen.</p>
+    </section>
+
+    <section class="card">
+      <h2>Endringer</h2>
+      <p>Endres denne siden, står den nye datoen øverst.</p>
+    </section>
+  </main>
+</body>
+</html>
