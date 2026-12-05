@@ -19,7 +19,7 @@ Sletting (P-02):
 
 Personvern:
 
-- Ny side `personvern.html`: hvem som er ansvarlig og hvordan han nås, hva appen lagrer og hvorfor, hvilke tjenester som får opplysninger, hvor lenge, og hvordan familien ser, tar med, retter og sletter dataene. Lenken står på innloggingen, «Ikke med ennå», Mer → Konto og personvern og Meg.
+- Ny side `personvern.html`: hvem som er ansvarlig og hvordan han nås, at databasen ligger i Irland (EU), hva appen lagrer og hvorfor, hvilke tjenester som får opplysninger, hvor lenge, og hvordan familien ser, tar med, retter og sletter dataene. Lenken står på innloggingen, «Ikke med ennå», Mer → Konto og personvern og Meg.
 - «Hva appen lagrer» sier hvor et barn og familien slettes, og at Cloudflare Turnstile ser innloggingen når den er på.
 
 CAPTCHA (SEC-08):

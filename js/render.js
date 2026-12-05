@@ -1354,7 +1354,7 @@ function settingsTab(vm) {
         ${(vm.codeMembers || []).length ? `
           <h4>Telefoner som logget inn med kode</h4>
           ${vm.codeMembers.map((device) => `<div class="row"><span>${e(childName(vm.state, device.childId) || "Ukjent barn")}<br><span class="tiny">Med siden ${e(formatDate(device.since))}</span></span><button class="tiny-btn" type="button" data-action="remove-code-member" data-user="${e(device.userId)}" data-name="${e(childName(vm.state, device.childId) || "")}">Fjern</button></div>`).join("")}` : ""}` : `<p class="tiny">Kontoene settes opp når Supabase er koblet på.</p>`}
-      <p class="tiny">Appen har ingen reklame og ingen analyseverktøy. Dataene lagres i Supabase. Varsler går gjennom ntfy.sh. Skriftene lastes fra Google Fonts, og Supabase-biblioteket fra esm.sh. Når sjekken mot roboter er på, ser Cloudflare Turnstile innloggingen.</p>
+      <p class="tiny">Appen har ingen reklame og ingen analyseverktøy. Dataene lagres i Supabase, i Irland (EU). Varsler går gjennom ntfy.sh. Skriftene lastes fra Google Fonts, og Supabase-biblioteket fra esm.sh. Når sjekken mot roboter er på, ser Cloudflare Turnstile innloggingen.</p>
       ${privacyDetails(vm)}
       <p class="tiny"><a href="./personvern.html">Les hele personvernerklæringen</a></p>
       <h4>Last ned</h4>
