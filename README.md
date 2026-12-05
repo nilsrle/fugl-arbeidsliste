@@ -20,11 +20,11 @@ Foreldre ser fanene Oppgaver, Godkjenn, Penger, Uker og Mer. Øverst står famil
 
 ## Regler
 
-### Uker hos Mamma og Nils
+### Ukene barnet er hos dere
 
-Fugl er hos Mamma og Nils annenhver uke, fra fredag til fredag. Første uke er fredag 27. november 2026 til og med fredag 4. desember 2026. Så er hun borte 4.–11. desember, hos Mamma og Nils 11.–18. desember, borte til 25. desember, og deretter 25. desember–1. januar. Så hopper det 14 dager av gangen. 2. desember 2026 er midt i den første uken, så appen sier «Du er hos Mamma og Nils denne uken». Listen og fristen hører til den uken, og påminnelsen kommer på tirsdagen i en uke hun er der.
+Hvert barn har en ukeplan: første dag, hvor mange dager oppholdet varer, og hvor mange dager det går fra én uke til den neste. Et oppdiktet eksempel: Ola er hos familien Berg annenhver uke, fra fredag til fredag. Første uke er fredag 1. januar 2027 til og med fredag 8. januar. Så er han borte 8.–15. januar, hos Berg 15.–22. januar, borte til 29. januar, og deretter 29. januar–5. februar. Så hopper det 14 dager av gangen. 6. januar 2027 er midt i den første uken, så appen sier «Du er hos Berg denne uken». Listen og fristen hører til den uken, og påminnelsen kommer på dagen familien har valgt (tirsdag som standard) i en uke barnet er der.
 
-En uke teller som «her» på ankomstdagen og på avreisedagen. Dagene imellom er hun et annet sted. Appen sier om hun er her, og når neste uke starter.
+En uke teller som «her» på ankomstdagen og på avreisedagen. Dagene imellom er barnet et annet sted. Appen sier om barnet er her, og når neste uke starter.
 
 Startdato, lengde på oppholdet og avstanden mellom ukene kan endres for hvert barn under Mer → Barna. Søsken kan ha ulik plan, for eksempel en uke hver uke for det ene og annenhver uke for det andre.
 
@@ -154,7 +154,7 @@ python3 -m http.server 4173
 
 Åpne http://127.0.0.1:4173/
 
-`npm test` tester reglene, lagringen, påminnelsens adresse og feilmeldinger, og at tekst fra databasen aldri blir HTML på skjermen.
+`npm test` tester reglene, lagringen, påminnelsens adresse og feilmeldinger, at tekst fra databasen aldri blir HTML på skjermen, og at bygget til GitHub Pages bare har appens filer.
 
 Databasetestene kjører `supabase/schema.sql` i en tom Postgres og sjekker hvem som kan lese, skrive og kalle funksjonene, at søsken ikke ser hverandres data, at to familier ikke ser eller rører hverandres data, hvordan felles oppgaver tas, og hva som skjer ved ukeslutt. De oppgraderer også en database fra 1.0.12 og sjekker at alt blir Fugls og familien Mamma og Nils. De trenger en lokal Postgres der brukeren `postgres` har passordet `postgres`, eller `PGHOST`, `PGUSER` og `PGPASSWORD` satt til noe annet:
 
@@ -164,11 +164,15 @@ npm run test:db
 
 Begge testene kjører i GitHub Actions ved hver push til `main` og i pull requests (`.github/workflows/test.yml`). Publiseringen stopper hvis `npm test` eller databasetestene feiler. Handlingene i arbeidsflytene er låst til en bestemt commit, bortsett fra de to som laster opp og publiserer til Pages.
 
-På localhost kan du legge `?dato=2026-12-15` etter adressen for å se en uke hun er hos Mamma og Nils. Det virker ikke på GitHub Pages.
+På localhost kan du legge `?dato=2027-01-06` etter adressen for å se appen som om det var den dagen. Det virker ikke på GitHub Pages.
 
 ## GitHub Pages
 
-Workflow-filen `.github/workflows/pages.yml` publiserer repoet når noe pushes til `main`. Den har to jobber: `build` laster opp filene, og `deploy` publiserer dem.
+Workflow-filen `.github/workflows/pages.yml` publiserer appen når noe pushes til `main`. Den har to jobber: `build` tester, bygger og laster opp filene, og `deploy` publiserer dem.
+
+Bare filene appen trenger, publiseres: de to sidene, skriptene, stilarket, manifestet, service workeren og ikonene. `scripts/build-site.mjs` kopierer dem til mappen `_site`, og det er den som lastes opp. README, `supabase/`, `docs/`, testene, skriptene og `package.json` ligger bare i repoet. Bygget stopper hvis en side, manifestet, `sw.js` eller et skript peker på en fil som ikke er med. Lager du en ny fil som appen laster, skriv den inn i `SITE_FILES` i `scripts/build-site.mjs`. Du kan bygge selv med `node scripts/build-site.mjs` og se hva som er med i `_site`.
+
+Før 1.13.0 ble hele repoet publisert. Filene er borte fra nettstedet etter neste publisering, men de ligger fortsatt i Git-historikken.
 
 Det du må gjøre én gang i GitHub:
 
@@ -205,7 +209,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
 3. Finn de tre linjene med `bytt-ut-nils@gmail.com`, `bytt-ut-mamma@gmail.com` og `bytt-ut-fugl@gmail.com`. Bytt dem til de ekte Google-adressene før noen logger inn. Mamma og Nils skal ha rollen `parent`. Fugl skal ha rollen `child`.
 4. Du kan også legge til adressene senere i appen, under Mer → Konto og personvern, når du selv er logget inn som forelder. En barnekonto må kobles til et barn. Velg barnet i det samme skjemaet. Har familien bare ett barn, kobles en barnekonto uten barn til det barnet når `schema.sql` kjøres. Fra 1.11.0 blir ingen med av seg selv. Den som står i listen, ser «Invitasjon» når den logger inn, og trykker «Bli med» eller «Nei takk». «Nei takk» fjerner e-posten fra listen. Fjerner du en e-post, mister den kontoen tilgangen med en gang. Appen spør først. Fjernes en forelder, eller blir en forelder barn, får de voksne et varsel med navnet og hvem som gjorde det. Du kan ikke fjerne din egen konto eller gjøre den til en barnekonto. Det må den andre forelderen gjøre, så familien alltid har minst én forelder. I SQL Editor kan du fortsatt endre alt.
 5. Kjør `supabase/schema.sql` på nytt hvis du allerede har kjørt en eldre utgave. Filen kan kjøres flere ganger. Den endrer ikke oppgaver, beløp, uker, godkjenninger eller utbetalinger som finnes. Standardoppgavene og eksempeladressene legges bare inn første gang. Når en ny versjon endrer databasen, sier `CHANGELOG.md` at filen må kjøres på nytt, og når. Kjør den da i Supabase → SQL Editor. GitHub Pages oppdaterer bare nettsiden, ikke databasen. Til det er gjort, sier appen at databasen ikke er oppdatert.
-6. Fra versjon 1.1.0 kan familien ha flere barn. Første gang den nye filen kjøres, lages barnet Fugl av de gamle innstillingene: ukeplan, bonus, betaler, Fugls påminnelse og Fugls emne. Alle oppgaver, plikter, uker, godkjenninger og utbetalinger blir Fugls. Ukene får ny id med barnet foran, for eksempel `fugl_2026-11-27`. Utbetalingene beholder sin id og følger med.
+6. Fra versjon 1.1.0 kan familien ha flere barn. Første gang den nye filen kjøres, lages barnet Fugl av de gamle innstillingene: ukeplan, bonus, betaler, Fugls påminnelse og Fugls emne. Alle oppgaver, plikter, uker, godkjenninger og utbetalinger blir Fugls. Ukene får ny id med barnet foran, for eksempel `fugl_2027-01-01`. Utbetalingene beholder sin id og følger med.
    Fra versjon 1.4.0 kan databasen ha flere familier. Første gang den nye filen kjøres, blir alt dere har, familien «Mamma og Nils» med id `f-1`. Påminnelsen og emnene til Mamma og Nils flyttes dit fra innstillingene. Appen ser lik ut for dere. En ny familie lages foreløpig i SQL Editor, som vist under.
    Fra versjon 1.5.0 står de voksne i familien i en egen liste. Første gang den nye filen kjøres, blir Nils og Mamma de voksne i familien `f-1`, med emnene de hadde. Hvem som betaler for hvert barn, er det samme som før.
    Fra versjon 1.6.0 kan en utbetaling ha en takk fra forelderen (`payouts.thanks`), og familien kan velge innsending ved ukeslutt (`families.auto_submit`, av som standard).
@@ -374,7 +378,7 @@ Et nytt barn starter med uken det er i nå. Setter du første dag i første uke 
 
 ## Flytte til Vercel eller Netlify
 
-Siden har ikke noe byggesteg og ingen absolutte stier. Du kan koble det samme repoet til Vercel eller Netlify og publisere rotmappen som den er.
+Siden har ingen absolutte stier, og byggesteget bare kopierer filer. Du kan koble det samme repoet til Vercel eller Netlify med byggekommandoen `node scripts/build-site.mjs _site` og publiseringsmappen `_site`. Publiser ikke rotmappen, for da kommer README, SQL og testene med.
 
 Etterpå:
 

@@ -1,5 +1,15 @@
 # Endringslogg
 
+## 1.13.0 – 2026-12-05
+
+Rettelser etter kodegjennomgangen av 1.11.0 fra 5. desember (FUGL-01 til FUGL-05).
+
+GitHub Pages publiserer bare appen (FUGL-01):
+
+- `pages.yml` laster ikke lenger opp hele repoet. `scripts/build-site.mjs` kopierer sidene, skriptene, stilarket, manifestet, service workeren og ikonene til `_site`, og bare den publiseres. README, `supabase/`, `docs/`, testene og skriptene er ikke lenger på nettstedet. Adressene er de samme.
+- Bygget stopper hvis en side, manifestet, `sw.js` eller et skript peker på en fil som ikke er med. `scripts/build-site.test.mjs` sjekker det, og at README, SQL og tester ikke kommer med.
+- Dokumentasjonen bruker et oppdiktet barn, en oppdiktet familie og oppdiktede datoer i eksemplene på ukeplanen. Filene som ble publisert før, ligger fortsatt i Git-historikken.
+
 ## 1.12.0 – 2026-12-05
 
 Sletting av en familie kan angres i sju dager, og telefonen laster ned alt familien har før noe slettes (DATA-03 i `CODE_REVIEW.md`). Den nye kodegjennomgangen av 1.11.0 er med.
@@ -446,7 +456,7 @@ Rettet etter code review.
 - Teksten under antrekket sier ikke lenger «Det gir ikke ekstra penger.»
 - Trykk på fugleikonet eller maskoten viser en snakkeboble: «Du er en fugl!» Den forsvinner etter noen sekunder, eller ved nytt trykk.
 - Barnevisningen viser ikke etiketten «Fuglen» ved ikonet. Ikonet og maskoten er der fortsatt.
-- Første uke hos Mamma og Nils er 27. november–4. desember 2026. Deretter annenhver uke som før, med 11.–18. desember som neste aktive uke.
+- Den første uken hos Mamma og Nils er flyttet. Deretter annenhver uke som før.
 - Barnets startside viser gjøremålene. Streak, penger, antrekk og forklaringer ligger i fanen Meg.
 
 ## 1.0.0 – 2026-12-02
@@ -470,4 +480,4 @@ Første versjon av Fugls oppgaver.
 - Innlogging fra hjemskjerm-ikonet kan gjøres med engangskode på e-post. Forelder lagrer bare det som er endret. Påminnelsen skriver ikke over andres data.
 - Innsendt uke fryser kravene til streaken. Fullfør uke spør før uferdige oppgaver stenges. Forhåndsvisningen til forelder lagrer ingenting.
 - Supabase er koblet på med publishable-nøkkelen. Klienten er `@supabase/supabase-js` 2.120.0, som godtar både `sb_publishable_...` og eldre anon-nøkkel.
-- Ukeplan fra fredag 11. desember 2026, annenhver uke, fredag til fredag. Kan endres i appen.
+- Ukeplan annenhver uke, fredag til fredag. Kan endres i appen.

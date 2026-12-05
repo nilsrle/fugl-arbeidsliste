@@ -38,10 +38,13 @@ jobs:
         run: npm test
       - name: Kjør databasetestene før publisering
         run: npm run test:db
+      # Bare filene appen trenger, publiseres. README, SQL, tester og dokumentasjon blir i repoet (FUGL-01).
+      - name: Bygg siden
+        run: node scripts/build-site.mjs _site
       - name: Last opp siden
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
 
   deploy:
     needs: build
