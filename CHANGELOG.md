@@ -1,5 +1,16 @@
 # Endringslogg
 
+## 1.18.1 – 2026-12-06
+
+Repoet heter nå `nilsrle/kryssav`, og appen ligger på https://nilsrle.github.io/kryssav/ . Koden i appen er uendret.
+
+- **Den gamle adressen `https://nilsrle.github.io/fugl-arbeidsliste/` virker ikke lenger.** GitHub gir «404» og sender ikke videre. Legg appen på Hjem-skjerm på nytt fra den nye adressen. På iPhone må dere da logge inn på nytt med koden fra e-posten.
+- **Bytt adressen i Supabase → Authentication → URL Configuration** (Site URL og Redirect URLs). Ellers sender Google-innloggingen og lenkene i e-posten til den gamle adressen.
+- Workeren starter `nilsrle/kryssav` (`DEFAULT_REPO` i `worker/remind.js` og `GITHUB_REPO` i `worker/wrangler.jsonc`). Lim inn `worker/remind.js` på nytt i Cloudflare. Står `GITHUB_REPO` der med det gamle navnet, bytt den eller slett den. Tokenet trenger ikke endres.
+- `package.json` heter `kryssav`.
+- README har et nytt avsnitt, «Ny adresse», med stegene. README og AGENTS.md bruker det nye navnet og den nye adressen. Eldre oppføringer i endringsloggen og `docs/kodegjennomgang-2026-12-05.md` beholder det gamle navnet.
+- Ingen endring i databasen eller hurtigbufferen. Databasen er fortsatt 1.18.0, og cachen heter fortsatt `kryssav-v31`.
+
 ## 1.18.0 – 2026-12-06
 
 Rettet de logiske feilene fra kodegjennomgangen av 1.17.1 (`CODE_REVIEW.md`).

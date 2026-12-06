@@ -12,7 +12,7 @@
 //
 // Filen er selvstendig, så den kan limes rett inn i Cloudflare-dashbordet. Se README, «Varsling og påminnelse».
 
-export const DEFAULT_REPO = "nilsrle/fugl-arbeidsliste";
+export const DEFAULT_REPO = "nilsrle/kryssav";
 export const WORKFLOW = "reminder.yml";
 
 // Hva som er galt, uten svarteksten fra GitHub og aldri med tokenet.

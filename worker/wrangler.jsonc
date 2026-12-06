@@ -11,6 +11,6 @@
   "preview_urls": false,
   // To ganger i timen, på andre minutter enn GitHubs reserveplan (17 og 47).
   "triggers": { "crons": ["8,38 * * * *"] },
-  "vars": { "GITHUB_REPO": "nilsrle/fugl-arbeidsliste" },
+  "vars": { "GITHUB_REPO": "nilsrle/kryssav" },
   "observability": { "enabled": true }
 }
