@@ -194,6 +194,11 @@ select test.throws_with($$update public.periods set feedback = repeat('a', 2001)
   'periods_size_check', 'En tilbakemelding som er for lang');
 select test.throws_with($$update public.children set name = repeat('a', 61) where id = 'lea'$$,
   'children_size_check', 'Et barn med for langt navn');
+-- DATA-05: oppholdet må være kortere enn syklusen, ellers kan to uker være åpne samtidig.
+select test.throws_with($$update public.children set stay_days = cycle_days where id = 'lea'$$,
+  'children_stay_check', 'Et barn som er hos dere hele syklusen');
+select test.throws_with($$update public.children set cycle_days = 2, stay_days = 5 where id = 'lea'$$,
+  'children_stay_check', 'Et opphold som er lengre enn syklusen');
 select test.throws_with($$insert into public.duties (id, family_id, title) values ('vik-lang', 'f-6', repeat('a', 201))$$,
   'duties_size_check', 'En plikt med for langt navn');
 select test.throws_with($$insert into public.allowed_emails (family_id, email, role, display_name) values ('f-6', 'lang@vik.no', 'parent', repeat('a', 81))$$,

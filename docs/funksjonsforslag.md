@@ -15,7 +15,7 @@ Størrelse:
 | ID | Forslag | Størrelse | Henger sammen med |
 | --- | --- | --- | --- |
 | F-01 | Pause eller ferieuke for et barn | M | LOGIC-01 |
-| F-02 | Påminnelse siste dag: «Husk å sende inn» | S | LOGIC-02, LOGIC-03 |
+| F-02 | Påminnelse siste dag: «Husk å sende inn» | S | Bygget i 1.18.0 |
 | F-03 | Varsler i appen (Web Push) og tall på ikonet | L | SEC-07 |
 | F-04 | Bruke, spare og gi, og rente fra foreldrene | M | Sparemålet (P-12) |
 | F-05 | Faste ukepenger ved siden av betalte oppgaver | M | Forskning, se under |
@@ -39,11 +39,13 @@ De tre første gir mest for minst. F-01 og F-02 retter også de to logiske feile
 - En forelder velger «Pause» for et barn, for én eller flere uker.
 - En uke på pause lager ingen oppgaver, gir ingen påminnelse og verken teller eller bryter streaken.
 - Barnet ser «Pause denne uken» og at streaken står stille.
-- Uker uten oppgaver av andre grunner blir også nøytrale (rettingen av LOGIC-01).
+- Uker uten oppgaver av andre grunner er nøytrale fra 1.18.0 (LOGIC-01). Pausen gjenstår.
 
 **Kilder:** Chore Champ (pause per person) på [App Store](https://apps.apple.com/app/chore-champ/id6502973506). Brukeranmeldelse av Sweepy om streak som brøt under fravær.
 
 ## F-02 · Påminnelse siste dag: «Husk å sende inn»
+
+**Status:** Bygget i 1.18.0, unntatt oversikten over dager under Mer → Varsler.
 
 **Hvorfor:** Påminnelsen kommer bare én fast ukedag, og den teller oppgaver som er huket av (LOGIC-02, LOGIC-03). Den viktigste beskjeden, å sende inn før uken stenges, finnes ikke.
 

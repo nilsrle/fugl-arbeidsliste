@@ -71,6 +71,7 @@ const STATUS = {
   venter: "Venter på godkjenning",
   delvis: "Delvis",
   "ikke-fullfort": "Ikke fullført",
+  tom: "Ingen oppgaver",
 };
 
 // En «?» ved en overskrift. app.js viser og skjuler forklaringen uten å tegne siden på nytt,
@@ -841,7 +842,7 @@ function reminderCard(state, child) {
   return `
     <section class="card">
       <h3>Påminn meg</h3>
-      <p class="tiny">${own ? "Du har valgt din egen tid." : "Du bruker tiden foreldrene har satt."} Vi sender et vennlig dytt hvis noe gjenstår.</p>
+      <p class="tiny">${own ? "Du har valgt din egen tid." : "Du bruker tiden foreldrene har satt."} Vi sender et vennlig dytt den dagen hvis noe gjenstår, og på siste dag i uken.</p>
       <div class="add-row">
         <select id="remind-day" aria-label="Dag">${options}</select>
         <select id="remind-hour" aria-label="Klokkeslett">${hours}</select>
@@ -1383,7 +1384,7 @@ function settingsTab(vm) {
     </section>
     <form class="card stack" data-form="save-settings">
       ${helpTitle("Varsler", "varsler", vm)}
-      ${helpBox("varsler", vm, ["Påminnelsen går til barnet og de voksne når barnet har åpne oppgaver i en uke det er hos dere. Hvert barn kan få sin egen tid under Barna."])}
+      ${helpBox("varsler", vm, ["Påminnelsen går til barnet og de voksne på valgt dag og på siste dag i barnets uke, når noe ikke er sendt inn. Den teller bare det som ikke er huket av. Er alt huket av, minner den om Fullfør uke. Hvert barn kan få sin egen tid under Barna."])}
       <p class="${notified.length ? "" : "warn"}">${notified.length ? `Varsler er på for ${e(listNames(notified))}.` : "Ingen får varsler ennå. Fyll inn et emne under Avansert."}</p>
       ${reminderRan ? `<p class="tiny">Påminnelsen kjørte sist ${e(reminderRan)}.</p>` : ""}
       <label class="field"><span>Standard påminnelse</span>

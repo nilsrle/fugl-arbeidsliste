@@ -184,6 +184,9 @@ select test.ok((select count(*) from public.periods) >= 1, 'Service-nøkkelen se
 select test.ok((select count(*) from public.chore_instances) >= 1, 'Service-nøkkelen ser oppgavene i uken');
 insert into public.reminder_log (family_id, child_id, day) values ('f-1', 'fugl', '2000-01-01') on conflict do nothing;
 select test.ok((select count(*) from public.reminder_log where day = '2000-01-01') = 1, 'Service-nøkkelen skriver i påminnelsesloggen');
+-- OPS-07: merket slettes når varselet feiler, så neste kjøring prøver igjen (fra 1.18.0).
+delete from public.reminder_log where day = '2000-01-01';
+select test.ok((select count(*) from public.reminder_log where day = '2000-01-01') = 0, 'Service-nøkkelen sletter et merke i påminnelsesloggen');
 select test.throws($$delete from public.chores where id = 'bad'$$, 'Service-nøkkelen sletter en oppgave');
 select test.ok(public.purge_deleted_families() = 0, 'Service-nøkkelen kan slette for godt det som er gammelt');
 select public.reminder_ran();

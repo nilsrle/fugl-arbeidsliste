@@ -100,6 +100,8 @@ En tilbakesending gjelder bare oppgaver som fortsatt venter. Har en annen foreld
 
 Tallet er hvor mange perioder på rad hele den ukens liste ble sendt inn innen periodens sluttdato og senere godkjent. En uke med minst én «ikke gjort» bryter rekken. Et eget oppdrag som ikke ble gjort, bryter den ikke. Rekken gir ikke penger.
 
+En uke der barnet ikke hadde noe å gjøre, verken teller eller bryter rekken (fra 1.18.0, LOGIC-01). Det gjelder en ferieuke der foreldrene fjernet oppgavene, og en uke der søsken tok alle de felles oppgavene. Under Uker står det «Ingen oppgaver». En uke med en valggruppe barnet ikke valgte fra, er ikke tom, og den bryter rekken.
+
 Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgavene må være godkjent, for at uken skal være hel. Tallet gjelder hele gruppen. Lagrer en forelder et nytt tall på én oppgave, får de andre oppgavene i gruppen samme tall. Står det likevel ulike tall, gjelder det minste.
 
 ## Hva barnet ser
@@ -139,6 +141,13 @@ En oppgave, plikt eller et barn som finnes, kan alltid endres, også når grense
 ## Varsler og emner
 
 Barna ser ikke emnene til de voksne. De får varsler om alle barna, så et barn kunne ellers fulgt med på søsknene sine. Når barnet sender inn uken, sender et anbud eller svarer på et motbud, sender databasen varselet til de voksne. Det en forelder gjør, varsles fra forelderens telefon.
+
+Påminnelsen til barnet (fra 1.18.0):
+
+- Den kommer på valgt ukedag og på siste dag i barnets uke, på valgt klokkeslett, når barnet er hos Mamma og Nils og uken ikke er sendt inn. Er valgt ukedag ikke med i uken, kommer bare den siste. Høyst én påminnelse om dagen.
+- Den teller bare oppgaver som ikke er huket av (LOGIC-02). Er alt huket av, står det «Du har huket av alt. Husk å trykke Fullfør uke.».
+- Siste dag heter varselet «Siste dag i uken».
+- Har familien slått på innsending ved ukeslutt, kommer det ingen påminnelse når alt er huket av. Det sendes inn av seg selv.
 
 ## Nye familier og koder
 

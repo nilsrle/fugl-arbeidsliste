@@ -10,11 +10,14 @@
 | Forrige gjennomgang | 1.11.0: `git show 1151f86:CODE_REVIEW.md`. Funnene derfra står med ny status i [vedlegg A](#vedlegg-a-funn-fra-1110-og-status). ID-ene er de samme. |
 | Ny funksjonalitet | Forslagene fra søket på nett står i [`docs/funksjonsforslag.md`](docs/funksjonsforslag.md). |
 
+**Oppdatert 6. desember 2026:** LOGIC-01, LOGIC-02, LOGIC-03, OPS-07, PERF-05, DATA-05 og TEXT-01 er rettet i 1.18.0. Se `CHANGELOG.md`. Resten er åpent.
+
 Status på funnene:
 
 - **Bekreftet**: sett i koden og bekreftet ved kjøring.
 - **Bekreftet i kode**: følger direkte av koden, men er ikke kjørt.
 - **Må sjekkes**: avhenger av en innstilling som ikke kan ses herfra.
+- **Rettet i 1.18.0**: rettet og dekket av tester.
 
 ---
 
@@ -24,7 +27,7 @@ KryssAv er en statisk PWA i ren JavaScript med Supabase som database. Siden 1.11
 
 Databasen er fortsatt den sterkeste delen. `approve_week` er et godt eksempel. Den låser uken, sjekker at det som godkjennes, fortsatt venter, regner beløpet og bonusen på nytt, og stopper hvis forelderens skjerm er gammel. To foreldre kan ikke godkjenne den samme uken to ganger.
 
-Denne gjennomgangen fant ingen nye kritiske feil. Den fant fire logiske feil som familien vil merke:
+Denne gjennomgangen fant ingen nye kritiske feil. Den fant fire logiske feil som familien vil merke. Alle fire er rettet i 1.18.0:
 
 1. **En uke uten oppgaver nullstiller rekken** (LOGIC-01). En ferieuke der forelderen har fjernet oppgavene, tar fra barnet streaken og neste antrekk til fuglen.
 2. **Påminnelsen teller oppgaver som er huket av** (LOGIC-02). Et barn som har huket av alt, men ikke sendt inn, får høre «Du har fortsatt 7 oppgaver».
@@ -68,7 +71,7 @@ To ting fra forrige gjennomgang må fortsatt på plass før andre familier slipp
 
 ### LOGIC-01 · En uke uten oppgaver nullstiller rekken
 
-**Status:** Bekreftet.
+**Status:** Rettet i 1.18.0. Bekreftet før rettingen. En uke der barnet ikke hadde noe å gjøre (`periodIsEmpty`), verken teller eller bryter rekken, og står som «Ingen oppgaver» under Uker. Pause per barn (F-01) er ikke bygget.
 
 **Hvor:** `js/logic.js:816` (`periodQualifies`) og `js/logic.js:862` (`streakInfo`).
 
@@ -81,13 +84,13 @@ Det skjer når:
 
 **Bekreftet slik:** Et barn med én hel og godkjent uke har streak 1. Forelderen fjerner oppgavene før neste uke. Etter den tomme uken er streaken 0.
 
-**Konsekvens:** Barnet mister streaken, bonusen for rekken og neste antrekk til fuglen uten å ha gjort noe galt. Appen sier ikke hvorfor. Teksten «Denne uken ble ikke hel» vises bare når noe er «Ikke gjort».
+**Konsekvens:** Barnet mister streaken og neste antrekk til fuglen uten å ha gjort noe galt. Bonusen gjelder hver uke for seg og påvirkes ikke. Appen sier ikke hvorfor. Teksten «Denne uken ble ikke hel» vises bare når noe er «Ikke gjort».
 
 **Forslag:** La en uke uten egne oppgaver være nøytral i `streakInfo`. Den skal verken telle eller nullstille. Gjør det samme i visningen av ukene. Legg også inn pause for et barn (F-01 i `docs/funksjonsforslag.md`), så en ferieuke er et valg og ikke et hull.
 
 ### LOGIC-02 · Påminnelsen teller oppgaver som er huket av
 
-**Status:** Bekreftet.
+**Status:** Rettet i 1.18.0. Bekreftet før rettingen. Påminnelsen teller bare det som ikke er huket av. Er alt huket av, står det «Du har huket av alt. Husk å trykke Fullfør uke.». Med innsending ved ukeslutt kommer det da ingen påminnelse.
 
 **Hvor:** `js/logic.js:1701` (`reminderPlan`).
 
@@ -106,7 +109,7 @@ Det skjer når:
 
 ### LOGIC-03 · Påminnelsen kommer bare én fast ukedag, aldri siste dag
 
-**Status:** Bekreftet i kode.
+**Status:** Rettet i 1.18.0. Påminnelsen kommer også på ukens siste dag, med tittelen «Siste dag i uken». Mer → Varsler viser ikke hvilke dager den kommer for hvert barn, men forklaringen sier det.
 
 **Hvor:** `js/logic.js:1701` (`reminderPlan`).
 
@@ -121,7 +124,7 @@ Det skjer når:
 
 ### OPS-07 · Én feil i påminnelsesskriptet stopper resten og gir doble varsler
 
-**Status:** Bekreftet i kode.
+**Status:** Rettet i 1.18.0. Dagen merkes før varselet sendes, og merket slettes hvis ntfy svarer feil. En feil for ett barn eller én familie blir en advarsel, og `reminder_ran` kalles alltid etter løkken. Testet i `scripts/remind.test.mjs` med en falsk Supabase og en falsk ntfy.
 
 **Hvor:** `scripts/remind.mjs:176` og `:198`. Feilen fanges av `fail` (`:24`), som avslutter skriptet.
 
@@ -141,7 +144,7 @@ Det skjer når:
 
 ### PERF-05 · Påminnelsen henter all historikk for alle familier hver halvtime
 
-**Status:** Bekreftet i kode.
+**Status:** Rettet i 1.18.0. Skriptet henter bare åpne oppgaver uten bilder og dagens logg, og ikke ukene eller katalogen. `reminder_log` og `pay_reminders` ryddes ikke, men de er små og leses ikke lenger i sin helhet (`pay_reminders` leses med to kolonner).
 
 **Hvor:** `scripts/remind.mjs:84-92`.
 
@@ -158,7 +161,7 @@ Det skjer når:
 
 ### DATA-05 · Databasen godtar et opphold som er like langt som syklusen
 
-**Status:** Bekreftet i kode.
+**Status:** Rettet i 1.18.0 med `children_stay_check`. Krever at `schema.sql` kjøres på nytt.
 
 **Hvor:** `supabase/schema.sql:128` har `stay_days >= 0`, men ingen grense oppover. `normalizeChild` i `js/logic.js` begrenser til `cycleDays - 1`.
 
@@ -177,17 +180,17 @@ Det skjer når:
 | CODE-05 | `js/app.js:499-507`, `:380-401` | I prøvemodus kalles aldri `remember()`, så `baseline` er tom. Feiler lagringen (for eksempel fullt `localStorage` med bilder), står endringen igjen på skjermen uten å være lagret. | Kall `remember()` etter `loadLocal()`, og rull tilbake til `before` i `commit`. |
 | UX-02 | `js/app.js:255` | Datoskiftet sjekkes bare når siden tegnes på nytt. En telefon som står åpen over natten, viser gårsdagen til noen trykker. | Sjekk datoen med en tidtaker hvert minutt, eller ved `focus`. |
 | PERF-06 | `js/app.js:322` (`persist`) | Hver lagring hos en forelder spør databasen om rollen (`familyRole`) før den lagrer. Det er ett ekstra kall hver gang. | Spør én gang ved innlasting. Databasen stopper uansett feil rolle med RLS. |
-| TEXT-01 | `supabase/schema.sql` (`child_action`) | Noen feilmeldinger fra databasen sier fortsatt «anbud», «motbud» eller «oppdraget» til barnet. Se 1.17.1 i `CHANGELOG.md`. | Endre dem neste gang databasen endres. |
+| TEXT-01 | `supabase/schema.sql` (`child_action`) | Noen feilmeldinger fra databasen sier fortsatt «anbud», «motbud» eller «oppdraget» til barnet. Se 1.17.1 i `CHANGELOG.md`. | **Rettet i 1.18.0.** Barnet ser «forslag» og «ny pris». |
 | PRIV-03 | `index.html:16-18` | DM Sans lastes fra Google Fonts fra 1.17.0. Google får IP-adressen til hver bruker. Funnet fra 1.11.0 er derfor fortsatt åpent, nå med en ny skrift. | Legg skriftfilen i repoet. Det gjør også CSP enklere (SEC-09). |
 
 ---
 
 ## 5. Konkret handlingsplan
 
-1. **Rett LOGIC-01 og LOGIC-02** med tester. Begge er små endringer i `js/logic.js`. Teksten i påminnelsen står bare der, i `reminderPlan`.
-2. **Gjør påminnelsesskriptet robust og lett (OPS-07, PERF-05).** Fang feil per familie, kjør `markRan` til slutt, og hent bare det som trengs.
+1. ~~**Rett LOGIC-01 og LOGIC-02** med tester.~~ Gjort i 1.18.0, sammen med LOGIC-03. Begge er små endringer i `js/logic.js`. Teksten i påminnelsen står bare der, i `reminderPlan`.
+2. ~~**Gjør påminnelsesskriptet robust og lett (OPS-07, PERF-05).**~~ Gjort i 1.18.0. Fang feil per familie, kjør `markRan` til slutt, og hent bare det som trengs.
 3. **Egen e-posttjeneste (OPS-04)** når kryssav.no er på plass, og **automatisk sikkerhetskopi (DATA-03)**.
-4. **Grense i databasen for opphold og syklus (DATA-05)**, sammen med TEXT-01 neste gang databasen endres.
+4. ~~**Grense i databasen for opphold og syklus (DATA-05)**, sammen med TEXT-01.~~ Gjort i 1.18.0.
 5. **CSP, eget Supabase-bibliotek og skriften i repoet (SEC-09, PRIV-03)** når siden flyttes til Cloudflare.
 
 ---

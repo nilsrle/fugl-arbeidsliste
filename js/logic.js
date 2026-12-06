@@ -837,6 +837,19 @@ export function periodQualifies(state, period) {
   return own.every((item) => item.status === "approved" && item.submittedOn && item.submittedOn <= period.end);
 }
 
+// LOGIC-01: en uke der barnet ikke hadde noe å gjøre, er nøytral. Den verken teller eller bryter rekken.
+// Det gjelder en ferieuke der foreldrene fjernet oppgavene, og en uke der søsken tok alle de felles.
+// En uke med et valg barnet ikke tok, er ikke tom. Da hadde barnet noe å gjøre.
+export function periodIsEmpty(state, period) {
+  if (!period) return false;
+  if (state.instances.some((item) => item.originPeriodId === period.id && countsForWeek(item))) return false;
+  const requirements = period.requirements || { fixedIds: [], groups: [] };
+  if ((requirements.groups || []).some((group) => group.pick > 0)) return false;
+  return (requirements.fixedIds || []).every((choreId) =>
+    state.instances.some((item) => item.periodId === period.id && item.choreId === choreId && item.status === "taken"),
+  );
+}
+
 function addressedInTime(item, period) {
   return item.status === "approved" || (item.status === "pending" && item.submittedOn && item.submittedOn <= period.end);
 }
@@ -878,6 +891,7 @@ export function streakInfo(state, today, childId = null) {
       pendingWouldQualify = true;
       continue;
     }
+    if (periodIsEmpty(state, period)) continue;
     if (period.end < today || period.closed) streak = 0;
   }
   return { streak, completedWeeks, pendingWouldQualify };
@@ -1676,6 +1690,7 @@ export function periodSummaries(state, today, childId = null) {
       if (period.start > today) status = "kommer";
       else if (qualifies) status = "fullfort";
       else if (instances.some((item) => item.status === "pending")) status = "venter";
+      else if (periodIsEmpty(state, period)) status = "tom";
       else if (period.closed || today > period.end) {
         status = instances.some((item) => item.status === "approved") ? "delvis" : "ikke-fullfort";
       }
@@ -1698,6 +1713,10 @@ export function reminderKey(childId, day) {
 // Derfor sendes påminnelsen fra valgt time og inntil to timer etter, men aldri etter midnatt.
 export const REMINDER_WINDOW_HOURS = 3;
 
+// Påminnelsen kommer på den valgte ukedagen og på ukens siste dag (LOGIC-03), når noe ikke er sendt inn.
+// Den teller bare det som ikke er huket av (LOGIC-02). Er alt huket av, minner den om Fullfør uke.
+// Har familien slått på innsending ved ukeslutt, sendes det som er huket av, inn av seg selv. Da er det
+// ingen påminnelse når alt er huket av.
 export function reminderPlan(state, childId, today, hour, weekday, force = false) {
   const settings = state.settings;
   const child = childById(state, childId);
@@ -1707,22 +1726,28 @@ export function reminderPlan(state, childId, today, hour, weekday, force = false
   if (!period) return { send: false, reason: "ikke-hos-oss" };
   if (!force && state.reminderLog.includes(reminderKey(childId, today))) return { send: false, reason: "allerede-sendt" };
   const late = hour - when.hour;
-  const inWindow = weekday === when.weekday && late >= 0 && late < REMINDER_WINDOW_HOURS;
+  const lastDay = today === period.end;
+  const inWindow = (weekday === when.weekday || lastDay) && late >= 0 && late < REMINDER_WINDOW_HOURS;
   if (!force && !inWindow) return { send: false, reason: "feil-tid" };
   const open = state.instances.filter((item) => item.periodId === period.id && item.status === "open");
   if (!open.length) return { send: false, reason: "ingen-apne" };
+  const left = open.filter((item) => !item.checked).length;
+  if (!left && settings?.autoSubmit === true) return { send: false, reason: "sendes-selv" };
   const topics = [child.ntfyTopic, ...adultTopics(state)].filter(Boolean);
+  const start = lastDay ? `Hei ${child.name}! I dag er siste dag i uken.` : `Hei ${child.name}!`;
+  let body;
+  if (!left) body = `${start} Du har huket av alt. Husk å trykke Fullfør uke.`;
+  else if (lastDay) body = `${start} Du har fortsatt ${left} ${left === 1 ? "oppgave" : "oppgaver"}. Husk å trykke Fullfør uke når du er ferdig.`;
+  else body = `${start} Du har fortsatt ${left} ${left === 1 ? "oppgave" : "oppgaver"} denne uken. Du rekker det.`;
   return {
     send: topics.length > 0,
     reason: topics.length ? "klar" : "ingen-emne",
     childId,
-    openCount: open.length,
+    openCount: left,
+    lastDay,
     topics,
-    title: "En liten påminnelse",
-    body:
-      open.length === 1
-        ? `Hei ${child.name}! Du har fortsatt 1 oppgave denne uken. Du rekker det.`
-        : `Hei ${child.name}! Du har fortsatt ${open.length} oppgaver denne uken. Du rekker det.`,
+    title: lastDay ? "Siste dag i uken" : "En liten påminnelse",
+    body,
   };
 }
 
@@ -1771,7 +1796,7 @@ export function validateMission(input = {}) {
   const problem = String(input.problem || "").trim();
   const solution = String(input.solution || "").trim();
   if (!title) return { ok: false, message: "Skriv hva du vil fikse." };
-  if (title.length > 80) return { ok: false, message: "Navnet på oppdraget kan ha 80 tegn." };
+  if (title.length > 80) return { ok: false, message: "Navnet kan ha 80 tegn." };
   if (!problem) return { ok: false, message: "Skriv hva problemet er." };
   if (!solution) return { ok: false, message: "Skriv hvordan du vil løse det." };
   if (problem.length > 500 || solution.length > 500) return { ok: false, message: "Problemet og løsningen kan ha 500 tegn hver." };

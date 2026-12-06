@@ -7,19 +7,25 @@ import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { osloHour, osloToday, weekdayOf } from "../js/logic.js";
 
 const script = join(dirname(fileURLToPath(import.meta.url)), "remind.mjs");
 const KEY = "sb_secret_fiktiv_nokkel_123";
 const SECRETS = ["Ola Nordmann", "ola@eksempel.no", "hemmelig-verdi-123", "permission denied", "Could not find", KEY];
 
 // routes: tabell eller rpc → [status, body, headers]. Det som ikke står der, svarer tomt og ok.
-// calls er tabellene og funksjonene påminnelsen spurte etter, i rekkefølge.
+// En nøkkel som «POST reminder_log» gjelder bare den metoden. ntfy er «/ntfy/».
+// calls er tabellene og funksjonene påminnelsen spurte etter, i rekkefølge. requests har også metoden og
+// filteret. Varslene går til den falske serveren (NTFY_SERVER), aldri til ntfy.sh.
 async function runRemind(routes, extraEnv = {}) {
   const calls = [];
+  const requests = [];
   const server = createServer((req, res) => {
-    const name = new URL(req.url, "http://x").pathname.replace(/^\/rest\/v1\//, "");
+    const url = new URL(req.url, "http://x");
+    const name = url.pathname.replace(/^\/rest\/v1\//, "");
     calls.push(name);
-    const [status, body, headers] = routes[name] || [200, "[]", { "content-range": "*/0" }];
+    requests.push({ method: req.method, name, query: decodeURIComponent(url.search) });
+    const [status, body, headers] = routes[`${req.method} ${name}`] || routes[name] || [200, "[]", { "content-range": "*/0" }];
     res.writeHead(status, { "content-type": "application/json", ...(headers || {}) });
     res.end(typeof body === "string" ? body : JSON.stringify(body));
   });
@@ -28,13 +34,14 @@ async function runRemind(routes, extraEnv = {}) {
     PATH: process.env.PATH,
     SUPABASE_URL: `http://127.0.0.1:${server.address().port}`,
     SUPABASE_SERVICE_ROLE_KEY: KEY,
+    NTFY_SERVER: `http://127.0.0.1:${server.address().port}/ntfy/`,
     FORCE: "0",
     ...extraEnv,
   };
   try {
     return await new Promise((done) => {
       execFile(process.execPath, [script], { env, timeout: 15000 }, (error, stdout, stderr) => {
-        done({ code: error ? error.code : 0, stdout, stderr, log: `${stdout}\n${stderr}`, calls });
+        done({ code: error ? error.code : 0, stdout, stderr, log: `${stdout}\n${stderr}`, calls, requests });
       });
     });
   } finally {
@@ -83,9 +90,9 @@ test("et svar som ikke er JSON, eller en ukjent kode, kommer ikke i loggen", asy
   assert.match(text.stdout, /children → 200 \(svaret var ikke JSON\)/);
   assertNoSecrets(text.log);
 
-  const odd = await runRemind({ periods: [400, { code: "ola@eksempel.no", message: "Ola Nordmann" }] });
+  const odd = await runRemind({ chore_instances: [400, { code: "ola@eksempel.no", message: "Ola Nordmann" }] });
   assert.equal(odd.code, 1);
-  assert.match(odd.stdout, /periods → 400\n/);
+  assert.match(odd.stdout, /chore_instances → 400\n/);
   assertNoSecrets(odd.log);
 });
 
@@ -140,4 +147,82 @@ test("uten hemmeligheter blir en vanlig kjøring i Actions rød, også når work
   const local = await runRemind({}, missing);
   assert.equal(local.code, 0, local.log);
   assert.match(local.stdout, /::warning::SUPABASE_URL/);
+});
+
+// Familier med et barn som skal ha påminnelse nå: valgt dag og time er nå, og uken startet i dag.
+// Barnet heter «Ola Nordmann», så testene ser at navnet aldri kommer i loggen.
+function dueFamilies(...ids) {
+  const now = new Date();
+  const today = osloToday(now);
+  const families = ids.map((id) => ({ id, name: "Familien", reminder_weekday: weekdayOf(today), reminder_hour: osloHour(now), auto_submit: false }));
+  const children = ids.map((id, position) => ({
+    id: `${id}-barn`, family_id: id, name: "Ola Nordmann", position, anchor_date: today, cycle_days: 14, stay_days: 7, ntfy_topic: `${id}-emne`,
+  }));
+  const instances = ids.map((id) => ({
+    id: `${id}-i`, family_id: id, period_id: `${id}-barn_${today}`, child_id: `${id}-barn`, status: "open", checked: false,
+  }));
+  const rows = (list) => [200, list, { "content-range": `0-${list.length - 1}/${list.length}` }];
+  return { today, routes: { families: rows(families), children: rows(children), chore_instances: rows(instances) } };
+}
+const sent = (result) => result.requests.filter((item) => item.name === "/ntfy/").length;
+
+// OPS-07: en feil for én familie stopper ikke de andre, og tidspunktet lagres til slutt.
+test("en feil når dagen merkes, sender ingenting og stopper ikke de andre familiene", async () => {
+  const { routes } = dueFamilies("f-berg", "f-dal");
+  const result = await runRemind({
+    ...routes,
+    "POST reminder_log": [500, { code: "XX000", message: "Ola Nordmann hemmelig-verdi-123" }],
+  });
+  assert.equal(result.code, 1, result.log);
+  assert.equal(result.requests.filter((item) => item.method === "POST" && item.name === "reminder_log").length, 2, "Begge familiene ble prøvd");
+  assert.equal(sent(result), 0, "Uten merke sendes ikke varselet, så det ikke kommer flere ganger");
+  assert.equal(result.calls.at(-1), "rpc/reminder_ran", "Tidspunktet lagres også når noe feilet");
+  assert.match(result.stdout, /::warning::reminder_log → 500/);
+  assert.match(result.stdout, /::error::2 påminnelser stoppet på en feil fra databasen/);
+  assertNoSecrets(result.log);
+});
+
+test("dagen merkes før varselet sendes, og et varsel som feiler, fjerner merket", async () => {
+  const { today, routes } = dueFamilies("f-berg");
+  const ok = await runRemind({ ...routes, "POST reminder_log": [201, [{ child_id: "f-berg-barn", day: today }]] });
+  assert.equal(ok.code, 0, ok.log);
+  const order = ok.requests.map((item) => `${item.method} ${item.name}`);
+  assert.ok(order.indexOf("POST reminder_log") < order.indexOf("POST /ntfy/"), order.join(", "));
+  assert.equal(sent(ok), 1);
+  assert.match(ok.stdout, /Påminnelser: 1 sendt/);
+  assertNoSecrets(ok.log);
+
+  const failed = await runRemind({
+    ...routes,
+    "POST reminder_log": [201, [{ child_id: "f-berg-barn", day: today }]],
+    "POST /ntfy/": [500, "{}"],
+  });
+  assert.equal(failed.code, 1, failed.log);
+  const removed = failed.requests.find((item) => item.method === "DELETE" && item.name === "reminder_log");
+  assert.ok(removed, "Merket slettes, så neste kjøring prøver igjen");
+  assert.equal(removed.query, `?child_id=eq.f-berg-barn&day=eq.${today}`);
+  assert.equal(failed.calls.at(-1), "rpc/reminder_ran");
+  assertNoSecrets(failed.log);
+});
+
+test("er dagen alt merket, sendes ikke varselet på nytt", async () => {
+  const { routes } = dueFamilies("f-berg");
+  const result = await runRemind({ ...routes, "POST reminder_log": [201, []] });
+  assert.equal(result.code, 0, result.log);
+  assert.equal(sent(result), 0);
+  assert.match(result.stdout, /Påminnelser: 0 sendt, 0 testvarsler, 1 ikke nå/);
+});
+
+// PERF-05: påminnelsen henter bare det den trenger.
+test("påminnelsen henter bare åpne oppgaver uten bilder og bare dagens logg", async () => {
+  const { today, routes } = dueFamilies("f-berg");
+  const result = await runRemind({ ...routes, "POST reminder_log": [201, []] });
+  assert.equal(result.code, 0, result.log);
+  assert.ok(!result.calls.includes("chores"), "Katalogen hentes ikke");
+  assert.ok(!result.calls.includes("periods"), "Ukene hentes ikke");
+  const instances = result.requests.find((item) => item.name === "chore_instances");
+  assert.match(instances.query, /select=id,family_id,period_id,origin_period_id,child_id,status,checked&status=eq\.open/);
+  assert.doesNotMatch(instances.query, /instruction_image|select=\*/);
+  const log = result.requests.find((item) => item.method === "GET" && item.name === "reminder_log");
+  assert.match(log.query, new RegExp(`day=eq\\.${today}`));
 });
