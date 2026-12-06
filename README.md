@@ -6,7 +6,7 @@ En familie kan ha flere barn. Hvert barn har sin egen ukeplan, sine egne oppgave
 
 Siden er statisk og skal ligge på GitHub Pages:
 
-https://nilsrle.github.io/fugl-arbeidsliste/
+https://nilsrle.github.io/kryssav/
 
 Appen skal flytte til kryssav.no når domenet er på plass. Den het Fugleappen til og med 1.15.0. Se [Navnet KryssAv](#navnet-kryssav).
 
@@ -182,12 +182,12 @@ Før 1.13.0 ble hele repoet publisert. Filene er borte fra nettstedet etter nest
 
 Det du må gjøre én gang i GitHub:
 
-1. Åpne repoet `nilsrle/fugl-arbeidsliste`.
+1. Åpne repoet `nilsrle/kryssav`.
 2. Gå til Settings → Pages.
 3. Under Build and deployment, sett Source til **GitHub Actions**.
 4. Merge pull requesten til `main`.
 5. Vent til oppdraget «Publiser til GitHub Pages» er grønt.
-6. Siden skal da ligge på https://nilsrle.github.io/fugl-arbeidsliste/
+6. Siden skal da ligge på https://nilsrle.github.io/kryssav/
 
 Første gangen kan GitHub spørre om miljøet `github-pages` skal godkjennes. Godkjenn det.
 
@@ -317,15 +317,15 @@ Vil du slå det av igjen, gjør det i motsatt rekkefølge: først Supabase, så 
 7. I Supabase: Authentication → Sign In / Providers → Google. Lim inn ID og secret, og slå provideren på.
 8. Authentication → Providers → Email. La e-post være på, og slå på **Confirm email**. Det er engangskoden Fugl og dere bruker fra hjemskjerm-ikonet. Ikke skru av bekreftelse: ellers kan noen registrere seg selv med en adresse som står i familielisten.
 9. Authentication → URL Configuration:
-   - Site URL: `https://nilsrle.github.io/fugl-arbeidsliste/`
+   - Site URL: `https://nilsrle.github.io/kryssav/`
    - Redirect URLs, én per linje:
-     - `https://nilsrle.github.io/fugl-arbeidsliste/`
+     - `https://nilsrle.github.io/kryssav/`
      - `http://127.0.0.1:4173/`
      - `http://localhost:4173/`
 
 På iPhone:
 
-1. Åpne https://nilsrle.github.io/fugl-arbeidsliste/ i Safari.
+1. Åpne https://nilsrle.github.io/kryssav/ i Safari.
 2. Del → Legg til på Hjem-skjerm.
 3. Åpne ikonet. Trykk **Send kode**, og skriv koden fra e-posten inn i appen. Ikke trykk på lenken i e-posten hvis den åpner Safari. Koden lagres i hjemskjerm-appen.
 4. Google-knappen kan fortsatt havne i Safari, fordi iPhone holder hjemskjerm-appen og Safari adskilt. Bruk koden fra ikonet.
@@ -380,7 +380,7 @@ Sett den opp når 1.14.0 er på `main`. Før det tar ikke oppdraget imot starten
    - Kopier tokenet. Det vises bare én gang.
 2. Cloudflare → Workers & Pages → Create application → Start with Hello World!. Kall den `kryssav-paminnelse`, og trykk Deploy. Navnet står også i `worker/wrangler.jsonc`. Bruker du Wrangler, må navnet der være det samme som i Cloudflare. Ellers får du to workere, og påminnelsen starter to ganger.
 3. Trykk Edit code. Erstatt alt med innholdet i [`worker/remind.js`](worker/remind.js), og trykk Deploy. Trykk Raw på GitHub for å kopiere filen uten linjenumre.
-4. I workeren: Settings → Variables and Secrets → Add. Velg typen Secret, skriv navnet `GITHUB_TOKEN`, og lim inn tokenet. Lagre. Heter repoet noe annet enn `nilsrle/fugl-arbeidsliste`, legg også inn `GITHUB_REPO` som tekst, for eksempel `eier/repo`.
+4. I workeren: Settings → Variables and Secrets → Add. Velg typen Secret, skriv navnet `GITHUB_TOKEN`, og lim inn tokenet. Lagre. Heter repoet noe annet enn `nilsrle/kryssav`, legg også inn `GITHUB_REPO` som tekst, for eksempel `eier/repo`.
 5. Under Settings, legg til en Cron Trigger med `8,38 * * * *`. Det er 8 og 38 minutter over hver time.
 6. Valgfritt: under Settings → Domains & Routes, trykk på workers.dev og Preview URLs og velg Disable. Workeren trenger ingen adresse. Står adressen på, svarer den bare 404 og starter ingenting.
 7. Vent til neste halvtime. Under Actions i GitHub skal det komme en kjøring av «Påminnelse» med «workflow_dispatch». I appen står det under Mer → Varsler når påminnelsen kjørte sist.
@@ -430,14 +430,27 @@ Navnene brukerne ikke ser, er også byttet, fordi ingen brukte appen ennå:
 - Nye emner i ntfy begynner med `kryssav-`. Emnene som allerede er lagret, virker som før.
 - Workeren i `worker/wrangler.jsonc` heter `kryssav-paminnelse`.
 
-Repoet heter fortsatt `fugl-arbeidsliste`, og databasen bruker fortsatt `fugl.` i noen interne innstillinger. Barnet Fugl har id-en `fugl`.
+Repoet het `fugl-arbeidsliste` til og med 1.18.0. Fra 1.18.1 heter det `kryssav`, se [Ny adresse](#ny-adresse). Databasen bruker fortsatt `fugl.` i noen interne innstillinger. Barnet Fugl har id-en `fugl`.
 
 Dette må du endre selv:
 
 1. Google Cloud: velg prosjektet øverst, åpne ☰ → APIs & Services → OAuth consent screen (i nyere utgaver Google Auth Platform) → Branding. Skriv «KryssAv» i App name, og trykk Save. Navnet står på Googles side der brukeren gir appen tilgang. Når brukeren velger konto, viser Google ofte Supabase-adressen (`…supabase.co`) i stedet.
 2. Supabase → Authentication → Emails: står Fugleappen i emnet eller teksten i en av e-postene, bytt det til KryssAv.
 3. Workeren `fugleappen-paminnelse` i Cloudflare virker som før, og navnet vises ingen steder. Vil du ha det nye navnet, åpne workeren → Settings. Kan navnet endres der, skriv `kryssav-paminnelse`, og lim inn `worker/remind.js` på nytt. Ellers lag en ny worker med stegene i [Start påminnelsen fra Cloudflare](#start-påminnelsen-fra-cloudflare). Den trenger et nytt token, fordi Cloudflare ikke viser det gamle. Når den nye har startet påminnelsen, slett den gamle workeren og det gamle tokenet. La aldri begge stå, for da starter påminnelsen to ganger.
-4. På iPhone står det gamle navnet under ikonet til appen legges på Hjem-skjerm på nytt. På Android kan Chrome oppdatere navnet av seg selv etter en stund. Vent gjerne med å legge appen på nytt til den har flyttet til kryssav.no. Da må den legges på nytt uansett, fordi adressen er ny.
+4. På iPhone står det gamle navnet under ikonet til appen legges på Hjem-skjerm på nytt. Det må gjøres uansett, fordi adressen er ny fra 1.18.1. Se [Ny adresse](#ny-adresse).
+
+## Ny adresse
+
+Repoet het `nilsrle/fugl-arbeidsliste` til og med 1.18.0. Det heter nå `nilsrle/kryssav`, og appen ligger på https://nilsrle.github.io/kryssav/ . Den gamle adressen gir «404» fra GitHub, og den sender ikke videre. I nettleseren blir innloggingen og det som er lagret med, fordi begge adressene ligger under `nilsrle.github.io`. På iPhone har hver app på Hjem-skjerm sin egen lagring, så der må dere logge inn på nytt med koden fra e-posten. Varslene i ntfy virker som før, fordi emnene ikke er knyttet til adressen.
+
+Dette må du gjøre én gang:
+
+1. Supabase → Authentication → URL Configuration. Sett Site URL til `https://nilsrle.github.io/kryssav/`. Under Redirect URLs, legg til `https://nilsrle.github.io/kryssav/` og slett `https://nilsrle.github.io/fugl-arbeidsliste/`. Ellers sender Google-innloggingen og lenkene i e-posten til den gamle adressen. Koden i e-posten virker som før.
+2. Hver telefon: slett ikonet på Hjem-skjerm, åpne https://nilsrle.github.io/kryssav/ og legg appen på Hjem-skjerm på nytt. Logg inn, og velg barn eller voksen igjen. Ikonet med den gamle adressen viser bare «404».
+3. Cloudflare: workeren starter `nilsrle/kryssav` fra 1.18.1. Har du lagt inn `GITHUB_REPO` under Settings → Variables and Secrets, sett den til `nilsrle/kryssav` eller slett den. Lim så inn `worker/remind.js` på nytt, og trykk Deploy. Tokenet trenger ikke endres, fordi GitHub kjenner igjen repoet etter at det har fått nytt navn.
+4. Google Cloud trenger ingen endring. Google sender tilbake til Supabase, ikke til appen.
+
+Når appen flytter til kryssav.no, må punkt 1 og 2 gjøres én gang til.
 
 ## Utseende og logo
 
