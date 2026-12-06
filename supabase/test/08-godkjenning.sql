@@ -147,7 +147,11 @@ insert into public.pay_reminders (payout_id, family_id) values
 insert into public.pay_reminders (payout_id, family_id) values ('pay-mia_2026-01-05-a1', 'f-5') on conflict do nothing;
 select test.ok((select count(*) from public.pay_reminders where family_id = 'f-5') = 2,
   'Service-nøkkelen skriver i loggen for betaling, én rad per utbetaling');
-select test.throws($$delete from public.pay_reminders$$, 'Service-nøkkelen sletter i loggen for betaling');
+-- Fra 1.18.0 sletter påminnelsen raden igjen når varselet feilet, så neste kjøring prøver igjen (OPS-07).
+delete from public.pay_reminders where payout_id = 'pay-mia_2026-01-05-b1';
+select test.ok((select count(*) from public.pay_reminders where family_id = 'f-5') = 1,
+  'Service-nøkkelen sletter en rad i loggen for betaling');
+insert into public.pay_reminders (payout_id, family_id) values ('pay-mia_2026-01-05-b1', 'f-5');
 select test.throws($$update public.payouts set paid = true$$, 'Service-nøkkelen endrer en utbetaling');
 reset role;
 select test.logout();

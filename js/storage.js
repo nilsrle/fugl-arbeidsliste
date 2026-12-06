@@ -358,7 +358,7 @@ export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjone
 
 // Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
 // schema.sql. js/storage.test.js sjekker at de er like.
-export const DB_VERSION = "1.15.0";
+export const DB_VERSION = "1.18.0";
 
 // Versjonen i databasen, om den kan sende varsler (notify, fra 1.9.0) og når påminnelsen kjørte sist
 // (reminderRanAt, fra 1.14.0). version "" betyr at tabellen mangler (eldre enn 1.7.0), og null at den

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approvePending, blankState, childrenOf, instanceSort, materialize, proposeMission, setGoal, submitWeek, toggleDuty, toggleInstance } from "./logic.js";
+import { approveMission, approvePending, blankState, childrenOf, counterMission, instanceSort, materialize, proposeMission, rejectMission, setGoal, submitWeek, toggleDuty, toggleInstance, withdrawMission } from "./logic.js";
 import { escapeHtml, renderApp } from "./render.js";
 
 // Fritekst fra databasen kan inneholde hva som helst en forelder eller et barn har skrevet.
@@ -423,4 +423,57 @@ test("logoene og fuglen er bilder, ikke knapper, og ingen sier «Du er en fugl!�
     assert.ok(!html.includes("bird-hello"));
     assert.ok(!html.includes("bird-hit"));
   }
+});
+
+test("fanen heter Oppdrag, og inni ser barnet «arbeidsoppgave», «forslag» og «ny pris», ikke «oppdrag», «anbud» og «motbud»", () => {
+  const fresh = () => materialize({ ...blankState(), familyId: "f-1", familyName: "Familie" }, DAY);
+  const quiet = { role: "child", notice: "", error: "", dbWarning: "", missionDraft: null };
+  // Bare teksten barnet ser, uten fanene nederst. Fanen heter Oppdrag, og koden sier «oppdrag» (data-tab og help).
+  const visible = (html) => html.replace(/<nav class="dock[\s\S]*?<\/nav>/, " ").replace(/<[^>]*>/g, " ");
+  const words = { test: (html) => /anbud|motbud|oppdrag/i.test(visible(html)) };
+  const propose = (state, title) => proposeMission(state, "fugl", { title, problem: "Den er løs", solution: "Skru den fast", priceKr: 50 }).mission;
+
+  // Før det første forslaget: skjemaet med eksemplene.
+  const empty = renderApp(viewModel(fresh(), { ...quiet, tab: "oppdrag" }));
+  assert.ok(empty.includes("Foreslå en arbeidsoppgave") && empty.includes("Send forslaget") && empty.includes("Hvor mange kroner vil du ha?"));
+  assert.ok(/data-tab="oppdrag"[^>]*>Oppdrag</.test(empty), "Fanen heter Oppdrag");
+  assert.ok(!words.test(empty), "Skjemaet sier ikke anbud");
+
+  // Alle utfallene: venter, ny pris, nei, trukket og godkjent.
+  const state = fresh();
+  propose(state, "Knotten");
+  const offered = propose(state, "Bilen");
+  assert.equal(counterMission(state, offered.id, "40", "Bare utsiden.").ok, true);
+  const refused = propose(state, "Gjerdet");
+  assert.equal(rejectMission(state, refused.id, "Ikke nå.").ok, true);
+  const pulled = propose(state, "Boden");
+  assert.equal(withdrawMission(state, pulled.id).ok, true);
+  const yes = propose(state, "Hylla");
+  assert.equal(approveMission(state, yes.id, DAY).ok, true);
+  const tab = renderApp(viewModel(state, { ...quiet, tab: "oppdrag" }));
+  assert.ok(tab.includes(">Ny pris<"), "Merket for motbud heter Ny pris");
+  assert.ok(tab.includes("En voksen vil gi deg <strong>40 kr</strong>. Vil du gjøre det for 40 kr?"));
+  assert.ok(tab.includes("Arbeidsoppgavene dine") && tab.includes("En voksen ser på forslaget ditt.") && tab.includes("Du trakk tilbake forslaget."));
+  assert.ok(tab.includes("Arbeidsoppgaven ligger i listen din under Oppgaver."));
+  assert.ok(tab.includes("Svar fra en voksen:"));
+  assert.ok(!words.test(tab), "Innholdet sier ikke oppdrag, anbud eller motbud");
+
+  // Fem som venter: beskjeden i stedet for skjemaet.
+  const full = fresh();
+  for (const n of [1, 2, 3, 4, 5]) propose(full, `Jobb ${n}`);
+  const fullTab = renderApp(viewModel(full, { ...quiet, tab: "oppdrag" }));
+  assert.ok(fullTab.includes("Du har 5 forslag som venter på svar."));
+  assert.ok(!words.test(fullTab));
+
+  // «Dette vet appen om meg» på Meg, og raden i listen under Oppgaver.
+  assert.ok(!words.test(renderApp(viewModel(state, { ...quiet, tab: "meg" }))), "Meg sier ikke oppdrag eller anbud");
+  const list = renderApp(viewModel(state, { ...quiet, tab: "oppgaver" }));
+  assert.ok(list.includes("Din arbeidsoppgave"), "Raden er merket Din arbeidsoppgave");
+  assert.ok(!words.test(list), "Oppgaver sier ikke oppdrag");
+
+  // Foreldrene beholder ordene sine under Godkjenn.
+  const withBid = fresh();
+  propose(withBid, "Knotten");
+  const approve = renderApp(viewModel(withBid, { notice: "", error: "", dbWarning: "", tab: "godkjenning" }));
+  assert.ok(approve.includes("Anbud fra") && approve.includes("Send motbud"));
 });

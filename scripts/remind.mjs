@@ -7,6 +7,8 @@ import { publicError, restBase, restErrorHint, restFailure, restJson } from "./r
 const url = process.env.SUPABASE_URL || "";
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const force = process.env.FORCE === "1";
+// Bare for testene: en falsk ntfy-server. I Actions er den aldri satt, og varslene går til ntfy.sh.
+const ntfyServer = process.env.NTFY_SERVER || "https://ntfy.sh/";
 
 if (!url || !key) {
   // En vanlig kjøring i Actions uten hemmeligheter skal bli rød, så ingen tror at påminnelsen virker.
@@ -50,10 +52,10 @@ async function rest(path, options = {}) {
 }
 
 // Leser hele tabellen side for side. Content-Range «0-999/1234» sier hvor mange rader det er i alt.
-// filter er et filter fra PostgREST, for eksempel «&paid=eq.false».
-function restAll(table, order, filter = "") {
+// filter er et filter fra PostgREST, for eksempel «&paid=eq.false». columns er kolonnene som trengs.
+function restAll(table, order, filter = "", columns = "*") {
   return readAllPages(async (from) => {
-    const path = `${table}?select=*${filter}&order=${order}&offset=${from}&limit=${PAGE_SIZE}`;
+    const path = `${table}?select=${columns}${filter}&order=${order}&offset=${from}&limit=${PAGE_SIZE}`;
     const response = await fetch(`${api}/${path}`, {
       headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: "count=exact" },
     });
@@ -79,21 +81,27 @@ if (typeof purged === "number" && purged > 0) {
   console.log(`Slettet for godt: ${purged} ${purged === 1 ? "familie" : "familier"}.`);
 }
 
+const now = new Date();
+const today = osloToday(now);
+const hour = osloHour(now);
+
+// PERF-05: påminnelsen kjører flere ganger i timen. Den henter bare det den trenger: oppgavene som
+// fortsatt er åpne (uten bilder og tekst), og dagens påminnelser. Ukene og katalogen trengs ikke, for
+// uken regnes fra barnets plan (periodForDate), og etter maintain_periods er bare dagens uker åpne.
+const INSTANCE_COLUMNS = "id,family_id,period_id,origin_period_id,child_id,status,checked";
 let rows;
 try {
   rows = await Promise.all([
     restAll("families", "id"),
     restAll("adults", "family_id,id"),
     restAll("children", "position,id"),
-    restAll("chores", "id"),
-    restAll("periods", "id"),
-    restAll("chore_instances", "id"),
-    restAll("reminder_log", "child_id,day"),
+    restAll("chore_instances", "id", "&status=eq.open", INSTANCE_COLUMNS),
+    restAll("reminder_log", "child_id,day", `&day=eq.${today}`),
   ]);
 } catch (error) {
   fail(error);
 }
-const [allFamilies, adults, children, chores, periods, instances, reminders] = rows;
+const [allFamilies, adults, children, instances, reminders] = rows;
 // En slettet familie får ingen påminnelser i de sju dagene den kan hentes tilbake (fra 1.12.0).
 const families = allFamilies.filter((family) => !family.deleted_at);
 
@@ -105,7 +113,7 @@ let canRemindPayers = true;
 try {
   [unpaid, payReminders] = await Promise.all([
     restAll("payouts", "id", "&paid=eq.false"),
-    restAll("pay_reminders", "payout_id"),
+    restAll("pay_reminders", "payout_id", "", "payout_id,family_id"),
   ]);
 } catch (error) {
   canRemindPayers = false;
@@ -128,79 +136,131 @@ if (!allFamilies.length) {
   process.exit(0);
 }
 
-const now = new Date();
-const today = osloToday(now);
-const hour = osloHour(now);
 let childCount = 0;
 // Repoet er offentlig, og loggen fra Actions kan leses av alle. Loggen har derfor bare tall:
 // aldri navn, id-er eller hvorfor et barn ikke fikk påminnelse (det sier hvor barnet bor).
-const counts = { sent: 0, tests: 0, skipped: 0, failed: 0, paySent: 0, payNoTopic: 0 };
+const counts = { sent: 0, tests: 0, skipped: 0, failed: 0, errors: 0, paySent: 0, payNoTopic: 0 };
 
 // Hver familie har sine egne barn, oppgaver og emner. Radene deles opp etter family_id.
 const inFamily = (list, familyId) => list.filter((row) => row.family_id === familyId);
 
-for (const family of families) {
-  const state = stateFromTables({
-    family,
-    adults: inFamily(adults, family.id),
-    children: inFamily(children, family.id),
-    chores: inFamily(chores, family.id),
-    duties: [],
-    periods: inFamily(periods, family.id),
-    instances: inFamily(instances, family.id),
-    payouts: inFamily(unpaid, family.id),
-    dutyChecks: [],
-    reminders: inFamily(reminders, family.id),
-    emails: [],
+// OPS-07: påminnelsen merker dagen før varselet sendes. Feiler merkingen, sendes ingenting, og neste
+// kjøring prøver igjen. Feiler varselet, slettes merket, så neste kjøring prøver igjen. Slik får barnet
+// høyst ett varsel om dagen, også når databasen svarer feil. Med en database eldre enn 1.18.0 kan merket
+// ikke slettes. Da står det en advarsel, og den påminnelsen faller bort.
+// En feil for ett barn eller én familie stopper ikke de andre, og tidspunktet lagres til slutt.
+function noted(error) {
+  counts.errors += 1;
+  console.log(`::warning::${publicError(error)}`);
+  const hint = restErrorHint(error);
+  if (hint) console.log(`::warning::${hint}`);
+}
+
+async function unmark(path, what) {
+  await rest(path, { method: "DELETE" }).catch((error) => {
+    console.log(`::warning::${what} kunne ikke prøves igjen. ${restErrorHint(error) || publicError(error)}`);
   });
+}
+
+const inList = (ids) => `in.(${ids.map((id) => `"${String(id).replaceAll('"', "")}"`).join(",")})`;
+
+async function remindChild(family, state, child) {
+  const plan = reminderPlan(state, child.id, today, hour, weekdayOf(today), force);
+  if (!plan.send) {
+    counts.skipped += 1;
+    return;
+  }
+  if (force) {
+    // Et testvarsel bruker ikke opp dagens påminnelse og merker ingenting.
+    const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "alarm_clock" }, ntfyServer);
+    if (sent) counts.tests += 1;
+    else counts.failed += 1;
+    return;
+  }
+  const marked = await rest("reminder_log", {
+    method: "POST",
+    body: JSON.stringify({ family_id: family.id, child_id: child.id, day: today }),
+    headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
+  });
+  if (!marked.length) {
+    // En annen kjøring har alt sendt dagens påminnelse.
+    counts.skipped += 1;
+    return;
+  }
+  const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "alarm_clock" }, ntfyServer);
+  if (!sent) {
+    counts.failed += 1;
+    await unmark(`reminder_log?child_id=eq.${encodeURIComponent(child.id)}&day=eq.${today}`, "Påminnelsen");
+    return;
+  }
+  counts.sent += 1;
+}
+
+async function remindPayer(family, plan) {
+  if (!plan.topics.length) {
+    counts.payNoTopic += 1;
+    return;
+  }
+  const marked = await rest("pay_reminders", {
+    method: "POST",
+    body: JSON.stringify(plan.payoutIds.map((id) => ({ payout_id: id, family_id: family.id }))),
+    headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
+  });
+  if (!marked.length) return;
+  const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "moneybag" }, ntfyServer);
+  if (!sent) {
+    counts.failed += 1;
+    await unmark(`pay_reminders?payout_id=${encodeURIComponent(inList(plan.payoutIds))}`, "Påminnelsen om betaling");
+    return;
+  }
+  counts.paySent += 1;
+}
+
+for (const family of families) {
+  let state;
+  try {
+    state = stateFromTables({
+      family,
+      adults: inFamily(adults, family.id),
+      children: inFamily(children, family.id),
+      chores: [],
+      duties: [],
+      periods: [],
+      instances: inFamily(instances, family.id),
+      payouts: inFamily(unpaid, family.id),
+      dutyChecks: [],
+      reminders: inFamily(reminders, family.id),
+      emails: [],
+    });
+  } catch (error) {
+    noted(error);
+    continue;
+  }
   childCount += state.children.length;
 
   // Hvert barn har sin egen uke, sin egen tid og sitt eget emne. Ett barn som feiler, stopper ikke de andre.
   for (const child of state.children) {
-    const plan = reminderPlan(state, child.id, today, hour, weekdayOf(today), force);
-    if (!plan.send) {
-      counts.skipped += 1;
-      continue;
+    try {
+      await remindChild(family, state, child);
+    } catch (error) {
+      noted(error);
     }
-    const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "alarm_clock" });
-    if (!sent) {
-      // Dagen er ikke merket, så neste kjøring kan prøve igjen.
-      counts.failed += 1;
-      continue;
-    }
-    if (force) {
-      // Et testvarsel bruker ikke opp kveldens påminnelse.
-      counts.tests += 1;
-      continue;
-    }
-    await rest("reminder_log", {
-      method: "POST",
-      body: JSON.stringify({ family_id: family.id, child_id: child.id, day: today }),
-      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-    });
-    counts.sent += 1;
   }
 
   // Den som betaler, får én påminnelse per utbetaling, dagen etter godkjenningen og på familiens tid.
   // En kjøring startet for hånd følger den samme regelen. Den sender ikke testvarsel om betaling.
   if (!canRemindPayers) continue;
   const sentIds = inFamily(payReminders, family.id).map((row) => row.payout_id);
-  for (const plan of payerReminders(state, today, hour, sentIds)) {
-    if (!plan.topics.length) {
-      counts.payNoTopic += 1;
-      continue;
+  try {
+    for (const plan of payerReminders(state, today, hour, sentIds)) {
+      try {
+        await remindPayer(family, plan);
+      } catch (error) {
+        noted(error);
+      }
     }
-    const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "moneybag" });
-    if (!sent) {
-      counts.failed += 1;
-      continue;
-    }
-    await rest("pay_reminders", {
-      method: "POST",
-      body: JSON.stringify(plan.payoutIds.map((id) => ({ payout_id: id, family_id: family.id }))),
-      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-    });
-    counts.paySent += 1;
+  } catch (error) {
+    noted(error);
   }
 }
 
@@ -210,7 +270,10 @@ console.log(`Påminnelser: ${counts.sent} sendt, ${counts.tests} testvarsler, ${
 if (canRemindPayers) {
   console.log(`Betaling: ${counts.paySent} ${counts.paySent === 1 ? "påminnelse" : "påminnelser"} sendt, ${counts.payNoTopic} til voksne uten varslingsemne.`);
 }
+if (counts.errors) {
+  console.log(`::error::${counts.errors} ${counts.errors === 1 ? "påminnelse" : "påminnelser"} stoppet på en feil fra databasen. Se advarslene over.`);
+}
 if (counts.failed) {
   console.log("::error::ntfy svarte ikke på alle emnene. Neste kjøring prøver igjen.");
-  process.exit(1);
 }
+if (counts.errors || counts.failed) process.exit(1);

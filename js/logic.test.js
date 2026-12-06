@@ -54,7 +54,9 @@ import {
   nextPeriodStart,
   occurrenceLabel,
   periodForDate,
+  periodIsEmpty,
   periodQualifies,
+  periodSummaries,
   pickChore,
   reorderChore,
   reorderDuty,
@@ -319,6 +321,48 @@ test("hele listen innen fristen gir streak, for sen uke bryter den", () => {
   assert.equal(streakInfo(state, "2027-01-02").completedWeeks, 1);
 });
 
+test("LOGIC-01: en uke uten oppgaver verken teller eller bryter rekken", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  for (const instance of [...state.instances]) toggleInstance(state, instance.id);
+  submitWeek(state, "fugl_2026-12-11", "2026-12-18");
+  approvePending(state, "fugl_2026-12-11", "2026-12-18", "2026-12-18T20:00:00Z");
+  assert.equal(streakInfo(state, "2026-12-18").streak, 1);
+
+  // Ferie: foreldrene fjerner oppgavene før neste uke.
+  const chores = state.chores;
+  state.chores = [];
+  materialize(state, "2026-12-26");
+  const holiday = state.periods["fugl_2026-12-25"];
+  assert.equal(state.instances.filter((item) => item.periodId === holiday.id).length, 0);
+  assert.equal(periodIsEmpty(state, holiday), true);
+  materialize(state, "2027-01-02");
+  assert.equal(streakInfo(state, "2027-01-02").streak, 1);
+  assert.equal(streakInfo(state, "2027-01-02").completedWeeks, 1);
+  assert.equal(periodSummaries(state, "2027-01-02").find((row) => row.period.id === holiday.id).status, "tom");
+
+  // Oppgavene kommer tilbake, og neste hele uke gir to på rad.
+  state.chores = chores;
+  materialize(state, "2027-01-08");
+  for (const item of state.instances.filter((row) => row.periodId === "fugl_2027-01-08")) toggleInstance(state, item.id);
+  assert.equal(submitWeek(state, "fugl_2027-01-08", "2027-01-08").ok, true);
+  approvePending(state, "fugl_2027-01-08", "2027-01-08", "2027-01-08T20:00:00Z");
+  assert.equal(streakInfo(state, "2027-01-08").streak, 2);
+  assert.equal(streakInfo(state, "2027-01-08").completedWeeks, 2);
+});
+
+test("LOGIC-01: en uke med et valg barnet ikke tok, er ikke tom", () => {
+  const state = blankState();
+  state.chores = [];
+  upsertChore(state, { title: "Vindu", amountKr: 10, childId: "fugl", choiceGroup: "Ekstra" });
+  upsertChore(state, { title: "Dør", amountKr: 10, childId: "fugl", choiceGroup: "Ekstra" });
+  materialize(state, "2026-12-15");
+  const period = state.periods["fugl_2026-12-11"];
+  assert.equal(state.instances.filter((item) => item.periodId === period.id).length, 0);
+  materialize(state, "2026-12-19");
+  assert.equal(periodIsEmpty(state, period), false);
+  assert.equal(periodSummaries(state, "2026-12-19").find((row) => row.period.id === period.id).status, "ikke-fullfort");
+});
+
 test("to hele uker på rad øker streaken, uten pengebonus", () => {
   const state = materialize(blankState(), "2026-12-15");
   for (const instance of state.instances.filter((item) => item.status === "open")) toggleInstance(state, instance.id);
@@ -501,6 +545,49 @@ test("påminnelsen tåler at GitHub er sent ute, men sendes bare én gang", () =
   assert.equal(reminderPlan(state, "fugl", "2026-12-15", 12, 2, true).send, true);
 });
 
+test("LOGIC-02: påminnelsen teller bare det som ikke er huket av", () => {
+  const state = materialize(blankState(), "2026-12-15");
+  state.children[0].ntfyTopic = "fugl-test";
+  const week = state.instances.filter((item) => item.periodId === "fugl_2026-12-11");
+  for (const item of week.slice(0, 5)) toggleInstance(state, item.id);
+  const some = reminderPlan(state, "fugl", "2026-12-15", 18, 2);
+  assert.equal(some.openCount, 2);
+  assert.equal(some.body, "Hei Fugl! Du har fortsatt 2 oppgaver denne uken. Du rekker det.");
+  for (const item of week.slice(5)) toggleInstance(state, item.id);
+  const all = reminderPlan(state, "fugl", "2026-12-15", 18, 2);
+  assert.equal(all.send, true);
+  assert.equal(all.openCount, 0);
+  assert.equal(all.body, "Hei Fugl! Du har huket av alt. Husk å trykke Fullfør uke.");
+  // Med innsending ved ukeslutt går det som er huket av, inn av seg selv.
+  updateSettings(state, { autoSubmit: true });
+  assert.equal(reminderPlan(state, "fugl", "2026-12-15", 18, 2).reason, "sendes-selv");
+  updateSettings(state, { autoSubmit: false });
+  assert.equal(submitWeek(state, "fugl_2026-12-11", "2026-12-15").ok, true);
+  assert.equal(reminderPlan(state, "fugl", "2026-12-15", 18, 2).reason, "ingen-apne");
+});
+
+test("LOGIC-03: påminnelse også på ukens siste dag, med egen tekst", () => {
+  const state = materialize(blankState(), "2026-12-18");
+  state.children[0].ntfyTopic = "fugl-test";
+  assert.equal(state.periods["fugl_2026-12-11"].end, "2026-12-18");
+  const last = reminderPlan(state, "fugl", "2026-12-18", 18, weekdayOf("2026-12-18"));
+  assert.equal(last.send, true);
+  assert.equal(last.lastDay, true);
+  assert.equal(last.title, "Siste dag i uken");
+  assert.equal(last.body, "Hei Fugl! I dag er siste dag i uken. Du har fortsatt 7 oppgaver. Husk å trykke Fullfør uke når du er ferdig.");
+  assert.equal(reminderPlan(state, "fugl", "2026-12-18", 17, weekdayOf("2026-12-18")).reason, "feil-tid");
+  assert.equal(reminderPlan(state, "fugl", "2026-12-17", 18, weekdayOf("2026-12-17")).reason, "feil-tid");
+  markReminded(state, "fugl", "2026-12-18");
+  assert.equal(reminderPlan(state, "fugl", "2026-12-18", 19, weekdayOf("2026-12-18")).reason, "allerede-sendt");
+
+  // Et barn med kort uke, fredag til søndag, og påminnelse tirsdag: før kom det ingen påminnelse.
+  upsertChild(state, { id: "ola", name: "Ola", anchorDate: "2026-12-11", stayDays: 2, ntfyTopic: "ola-test" });
+  upsertChore(state, { title: "Rydd rommet", amountKr: 30, childId: "ola" });
+  materialize(state, "2026-12-13");
+  assert.equal(reminderPlan(state, "ola", "2026-12-13", 18, weekdayOf("2026-12-13")).send, true);
+  assert.equal(reminderPlan(state, "ola", "2026-12-15", 18, 2).reason, "ikke-hos-oss");
+});
+
 test("rekkefølge blir 0, 1, 2 etter sletting", () => {
   const state = blankState();
   deleteChore(state, "bad");
@@ -613,6 +700,20 @@ test("felles oppgave: den som huker av først, tar den", () => {
   toggleInstance(state, ola.id, "2026-12-02");
   assert.equal(fugl.status, "open");
   assert.equal(fugl.takenBy, null);
+});
+
+test("LOGIC-01: en uke der et søsken tok alle de felles oppgavene, er tom og bryter ikke rekken", () => {
+  const state = family();
+  const shared = upsertChore(state, { title: "Tøm søppel", amountKr: 30, childId: null }).chore;
+  materialize(state, "2026-12-02");
+  toggleInstance(state, find(state, "fugl", shared.id, "2026-11-27").id, "2026-12-02");
+  assert.equal(submitWeek(state, "fugl_2026-11-27", "2026-12-02").ok, true);
+  const ola = state.periods["ola_2026-11-27"];
+  assert.equal(find(state, "ola", shared.id, "2026-11-27").status, "taken");
+  assert.equal(periodIsEmpty(state, ola), true);
+  materialize(state, "2026-12-12");
+  assert.equal(periodSummaries(state, "2026-12-12", "ola").find((row) => row.period.id === ola.id).status, "tom");
+  assert.equal(periodIsEmpty(state, state.periods["fugl_2026-11-27"]), false);
 });
 
 test("felles oppgave som er tatt, ødelegger ikke søskenets uke eller penger", () => {
@@ -816,7 +917,7 @@ test("barnet kan ha fem anbud som venter, og kan trekke dem tilbake", () => {
   }
   const extra = proposeMission(state, "fugl", idea);
   assert.equal(extra.ok, false);
-  assert.equal(extra.message, "Du har allerede 5 anbud som venter på svar.");
+  assert.equal(extra.message, "Du har allerede 5 forslag som venter på svar.");
   // Søsken har sin egen grense.
   assert.equal(proposeMission(state, "ola", idea).ok, true);
   assert.equal(missionsFor(state, "fugl")[0].title, "Idé 4");

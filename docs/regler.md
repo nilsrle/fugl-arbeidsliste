@@ -43,6 +43,7 @@ Med brukerens ord: barna skal selv kunne lage arbeidsoppgaver, «gjenkjenne et p
 - Oppdraget gir beløpet som ble avtalt, og teller mot bonusen.
 - Et oppdrag gjør ikke uken hel. Blir det ikke gjort, gir det 0 kr, men det bryter ikke rekken. Det flyttes ikke til neste uke.
 - En forelder kan avlyse et godkjent oppdrag til det er sendt inn.
+- Barna skjønner ikke ordet «anbud». Fanen heter Oppdrag, men inne i fanen ser barnet «arbeidsoppgave», «forslag» og «ny pris». Foreldrene ser «oppdrag», «anbud» og «motbud».
 
 ## Uken stenges
 
@@ -99,11 +100,13 @@ En tilbakesending gjelder bare oppgaver som fortsatt venter. Har en annen foreld
 
 Tallet er hvor mange perioder på rad hele den ukens liste ble sendt inn innen periodens sluttdato og senere godkjent. En uke med minst én «ikke gjort» bryter rekken. Et eget oppdrag som ikke ble gjort, bryter den ikke. Rekken gir ikke penger.
 
+En uke der barnet ikke hadde noe å gjøre, verken teller eller bryter rekken (fra 1.18.0, LOGIC-01). Det gjelder en ferieuke der foreldrene fjernet oppgavene, og en uke der søsken tok alle de felles oppgavene. Under Uker står det «Ingen oppgaver». En uke med en valggruppe barnet ikke valgte fra, er ikke tom, og den bryter rekken.
+
 Valggrupper må være valgt i det antallet foreldrene satte, og de valgte oppgavene må være godkjent, for at uken skal være hel. Tallet gjelder hele gruppen. Lagrer en forelder et nytt tall på én oppgave, får de andre oppgavene i gruppen samme tall. Står det likevel ulike tall, gjelder det minste.
 
 ## Hva barnet ser
 
-Startsiden har «Hei» og barnets navn med fuglen, deretter ukesbanneret med siste dag for å sende inn, hva som er tjent og gjort («150 av 370 kr», «2 av 7 gjort») og gjøremålene. Er noe ikke huket av, sier knappen hva som sendes inn og hva som blir stengt: «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det». Rekkefølgen endres med «Endre rekkefølge». Fanene Oppgaver, Oppdrag og Meg ligger fast nederst. Under Oppdrag sender barnet anbud og svarer på motbud. Fuglen med neste antrekk, uker på rad, lommeboken, reiret, sparemålet, «Det jeg har fått til», «Slik virker uken» og påminnelse ligger under Meg. Før første hele uke står det hvilket antrekk den gir, ikke «0 uker på rad». Det som gjelder uken nå, står synlig. Reglene og andre lange forklaringer ligger bak en «?».
+Startsiden har «Hei» og barnets navn med fuglen, deretter ukesbanneret med siste dag for å sende inn, hva som er tjent og gjort («150 av 370 kr», «2 av 7 gjort») og gjøremålene. Er noe ikke huket av, sier knappen hva som sendes inn og hva som blir stengt: «Send inn 2 av 7 · 150 kr» og «5 oppgaver blir stengt og gir 0 kr». Hver oppgave er én rad med ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det». Rekkefølgen endres med «Endre rekkefølge». Fanene Oppgaver, Oppdrag og Meg ligger fast nederst. Under Oppdrag foreslår barnet arbeidsoppgaver og svarer på en ny pris. Fuglen med neste antrekk, uker på rad, lommeboken, reiret, sparemålet, «Det jeg har fått til», «Slik virker uken» og påminnelse ligger under Meg. Før første hele uke står det hvilket antrekk den gir, ikke «0 uker på rad». Det som gjelder uken nå, står synlig. Reglene og andre lange forklaringer ligger bak en «?».
 
 Lommeboken viser det barnet har til gode: alt som er godkjent og ikke betalt. Under det står hva barnet har tjent denne uken (eller forrige uke, når barnet ikke er her), i måneden og totalt. Måneden er måneden da en forelder godkjente. Det som venter på godkjenning, står for seg og er ikke med i tallet.
 
@@ -138,6 +141,13 @@ En oppgave, plikt eller et barn som finnes, kan alltid endres, også når grense
 ## Varsler og emner
 
 Barna ser ikke emnene til de voksne. De får varsler om alle barna, så et barn kunne ellers fulgt med på søsknene sine. Når barnet sender inn uken, sender et anbud eller svarer på et motbud, sender databasen varselet til de voksne. Det en forelder gjør, varsles fra forelderens telefon.
+
+Påminnelsen til barnet (fra 1.18.0):
+
+- Den kommer på valgt ukedag og på siste dag i barnets uke, på valgt klokkeslett, når barnet er hos Mamma og Nils og uken ikke er sendt inn. Er valgt ukedag ikke med i uken, kommer bare den siste. Høyst én påminnelse om dagen.
+- Den teller bare oppgaver som ikke er huket av (LOGIC-02). Er alt huket av, står det «Du har huket av alt. Husk å trykke Fullfør uke.».
+- Siste dag heter varselet «Siste dag i uken».
+- Har familien slått på innsending ved ukeslutt, kommer det ingen påminnelse når alt er huket av. Det sendes inn av seg selv.
 
 ## Nye familier og koder
 

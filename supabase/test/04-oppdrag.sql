@@ -136,7 +136,7 @@ select test.ok((select parent_note from public.missions where title = 'Vaske bil
 select test.ok((select offer_kr from public.missions where title = 'Vaske bilen') = 60, 'Kari ser motbudet');
 select test.throws_with($$select public.child_action('answer_offer', jsonb_build_object(
   'mission_id', (select id from public.missions where title = 'Rydde boden'), 'accept', true))$$,
-  'ikke noe motbud', 'Kari godtar et anbud som ikke har motbud');
+  'ingen ny pris', 'Kari godtar et anbud som ikke har motbud');
 select public.child_action('answer_offer', jsonb_build_object(
   'mission_id', (select id from public.missions where title = 'Vaske bilen'), 'accept', true));
 select test.ok((select status from public.missions where title = 'Vaske bilen') = 'accepted', 'Kari sier ja til motbudet');
@@ -173,7 +173,7 @@ select public.child_action('propose_mission', jsonb_build_object('title', 'Idé 
 select public.child_action('propose_mission', jsonb_build_object('title', 'Idé 5', 'problem', 'p', 'solution', 's', 'price_kr', 10));
 select test.throws_with($$select public.child_action('propose_mission', jsonb_build_object(
   'title', 'Idé 6', 'problem', 'p', 'solution', 's', 'price_kr', 10))$$,
-  'allerede 5 anbud', 'Det sjette anbudet som venter');
+  'allerede 5 forslag', 'Det sjette anbudet som venter');
 
 -- Kari gjør knotten og sender inn uken.
 select public.child_action('set_checked', jsonb_build_object(

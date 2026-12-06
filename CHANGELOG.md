@@ -1,5 +1,41 @@
 # Endringslogg
 
+## 1.18.0 – 2026-12-06
+
+Rettet de logiske feilene fra kodegjennomgangen av 1.17.1 (`CODE_REVIEW.md`).
+
+- **En uke uten oppgaver bryter ikke lenger rekken (LOGIC-01).** En uke der barnet ikke hadde noe å gjøre, verken teller eller bryter streaken. Det gjelder en ferieuke der foreldrene fjernet oppgavene, og en uke der søsken tok alle de felles oppgavene. Under Uker står det «Ingen oppgaver». En uke med et valg barnet ikke tok, bryter rekken som før. Ny funksjon `periodIsEmpty` i `js/logic.js`.
+- **Påminnelsen teller bare det som ikke er huket av (LOGIC-02).** Har barnet huket av alt uten å sende inn, står det «Du har huket av alt. Husk å trykke Fullfør uke.» i stedet for «Du har fortsatt 7 oppgaver». Har familien slått på innsending ved ukeslutt, kommer det da ingen påminnelse.
+- **Påminnelse på siste dag i uken (LOGIC-03).** Påminnelsen kommer også på barnets siste dag, til valgt klokkeslett, med tittelen «Siste dag i uken». Et barn med en kort uke uten den valgte ukedagen får nå også en påminnelse. Høyst én om dagen.
+- **Påminnelsesskriptet tåler feil (OPS-07).** Dagen merkes før varselet sendes. Feiler merkingen, sendes ingenting, og neste kjøring prøver igjen. Svarer ntfy feil, slettes merket, så neste kjøring prøver igjen. Før kunne en feil i loggen gi det samme varselet mange ganger, stoppe påminnelsen for de andre familiene og gi foreldrene den gule stripen. Nå blir en feil en advarsel, de andre familiene får sin påminnelse, og tidspunktet lagres. Påminnelsen om betaling gjør det samme.
+- **Påminnelsen henter bare det den trenger (PERF-05).** Bare åpne oppgaver, uten bilder og tekst, og bare dagens logg. Ukene og katalogen hentes ikke lenger. Før hentet den all historikk for alle familier hver gang.
+- **Databasen godtar ikke et opphold som er like langt som syklusen (DATA-05).** Ny regel `children_stay_check` (`stay_days < cycle_days`), som appen allerede hadde.
+- **Barnets feilmeldinger fra databasen sier «forslag» og «ny pris» (TEXT-01).** For eksempel «du har allerede 5 forslag som venter på svar» og «det er ingen ny pris å svare på». Appen sier «Navnet kan ha 80 tegn.».
+- Påminnelsen kan slette i sine egne logger (`grant delete` på `reminder_log` og `pay_reminders` til `service_role`).
+- Forklaringen under Mer → Varsler og under «Påminn meg» sier at påminnelsen også kommer siste dag.
+- `publish` i `js/notify.js` tar en annen server, så testene av påminnelsen aldri sender til ntfy.sh (`NTFY_SERVER`).
+- Nye tester: tomme uker, valg som ikke er tatt og felles oppgaver tatt av søsken (`js/logic.test.js`), påminnelsen med avhukede oppgaver, innsending ved ukeslutt og siste dag, merking før varsel, sletting av merket, at en feil ikke stopper de andre familiene og hva som hentes (`scripts/remind.test.mjs`), regelen for opphold og sletting i loggene (`supabase/test/`).
+- **Kjør hele `supabase/schema.sql` på nytt i Supabase → SQL Editor.** Databasen er 1.18.0. Rekkefølgen er fri. Til filen er kjørt, får foreldrene en gul stripe, og påminnelsen sender som før, men kan ikke slette et merke når ntfy svarer feil. Da står det en advarsel i loggen.
+- Hurtigbufferen heter `kryssav-v31`, og skriptene hentes som `?v=31`.
+
+## 1.17.1 – 2026-12-05
+
+Barnas fane Oppdrag sier ikke lenger «anbud» og «motbud». Barna skjønte ikke ordene. Inne i fanen heter det nå «arbeidsoppgave».
+
+- Fanen heter fortsatt «Oppdrag».
+- Skjemaet heter «Foreslå en arbeidsoppgave». Under står «Ser du noe hjemme som bør fikses? Si hva du vil gjøre, og hvor mye du vil ha for det.» Feltene heter «Hva vil du fikse?», «Hva er galt?», «Hvordan vil du fikse det?» og «Hvor mange kroner vil du ha?». Knappen heter «Send forslaget».
+- Et motbud heter «Ny pris» hos barnet: «Du ba om 50 kr. En voksen vil gi deg 40 kr. Vil du gjøre det for 40 kr?»
+- Listen heter «Arbeidsoppgavene dine». «En forelder ser på anbudet ditt» er nå «En voksen ser på forslaget ditt».
+- I barnets liste under Oppgaver er raden merket «Din arbeidsoppgave», ikke «Ditt oppdrag».
+- Forklaringen bak «?», beskjedene etter sending, trekking og svar, feilmeldingene i appen og «Dette vet appen om meg» bruker de samme ordene.
+- Varslene til barnet heter «Du fikk ja til arbeidsoppgaven», «Ny pris på arbeidsoppgaven din», «Du fikk nei til arbeidsoppgaven» og «Arbeidsoppgaven er avlyst». Varselet om ny pris sier fortsatt «Svar under Oppdrag».
+- Foreldrene ser fortsatt «oppdrag», «anbud» og «motbud» under Godkjenn, og varslene til de voksne er de samme.
+- Noen sjeldne feilmeldinger kommer fra databasen (`child_action`) og sier fortsatt «anbud», «motbud» eller «oppdraget». Barnet ser dem bare etter 20 forslag på ett døgn, eller når skjermen er gammel. De er ikke endret, fordi det krever at schema.sql kjøres på nytt.
+- Ny test: fanen heter Oppdrag, og innholdet i Oppdrag, Oppgaver og Meg sier aldri «oppdrag», «anbud» eller «motbud», i alle utfallene.
+- Ny kodegjennomgang av 1.17.1 i `CODE_REVIEW.md`. Den gamle for 1.11.0 ligger i git-historikken (`git show 1151f86:CODE_REVIEW.md`). Nye funn: en uke uten oppgaver nullstiller streaken (LOGIC-01), påminnelsen teller oppgaver som er huket av (LOGIC-02), én feil i påminnelsesskriptet stopper resten og kan gi doble varsler (OPS-07), og påminnelsen henter all historikk hver gang (PERF-05). Ingen av dem er rettet ennå.
+- Nytt dokument `docs/funksjonsforslag.md` med forslag til ny funksjonalitet fra et søk på nett, blant annet pause for et barn, påminnelse siste dag og varsler i appen.
+- Hurtigbufferen heter `kryssav-v30`, og skriptene hentes som `?v=30`. Databasen er uendret.
+
 ## 1.17.0 – 2026-12-05
 
 Ny designprofil. Målet er at barnet raskt finner neste oppgave og krysser den av, og at en forelder raskt ser hva som gjenstår. Alt står i `docs/designprofil.md`.

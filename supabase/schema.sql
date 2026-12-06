@@ -640,11 +640,12 @@ revoke all on all tables in schema public from anon;
 -- Påminnelsen i GitHub Actions (scripts/remind.mjs) bruker service-nøkkelen. Nyere Supabase-prosjekter
 -- gir ikke service_role tilgang til tabellene av seg selv, så den får her det skriptet trenger:
 -- lese familiene, de voksne, barna, oppgavene, ukene og utbetalingene, og skrive i de to påminnelsesloggene.
--- service_role går forbi RLS og brukes aldri i nettleseren.
+-- Fra 1.18.0 kan den også slette i loggene (OPS-07): dagen merkes før varselet sendes, og merket slettes
+-- hvis ntfy svarer feil, så neste kjøring prøver igjen. service_role går forbi RLS og brukes aldri i nettleseren.
 grant usage on schema public to service_role;
 grant select on public.families, public.adults, public.children, public.chores, public.periods,
   public.chore_instances, public.reminder_log, public.payouts, public.pay_reminders to service_role;
-grant insert on public.reminder_log, public.pay_reminders to service_role;
+grant insert, delete on public.reminder_log, public.pay_reminders to service_role;
 -- Loggen for betaling er bare for påminnelsen.
 revoke all on public.pay_reminders from anon, authenticated;
 
@@ -1014,6 +1015,21 @@ begin
         rule.tab, rule.name;
     end;
   end loop;
+end $$;
+
+-- DATA-05 (fra 1.18.0): oppholdet er kortere enn syklusen, som i normalizeChild i js/logic.js. Ellers
+-- overlapper to uker, og to uker kan være åpne samtidig. Regelen legges på uten å sjekke gamle rader
+-- (not valid), og sjekkes etterpå. Er en gammel rad feil, står det en advarsel i SQL Editor. Appen retter
+-- verdien neste gang barnet lagres.
+do $$
+begin
+  alter table public.children drop constraint if exists children_stay_check;
+  alter table public.children add constraint children_stay_check check (stay_days < cycle_days) not valid;
+  begin
+    alter table public.children validate constraint children_stay_check;
+  exception when check_violation then
+    raise warning 'Et barn er like mange dager hos dere som hele syklusen, eller flere. Lagre barnet under Mer → Barna, så rettes det.';
+  end;
 end $$;
 
 -- Én rad per konto og familie. Samme e-post kan stå i familielisten til flere familier.
@@ -2020,7 +2036,7 @@ begin
       raise exception 'skriv hva du vil fikse';
     end if;
     if char_length(m_title) > 80 then
-      raise exception 'navnet på oppdraget kan ha 80 tegn';
+      raise exception 'navnet kan ha 80 tegn';
     end if;
     if m_problem = '' then
       raise exception 'skriv hva problemet er';
@@ -2041,11 +2057,11 @@ begin
     -- Lås barnet, så to anbud samtidig ikke går forbi grensen.
     perform 1 from public.children where id = me for update;
     if (select count(*) from public.missions where child_id = me and status in ('proposed', 'countered')) >= 5 then
-      raise exception 'du har allerede 5 anbud som venter på svar';
+      raise exception 'du har allerede 5 forslag som venter på svar';
     end if;
     -- Mot misbruk: et barn som trekker og sender på nytt, kan ikke fylle databasen eller varsle i ett.
     if (select count(*) from public.missions where child_id = me and created_at > now() - interval '1 day') >= 20 then
-      raise exception 'du har sendt 20 anbud det siste døgnet. Prøv igjen i morgen';
+      raise exception 'du har sendt 20 forslag det siste døgnet. Prøv igjen i morgen';
     end if;
     insert into public.missions (id, child_id, title, problem, solution, price_kr)
     values ('m-' || replace(gen_random_uuid()::text, '-', ''), me, m_title, m_problem, m_solution, m_price);
@@ -2059,14 +2075,14 @@ begin
       set status = 'withdrawn', decided_at = now()
       where id = payload->>'mission_id' and child_id = me and status in ('proposed', 'countered');
     if not found then
-      raise exception 'anbudet kan ikke trekkes tilbake';
+      raise exception 'forslaget kan ikke trekkes tilbake';
     end if;
   elsif action = 'answer_offer' then
     select * into mission from public.missions
       where id = payload->>'mission_id' and child_id = me and status = 'countered'
       for update;
     if mission.id is null then
-      raise exception 'det er ikke noe motbud å svare på';
+      raise exception 'det er ingen ny pris å svare på';
     end if;
     if coalesce((payload->>'accept')::boolean, false) then
       update public.missions
@@ -3002,6 +3018,6 @@ revoke all on public.join_codes, public.code_attempts, public.deleted_members fr
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
 -- notify sier om pg_net finnes, så foreldrene får beskjed hvis varslene fra databasen ikke kan sendes.
 insert into public.schema_version (id, version, notify)
-  values (true, '1.15.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
+  values (true, '1.18.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
   on conflict (id) do update set version = excluded.version, notify = excluded.notify, updated_at = now();
 
