@@ -7,7 +7,7 @@ Gjelder fra 1.17.0. Målet er at et barn raskt finner neste oppgave og krysser d
 | Hva | Hvor |
 | --- | --- |
 | Farger, skrift, avstander, hjørner, skygger og treffområde | `:root` øverst i `css/app.css` |
-| Skriften DM Sans | Lenken til Google Fonts i `index.html` |
+| Skriften DM Sans | `fonts/` med lisensen i `fonts/OFL.txt`, og `@font-face` øverst i `css/app.css` |
 | Fargen i statuslinjen og bak appen når den starter | `theme-color` i `index.html` og `personvern.html`, `theme_color` og `background_color` i `manifest.webmanifest` |
 | Logoene | `icons/logo-liggende.png` og `icons/logo-staende.png` |
 | Ikonene på hjemskjermen og i fanen | `icons/icon-*.png`, `icons/apple-touch-icon.png` og `icons/favicon-*.png` |
@@ -48,7 +48,7 @@ Regler:
 
 ## Skrift
 
-- DM Sans, vekt 400 til 700, med optisk størrelse. Lastes fra Google Fonts i `index.html` med `display=swap`.
+- DM Sans, vekt 400 til 700, med optisk størrelse. Fra 1.20.0 ligger skriften i `fonts/` (versjon 5.3.1 fra Fontsource, OFL) i to deler: latin, som har æ, ø og å, og latin-ext. `index.html` laster latin på forhånd (`preload`), og `@font-face` bruker `font-display: swap`. Før ble den lastet fra Google Fonts (PERF-11, PRIV-03).
 - Reserve: `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` (`--font-sans`).
 - `personvern.html` laster ingen skrift fra Google og bruker reserven.
 
@@ -154,10 +154,10 @@ Ikonene er sjekket i faktisk størrelse med sirkel (Android), avrundet firkant (
 ## Slik justerer du
 
 - **En farge:** endre verdien i `:root` i `css/app.css`. Sjekk kontrasten mot tabellen over. Endrer du petrol, krem eller oransje, endre også konstantene øverst i `js/bird.js` og `theme-color` og manifestet. Logoene og ikonene må da lages på nytt.
-- **Skriften:** bytt lenken i `index.html` og `--font-sans`. Personvernerklæringen og Mer → Konto og personvern (`settingsTab` i `js/render.js`) sier at skriftene lastes fra Google Fonts. Flytter du skriften til egen server, endre begge tekstene.
+- **Skriften:** legg filene i `fonts/` med et nytt navn, med versjonen i navnet, og bytt `@font-face` i `css/app.css`, `preload` i `index.html`, `ASSETS` i `sw.js` og `--font-sans`. Service workeren gir filene i `fonts/` fra kopien, så en fil med samme navn blir ikke byttet på telefonene. Ta med lisensen. Personvernerklæringen og Mer → Konto og personvern (`settingsTab` i `js/render.js`) sier at skriften ligger sammen med appen. Lastes den fra et annet nettsted, endre begge tekstene.
 - **Størrelser og avstander:** endre `--text-*`, `--space-*` og `--radius-*`.
 - **Bredden på nettbrett:** `--content-max` for oppgaveradene, og `grid-template-columns` i `.split.two` for venstre kolonne.
-- **Etter en endring:** øk `?v=` i `index.html` og `personvern.html` og `CACHE` i `sw.js`, kjør `npm test`, og se på Oppgaver hos barnet og forelderen på 390 x 844 og 768 x 1024.
+- **Etter en endring:** øk `?v=` i `index.html`, `personvern.html` og `ASSETS` i `sw.js`, og `CACHE` i `sw.js`, kjør `npm test`, og se på Oppgaver hos barnet og forelderen på 390 x 844 og 768 x 1024.
 
 ## Tester
 

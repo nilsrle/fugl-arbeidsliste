@@ -54,16 +54,20 @@ import {
   isAppleTouch,
 } from "./logic.js";
 import { publish } from "./notify.js";
-import { authNeedsReload, createReloadQueue } from "./live.js";
+import { authNeedsReload, changeFromPayload, createReloadQueue } from "./live.js";
 import { renderApp } from "./render.js";
-import { exportFamily, payoutsCsv } from "./map.js";
+import { exportFamily, payoutsCsv, stateFromTables } from "./map.js";
 import {
   OUTDATED_DATABASE,
   createClient,
   familyRole,
   isConfigured,
-  loadCloud,
   loadLocal,
+  loadTables,
+  refreshRows,
+  applySaved,
+  selectAll,
+  CLOUD_TABLES,
   missingChoreAmount,
   outdatedDatabase,
   approveCloud,
@@ -99,6 +103,8 @@ const ui = {
   reorder: false,
   // Forklaringene bak «?» som er åpne.
   helpOpen: new Set(),
+  // Listene der forelderen har bedt om å se de eldre ukene og utbetalingene (PERF-10).
+  showOlder: new Set(),
   roleLocal: localStorage.getItem("kryssav-rolle") || "child",
   // Barnet forelderen ser på, eller barnet som prøves i prøvemodus.
   childId: localStorage.getItem("kryssav-barn") || null,
@@ -148,6 +154,7 @@ function forgetSignedIn() {
     }
   }
   ui.childId = null;
+  ui.showOlder.clear();
 }
 let session = null;
 let quietUntil = 0;
@@ -157,7 +164,9 @@ let quietUntil = 0;
 const reloads = createReloadQueue({
   blocked: () => ui.busy || Date.now() < quietUntil || !!ui.screen || typing() || unsavedInput(),
   currentFamily: () => familyId(),
-  reload: () => queueRefresh(),
+  // Fra 1.20.0 (PERF-08): en hendelse fra sanntid laster bare radene den gjelder. Medlemskapet, versjonen
+  // og kontoene med kode lastes bare ved innlogging, når appen kommer tilbake fra bakgrunnen og når dagen er ny.
+  reload: (work) => (work.session ? queueRefresh() : queueData(work)),
 });
 let celebrateTimer = null;
 let baseline = null;
@@ -186,10 +195,33 @@ function familyId() {
   return member?.family_id || null;
 }
 
-// Leser familien som er åpen på nytt.
-function reloadCloud() {
-  return loadCloud(client, familyId());
+// Radene fra databasen for familien som er åpen, slik de ble lest sist (fra 1.20.0, PERF-08). En hendelse
+// fra sanntid oppdaterer bare radene den gjelder her, og state lages på nytt fra dem.
+let cloudTables = null;
+
+// Leser familien som er åpen på nytt. Med names bare de tabellene, for eksempel etter en handling hos
+// barnet, som bare endrer ukene, oppgavene, pliktene, oppdragene og sparemålene.
+async function reloadCloud(names = null) {
+  const family = familyId();
+  if (!names || !cloudTables || cloudTables.family?.id !== family) {
+    cloudTables = await loadTables(client, family);
+    return stateFromTables(cloudTables);
+  }
+  const results = await Promise.all(names.map((table) => selectAll(client, table, CLOUD_TABLES[table].order, family)));
+  const next = { ...cloudTables };
+  results.forEach((result, index) => {
+    // Som i loadTables: mangler sparemålene (databasen er eldre enn 1.8.0), virker resten.
+    if (result.error && names[index] === "goals" && outdatedDatabase(result.error)) result = { data: [], error: null };
+    if (result.error) throw result.error;
+    next[CLOUD_TABLES[names[index]].key] = result.data;
+  });
+  cloudTables = next;
+  return stateFromTables(cloudTables);
 }
+
+// Det barnet kan endre med child_action, og det en vurdering endrer.
+const CHILD_TABLES = ["chore_instances", "periods", "duty_checks", "missions", "goals"];
+const REVIEW_TABLES = ["chore_instances", "periods", "payouts", "missions", "goals"];
 
 // Familien som var åpen sist på denne enheten, ellers den første.
 function pickMembership(rows) {
@@ -223,6 +255,7 @@ function viewModel() {
     expandedId: ui.expandedId,
     reorder: ui.reorder,
     helpOpen: ui.helpOpen,
+    showOlder: ui.showOlder,
     authView: ui.authView,
     email: ui.email,
     memberName: ui.memberName,
@@ -319,16 +352,19 @@ async function persist(before) {
     throw new Error(`${identityLine()} Bare en forelder kan lagre beløp og oppgaver.`);
   }
   const prior = before || (baseline ? structuredClone(baseline) : null);
-  const databaseRole = await familyRole(client, familyId());
-  if (databaseRole.error || databaseRole.data !== "parent") {
-    const got = databaseRole.data || "ingen";
-    throw new Error(`Databasen sier at rollen er «${got}», ikke forelder. ${identityLine()} Google-e-posten må stå i allowed_emails som parent, og members.user_id må være samme id som i auth.users. Se docs/diagnose.sql.`);
-  }
   quietUntil = Date.now() + 4000;
   try {
-    await saveCloud(client, prior, state);
+    const plan = await saveCloud(client, prior, state);
+    if (cloudTables && cloudTables.family?.id === state.familyId) cloudTables = applySaved(cloudTables, plan);
   } catch (error) {
     quietUntil = 0;
+    // Rollen ble lest da familien ble lastet, og reglene i databasen stopper feil rolle uansett.
+    // Bare når lagringen feiler, spør appen hva databasen mener, for å forklare feilen (PERF-06).
+    const databaseRole = await familyRole(client, familyId()).catch(() => null);
+    if (databaseRole && !databaseRole.error && databaseRole.data !== "parent") {
+      const got = databaseRole.data || "ingen";
+      throw new Error(`Databasen sier at rollen er «${got}», ikke forelder. ${identityLine()} Google-e-posten må stå i allowed_emails som parent, og members.user_id må være samme id som i auth.users. Se docs/diagnose.sql.`);
+    }
     throw new Error(`${error.message || "Kunne ikke lagre."} ${identityLine()}`);
   }
   remember();
@@ -356,13 +392,11 @@ function sentence(text) {
 async function childDo(action, payload = {}) {
   const { error } = await client.rpc("child_action", { action, payload: { ...payload, child_id: member?.childId } });
   if (error) {
-    state = await reloadCloud();
-    loadedDay = today();
+    state = await reloadCloud(CHILD_TABLES);
     remember();
     throw new Error(outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message));
   }
-  state = await reloadCloud();
-  loadedDay = today();
+  state = await reloadCloud(CHILD_TABLES);
   remember();
 }
 
@@ -552,9 +586,15 @@ function subscribeFamily(family) {
   const channel = client.channel(`kryssav-${family}`);
   for (const table of LIVE_TABLES) {
     const filter = table === "families" ? `id=eq.${family}` : `family_id=eq.${family}`;
-    channel.on("postgres_changes", { event: "*", schema: "public", table, filter }, () => scheduleReload());
+    channel.on("postgres_changes", { event: "*", schema: "public", table, filter }, (payload) => scheduleReload(changeFromPayload(payload)));
   }
-  liveChannel = channel.subscribe();
+  // Har forbindelsen vært borte, kan hendelser ha gått tapt. Da lastes alle tabellene når den er tilbake.
+  let joined = false;
+  liveChannel = channel.subscribe((status) => {
+    if (status !== "SUBSCRIBED") return;
+    if (joined && liveFamily === family) scheduleReload({ data: true });
+    joined = true;
+  });
 }
 
 function queueRefresh() {
@@ -579,6 +619,7 @@ async function refreshMemberBody() {
     member = null;
     state = null;
     baseline = null;
+    cloudTables = null;
     Object.assign(ui, { anonymous: false, openFamilies: false, settingsUser: null, families: [], joinCode: null, codeMembers: [], invites: [], deletedFamilies: [] });
     ui.authView = "login";
     render();
@@ -664,7 +705,12 @@ async function refreshMemberBody() {
     ui.reminderRanAt = null;
     ui.codeMembers = [];
   }
-  if (data.role === "parent") {
+  await afterLoad();
+}
+
+// Etter en innlasting: hos en forelder lagres det materialize har laget, for eksempel en ny uke.
+async function afterLoad() {
+  if (role() === "parent") {
     const loaded = structuredClone(state);
     materialize(state, today());
     baseline = loaded;
@@ -681,6 +727,26 @@ async function refreshMemberBody() {
   }
   maybeCelebrateApproval();
   render();
+}
+
+// En hendelse fra sanntid (fra 1.20.0, PERF-08). Bare dataene lastes, ikke medlemskapet. Med changes
+// bare radene hendelsene gjelder. Feiler det, eller mangler det som skal oppdateres, lastes alt.
+function queueData(work) {
+  const job = refreshLock.then(() => refreshData(work));
+  refreshLock = job.catch(() => {});
+  return job;
+}
+
+async function refreshData(work) {
+  if (!session || !member || !state || !cloudTables || cloudTables.family?.id !== familyId()) return refreshMember();
+  try {
+    if (work.data) cloudTables = await loadTables(client, familyId());
+    else cloudTables = await refreshRows(client, familyId(), cloudTables, work.changes);
+    state = stateFromTables(cloudTables);
+  } catch {
+    return refreshMember();
+  }
+  await afterLoad();
 }
 
 // Om appen tar imot nye familier. Leses én gang per innlogging. En eldre database har ikke tabellen, og da er svaret nei.
@@ -716,9 +782,9 @@ async function loadCodeMembers() {
   }));
 }
 
-// Se reloads øverst i filen (FUGL-04).
-function scheduleReload() {
-  reloads.request();
+// Se reloads øverst i filen (FUGL-04). Uten change lastes alt, med change bare det den gjelder.
+function scheduleReload(change = null) {
+  reloads.request(change);
 }
 
 function typing() {
@@ -959,6 +1025,14 @@ async function onAction(button) {
     const box = document.getElementById(`help-${id}`);
     if (box) box.hidden = !open;
     button.setAttribute("aria-expanded", open ? "true" : "false");
+    return;
+  }
+  if (action === "show-older") {
+    const list = button.dataset.list;
+    ui.showOlder.add(list);
+    render();
+    // Knappen er borte. Fokuset går til den første som var skjult, så tastatur og skjermleser fortsetter der.
+    root.querySelector(`[data-older-start="${CSS.escape(list)}"]`)?.focus({ preventScroll: true });
     return;
   }
   if (action === "reorder") {
@@ -1326,8 +1400,7 @@ async function onAction(button) {
       if (cloudChild()) {
         const { error } = await client.rpc("set_my_reminder", { weekday, hour, p_child: member?.childId || null });
         if (error) throw new Error(outdatedDatabase(error) ? OUTDATED_DATABASE : sentence(error.message));
-        state = await reloadCloud();
-        loadedDay = today();
+        state = await reloadCloud(["children"]);
         remember();
       } else {
         setChildReminder(state, child.id, weekday, hour);
@@ -1370,8 +1443,7 @@ async function saveReview(before, call) {
     quietUntil = 0;
     // Ingenting er lagret. Uken lastes på nytt, så forelderen ser det som gjelder nå.
     try {
-      state = await reloadCloud();
-      loadedDay = today();
+      state = await reloadCloud(REVIEW_TABLES);
       remember();
     } catch {
       // commit viser uken slik den var før vurderingen.
@@ -1380,8 +1452,7 @@ async function saveReview(before, call) {
     throw new Error(`${text} ${identityLine()}`);
   }
   try {
-    state = await reloadCloud();
-    loadedDay = today();
+    state = await reloadCloud(REVIEW_TABLES);
   } catch {
     // Vurderingen er lagret. Den lokale kopien er den samme, så den blir stående.
   }

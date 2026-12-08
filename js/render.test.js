@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveMission, approvePending, blankState as freshState, childrenOf, counterMission, instanceSort, materialize, proposeMission, rejectMission, setGoal, submitWeek, toggleDuty, toggleInstance, withdrawMission } from "./logic.js";
-import { escapeHtml, renderApp } from "./render.js";
+import { addDays, approveMission, approvePending, blankState as freshState, childrenOf, counterMission, instanceSort, materialize, proposeMission, rejectMission, setGoal, submitWeek, toggleDuty, toggleInstance, withdrawMission } from "./logic.js";
+import { HISTORY_SHOWN, escapeHtml, renderApp } from "./render.js";
 
 // Testene bruker en fast, oppdiktet ukeplan, så datoene i testene ikke avhenger av når de kjøres.
 // Prøvemodus starter i dag med én uke om gangen (DEMO-01).
@@ -485,4 +485,70 @@ test("fanen heter Oppdrag, og inni ser barnet «arbeidsoppgave», «forslag» og
   propose(withBid, "Knotten");
   const approve = renderApp(viewModel(withBid, { notice: "", error: "", dbWarning: "", tab: "godkjenning" }));
   assert.ok(approve.includes("Anbud fra") && approve.includes("Send motbud"));
+});
+
+// PERF-07 (1.20.0): bildet ligger bare på oppgaven i katalogen. Uken har ingen kopi, men viser bildet derfra.
+test("uken viser bildet fra katalogen, og en gammel kopi bare når oppgaven er borte", () => {
+  const PICTURE = "data:image/jpeg;base64,QUJD";
+  const OLD = "data:image/jpeg;base64,R0FNTUVM";
+  const state = blankState();
+  state.chores[0].instructionImage = PICTURE;
+  materialize(state, DAY);
+  const period = Object.values(state.periods).find((item) => item.start <= DAY && item.end >= DAY);
+  const item = state.instances.find((other) => other.periodId === period.id && other.choreId === state.chores[0].id);
+  assert.equal(item.instructionImage, null, "uken har ingen kopi av bildet");
+  const html = renderApp(viewModel(state, { role: "child", expandedId: item.id, notice: "", error: "", dbWarning: "" }));
+  assert.ok(html.includes(PICTURE), "barnet ser bildet fra katalogen");
+
+  // En uke fra før 1.20.0 har en kopi. Den vises bare når oppgaven ikke lenger står i katalogen.
+  item.instructionImage = OLD;
+  const shown = renderApp(viewModel(state, { role: "child", expandedId: item.id, notice: "", error: "", dbWarning: "" }));
+  assert.ok(shown.includes(PICTURE) && !shown.includes(OLD), "katalogen går foran kopien");
+  state.chores = state.chores.filter((chore) => chore.id !== item.choreId);
+  const gone = renderApp(viewModel(state, { role: "child", expandedId: item.id, notice: "", error: "", dbWarning: "" }));
+  assert.ok(gone.includes(OLD), "kopien vises når oppgaven er borte fra katalogen");
+});
+
+// PERF-10 (fra 1.20.0): Uker og utbetalingene viser de siste, og resten bak «Vis eldre».
+function longHistory() {
+  let state = blankState();
+  let day = TEST_PLAN.anchorDate;
+  for (let step = 0; step < 40; step += 1) {
+    materialize(state, day);
+    day = addDays(day, 7);
+  }
+  materialize(state, day);
+  const child = childrenOf(state)[0];
+  for (let index = 0; index < HISTORY_SHOWN + 3; index += 1) {
+    state.payouts.push({ id: `u-${index}`, childId: child.id, periodId: null, amountKr: 10, bonusKr: 0, paid: true, paidAt: "2026-01-01T00:00:00Z", payer: null, detail: [], createdAt: `2026-01-${String(index + 1).padStart(2, "0")}T12:00:00Z` });
+  }
+  state.payouts.push({ id: "u-apen", childId: child.id, periodId: null, amountKr: 10, bonusKr: 0, paid: false, payer: null, detail: [], createdAt: "2025-06-01T12:00:00Z" });
+  return { state, day };
+}
+
+test("fanen Uker viser de siste 12 ukene, og resten bak «Vis eldre uker»", () => {
+  const { state, day } = longHistory();
+  const quiet = { notice: "", error: "", dbWarning: "", today: day, tab: "uker" };
+  const html = renderApp(viewModel(state, quiet));
+  const total = Object.values(state.periods).filter((period) => period.start <= day).length;
+  assert.ok(total > HISTORY_SHOWN, `${total} uker`);
+  assert.equal((html.match(/<details>/g) || []).length, HISTORY_SHOWN);
+  assert.match(html, new RegExp(`data-action="show-older" data-list="weeks">Vis eldre uker \\(${total - HISTORY_SHOWN}\\)`));
+  const all = renderApp(viewModel(state, { ...quiet, showOlder: new Set(["weeks"]) }));
+  assert.equal((all.match(/<details>/g) || []).length, total);
+  assert.ok(!all.includes("Vis eldre uker"));
+  assert.equal((all.match(/data-older-start="weeks"/g) || []).length, 1);
+});
+
+test("Penger viser alt som ikke er betalt, og de siste 12 som er betalt", () => {
+  const { state, day } = longHistory();
+  const quiet = { notice: "", error: "", dbWarning: "", today: day, tab: "penger" };
+  const html = renderApp(viewModel(state, quiet));
+  assert.ok(html.includes("Ikke betalt"), "den som ikke er betalt, er med selv om den er eldst");
+  assert.equal((html.match(/>Betalt</g) || []).length, HISTORY_SHOWN);
+  assert.match(html, /data-list="payouts">Vis eldre utbetalinger \(3\)/);
+  const all = renderApp(viewModel(state, { ...quiet, showOlder: new Set(["payouts"]) }));
+  assert.equal((all.match(/>Betalt</g) || []).length, HISTORY_SHOWN + 3);
+  assert.ok(!all.includes("Vis eldre utbetalinger"));
+  assert.match(all, /data-older-start="payouts"/);
 });

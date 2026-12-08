@@ -7,6 +7,7 @@
 | Omfang | Hele appen, med vekt på ytelse: innlasting og sanntid (`js/app.js`, `js/storage.js`, `js/live.js`), reglene som kjøres ved hver tegning (`js/logic.js`, `js/render.js`), service workeren og filene som lastes ved oppstart (`sw.js`, `index.html`), og databasen (`supabase/schema.sql`: tilgangsregler, indekser, `claim_membership`, `maintain_periods` og sanntid). |
 | Metode | Statistikk fra produksjonsdatabasen, bare lest (se del 2). Lokale målinger med oppdiktede familier og datoer, i Node 22 og Postgres 16. Lest koden og fulgt dataflyten fra en hendelse i sanntid til skjermen er tegnet. |
 | Ikke gjort | Ingen skriving til produksjonsdatabasen, ingen lasttester mot den og ingen aktive sikkerhetstester. Ingen målinger på en ekte telefon. Ingen endringer i koden. |
+| Rettet | I 1.20.0, samme dag. Se [del 7](#7-rettet-i-1200). Funnene under er beskrevet slik de var i 1.19.0. |
 | Forrige gjennomgang | 1.17.1, med vedlegg C for den eksterne gjennomgangen av 1.18.1: `git show 79465de:CODE_REVIEW.md`. Status for de åpne funnene derfra står i [vedlegg A](#vedlegg-a-funn-fra-forrige-gjennomgang-og-status). ID-ene er de samme. |
 
 Status på funnene:
@@ -259,20 +260,63 @@ Reglene skal bety det samme som før. `supabase/test/01-tilgang.sql` og `03-fler
 
 ---
 
+## 7. Rettet i 1.20.0
+
+Alle funnene er gått gjennom. De fleste er rettet. Tre er bevisst ikke gjort, med begrunnelse under. `npm test` (189 tester) og databasetestene går gjennom. Den nye testfilen `supabase/test/15-ytelse.sql` dekker endringene i databasen. Tilgangstestene (`01-tilgang.sql`, `03-flere-barn.sql`) er uendret.
+
+| ID | Status | Hva er gjort |
+| --- | --- | --- |
+| PERF-07 | Rettet | Forslag 1 og 2. Bildet kopieres ikke inn i uken i `js/logic.js`, `maintain_periods` eller `child_action('pick')`. `instructionImageOf` i `js/render.js` viser bildet fra katalogen, og kopien bare når oppgaven er slettet. `schema.sql` setter `chore_instances.instruction_image` til `null` hver gang den kjøres. Forslag 3 (Supabase Storage) er ikke gjort. |
+| PERF-08 | Punkt 1 og 2 rettet | En hendelse fra sanntid kjører ikke innloggingen på nytt. `refreshRows` leser bare radene hendelsene gjelder, med id, og en sletting fjerner raden uten å lese. Etter et brudd i sanntid leses alle tabellene. Det forelderen lagrer, legges inn i radene appen har lest (`applySaved`). Etter en handling hos barnet og en vurdering leses bare tabellene de endrer. **Punkt 3 er ikke gjort:** uker på rad, saldoen, nedlastingen og fanen Uker trenger alle ukene. Med PERF-07 og punkt 2 lastes historikken bare ved oppstart, når appen kommer tilbake fra bakgrunnen og når dagen er ny. |
+| DB-01 | Rettet | `member_families()`, `parent_families()` og `visible_children()`, og reglene bruker `in (select …)`. (`= any ((select …))` med en tabell som svar virker ikke i Postgres.) `*_write` er delt i `insert`, `update` og `delete`. `members_read` bruker `(select auth.uid())`. Lokalt: første side 2,2 ms mot 14,5 ms, `count(*)` 0,7 ms mot 12,1 ms. |
+| PERF-09 | **Ikke endret, med vilje** | Uten opptellingen kan ikke `readAllPages` skille en siste side fra en side Supabase har kortet ned fordi «Max rows» er lavere enn `PAGE_SIZE`. Da ville appen lest for lite uten å si fra, og `materialize` kunne laget rader som finnes. Etter DB-01 koster opptellingen 0,7 ms. |
+| DB-02 | Rettet | Forslag 1, 3 og 4, og forslag 2 delvis: `claim_membership` rydder slettede familier bare når det finnes en som er eldre enn sju dager. Oppdateringen hopper over rader uten endring. Indeks på `lower(email)`. |
+| DB-03 | Rettet | Indekser på `chore_instances (child_id)`, `periods (child_id, start_date)`, `payouts (child_id)`, `duty_checks (child_id)` og `reminder_log (family_id)`. |
+| PERF-10 | Rettet | `materialize` hopper over stengte uker med låste krav og ingen åpne oppgaver. `indexInstances` slår opp oppgavene i hver uke én gang i `streakInfo`, `periodSummaries` og `weeksAchieved`. Fanen Uker viser de siste 12 ukene og «Vis eldre uker», og Penger de siste 12 betalte utbetalingene og «Vis eldre utbetalinger». Profileringen viste at det meste av tiden for en tegning gikk til å lage nye `Intl`-formater for hvert beløp og hver dato. De lages nå én gang. |
+| PERF-11 | Rettet | Forslag 1, 2 og 3. Filer med `?v=`, `fonts/` og `vendor/` kommer fra kopien. Siden og `config.js` hentes fra nettet først, med kopien etter 3 sekunder. DM Sans og Supabase-biblioteket ligger i repoet, med lisensene. `modulepreload` for modulene. Sjekket i Chromium: ingen forespørsler til andre nettsteder, skriften er DM Sans, og appen starter uten nett. |
+| PERF-12 | Rettet | `returnedColumns`: `id,title,amount_kr` for katalogen, ellers nøkkelen. Familiens rad svarer med `id`. |
+| PERF-06 | Rettet | Rollen spørres bare når lagringen feiler, for å forklare feilen. |
+| RT-01 | Rettet | `reminder_log` er tatt ut av publiseringen. |
+| RT-02 | Ikke gjort | Ikke nødvendig med én familie, og kan ikke testes lokalt. Vurderes når det er flere familier. |
+| DB-04 | Venter | Mål på nytt om en uke, som foreslått. |
+| DB-05 | Rettet | `execute` er tatt fra `public`, `anon` og `authenticated` for triggerfunksjonene. |
+| OBS-01 | Sjekket, ikke funnet | API-loggen for siste døgn har ingen forespørsler til `settings`, bare påminnelsen (`node`) og ett kall med `curl` fra gjennomgangen. Ingen nettleser har brukt appen det døgnet. Telleren i `pg_stat_statements` gikk likevel fra 716 til 727 mellom to målinger. Loggen går bare ett døgn tilbake, så kallene kom trolig før det. Den eneste kjente kilden er en gammel versjon av appen i hurtigbufferen på en telefon. Ingen kode i repoet leser `settings`. Sjekk telleren igjen om en uke. Stiger den, se i loggen for det døgnet. |
+
+### Tallene etter 1.20.0
+
+Den samme målingen som i del 2, med 156 uker og uten bilder:
+
+| Måling | 1.19.0 | 1.20.0 |
+| --- | --- | --- |
+| `materialize` | 15,6 ms | 0,9 ms |
+| `renderApp`, Oppgaver | 14,5 ms | 0,7 ms |
+| `renderApp`, Godkjenn | 34,2 ms | 2,0 ms |
+| `renderApp`, Penger | 35,0 ms | 1,8 ms |
+| `renderApp`, Uker | 40,2 ms | 1,2 ms |
+| HTML for fanen Uker | 160 kB | 14 kB |
+| Første side med oppgaver fra databasen (lokalt) | 14,5 ms | 2,2 ms |
+| `count(*)` av oppgavene (lokalt) | 12,1 ms | 0,7 ms |
+
+I målingen er ingen utbetalinger betalt, så Godkjenn og Penger viser fortsatt alle 312. I en familie som betaler, er listene korte.
+
+Produksjonsdatabasen er fortsatt 1.19.0 til `schema.sql` er kjørt der.
+
+---
+
 ## Vedlegg A: Funn fra forrige gjennomgang og status
 
-| ID | Tittel | Status i 1.19.0 |
+| ID | Tittel | Status |
 | --- | --- | --- |
-| PERF-04 | Hele familien lastes på nytt, og bilder kopieres inn i hver uke | Åpen. Delt i PERF-07 (bildene) og PERF-08 (innlastingen), nå med målinger. |
-| PERF-06 | Rollen sjekkes før hver lagring | Åpen. Se del 5. |
+| PERF-04 | Hele familien lastes på nytt, og bilder kopieres inn i hver uke | Delt i PERF-07 (bildene) og PERF-08 (innlastingen). Rettet i 1.20.0, unntatt PERF-08 punkt 3. |
+| PERF-06 | Rollen sjekkes før hver lagring | Rettet i 1.20.0 |
 | OPS-04 | E-postkoden kommer bare frem til Supabase-teamet | Delvis rettet i 1.15.0. Egen SMTP venter på domenet. |
 | DATA-03 | Ingen automatisk sikkerhetskopi | Delvis rettet i 1.12.0 med myk sletting og nedlasting. Automatisk sikkerhetskopi gjenstår. |
 | DATA-04 | Lagringen går i mange steg uten transaksjon | Delvis rettet: godkjenning og tilbakesending er transaksjoner. Vanlig lagring er det ikke. |
 | OPS-05 | Databasen og appen publiseres hver for seg | Åpen |
-| SEC-09 | Tredjepartskode uten integritet, ingen CSP | Åpen. Se PERF-11. |
+| SEC-09 | Tredjepartskode uten integritet, ingen CSP | Delvis rettet i 1.20.0: Supabase-biblioteket og skriften ligger i repoet (PERF-11). Turnstile lastes fortsatt fra Cloudflare når CAPTCHA er på. CSP gjenstår. |
 | PRIV-02 | Kontoene i Supabase Auth slettes aldri | Åpen |
-| PRIV-03 | Skriften lastes fra Google | Åpen. Se PERF-11. |
-| ARC-01 | Reglene finnes både i JavaScript og SQL | Åpen. PERF-07 må endres begge steder. |
+| PRIV-03 | Skriften lastes fra Google | Rettet i 1.20.0 (PERF-11) |
+| ARC-01 | Reglene finnes både i JavaScript og SQL | Åpen. PERF-07 ble endret begge steder i 1.20.0. |
 | ARC-04 | `app.js` er for stor og uten tester | Åpen |
 | CI-02 | `main` er ikke beskyttet, ingen linting eller typesjekk | Åpen. Beskyttelsen må sjekkes. |
 | LOGIC-04, LOGIC-05, CODE-05, UX-02 | Se `git show 79465de:CODE_REVIEW.md`, del 4 | Åpne. Ikke vurdert på nytt. |
@@ -286,4 +330,5 @@ Reglene skal bety det samme som før. `supabase/test/01-tilgang.sql` og `03-fler
 - Målingene av appen er gjort i Node på en PC. Tegningen i nettleseren (DOM) er ikke målt, og ingenting er målt på en telefon.
 - Målingene av databasen er gjort lokalt i Postgres 16. Produksjonen kjører Postgres 17 hos Supabase. Det er forholdet mellom tallene som teller, ikke tallene selv.
 - Innstillingene i Supabase (for eksempel «Max rows»), Cloudflare og GitHub er ikke sett.
-- Linjenumrene gjelder commit `79465de`.
+- Linjenumrene i del 3–5 gjelder commit `79465de`.
+- Tallene i del 7 er målt lokalt på samme måte som i del 2. Ingenting er målt på en telefon eller i produksjonen etter rettingene.

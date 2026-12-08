@@ -3,7 +3,7 @@ import test from "node:test";
 import { approveMission, approvePending, blankState as freshState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, sendBack, setChildReminder, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, updateSettings, upsertChild, upsertChore } from "./logic.js";
 import { EXPORT_FORMAT, exportFamily, payoutsCsv, stateFromTables, tablesFromState } from "./map.js";
 import { readFileSync } from "node:fs";
-import { DB_VERSION, approveCloud, codeLoginError, sendCodeError, verifyCodeError, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, REMINDER_STALE_HOURS, reminderWarning, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll, sendBackCloud } from "./storage.js";
+import { DB_VERSION, approveCloud, codeLoginError, sendCodeError, verifyCodeError, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, REMINDER_STALE_HOURS, reminderWarning, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll, sendBackCloud, refreshRows, applySaved, loadTables, returnedColumns, CLOUD_TABLES, ROW_BATCH } from "./storage.js";
 
 // Testene bruker en fast, oppdiktet ukeplan, så datoene i testene ikke avhenger av når de kjøres.
 // Prøvemodus starter i dag med én uke om gangen (DEMO-01).
@@ -222,11 +222,11 @@ test("versjonen i databasen er den samme som appen trenger, og en eldre gir besk
   assert.equal(olderVersion("1.7.0", "1.7.0"), false);
   assert.equal(olderVersion("1.10.0", "1.7.0"), false);
   assert.equal(olderVersion("2.0", "1.7.0"), false);
-  assert.equal(databaseWarning("1.19.0"), "");
   assert.equal(databaseWarning("1.20.0"), "");
+  assert.equal(databaseWarning("1.21.0"), "");
   assert.equal(databaseWarning(null), "");
-  assert.match(databaseWarning("1.18.0"), /på versjon 1\.18\.0.*trenger 1\.19\.0.*schema\.sql/);
-  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.19\.0/);
+  assert.match(databaseWarning("1.19.0"), /på versjon 1\.19\.0.*trenger 1\.20\.0.*schema\.sql/);
+  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.20\.0/);
   assert.match(databaseWarning(""), /eldre enn 1\.7\.0/);
 
   const answer = (result) => ({ from: () => ({ select: () => ({ limit: async () => result }) }) });
@@ -860,4 +860,185 @@ test("to foreldre endrer hvert sitt felt fra samme skjermbilde, og begge endring
   const family = db.families.get("f-1");
   assert.equal(family.reminder_hour, 20);
   assert.equal(family.name, "Familien Berg");
+});
+
+// En falsk Supabase for refreshRows og loadTables. rows er tabellene i databasen, calls det appen spurte om.
+function readClient(rows) {
+  const calls = [];
+  return {
+    calls,
+    from(table) {
+      const call = { table, filters: [], ids: null, columns: null };
+      calls.push(call);
+      const matching = () => (rows[table] || [])
+        .filter((row) => call.filters.every(([column, value]) => row[column] === value))
+        .filter((row) => !call.ids || call.ids.includes(row.id));
+      const query = {
+        select(columns) {
+          call.columns = columns;
+          return query;
+        },
+        order: () => query,
+        eq(column, value) {
+          call.filters.push([column, value]);
+          return query;
+        },
+        in(column, ids) {
+          call.ids = ids;
+          return query;
+        },
+        maybeSingle: async () => ({ data: matching()[0] || null, error: null }),
+        range: async (from, to) => {
+          const data = matching();
+          return { data: data.slice(from, to + 1), error: null, count: data.length };
+        },
+        then(resolve, reject) {
+          return Promise.resolve({ data: matching(), error: null }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+}
+
+function bergTables() {
+  return {
+    family: { id: "f-berg", name: "Berg", reminder_weekday: 0, reminder_hour: 18, auto_submit: false },
+    adults: [{ family_id: "f-berg", id: "ola", name: "Ola", position: 0 }],
+    chores: [{ family_id: "f-berg", id: "gang", title: "Gang", amount_kr: 10 }, { family_id: "f-berg", id: "vask", title: "Vask", amount_kr: 20 }],
+    payouts: [{ family_id: "f-berg", id: "u-1", amount_kr: 30 }],
+    periods: [],
+  };
+}
+
+test("refreshRows leser bare radene hendelsene gjelder, i familien som er åpen (PERF-08)", async () => {
+  const db = {
+    chores: [{ family_id: "f-berg", id: "gang", title: "Gang og trapp", amount_kr: 15 }, { family_id: "f-berg", id: "vask", title: "Vask", amount_kr: 20 }],
+    periods: [{ family_id: "f-berg", id: "p-1", child_id: "sanna" }],
+  };
+  const client = readClient(db);
+  const next = await refreshRows(client, "f-berg", bergTables(), [
+    { table: "chores", type: "UPDATE", row: { family_id: "f-berg", id: "gang" }, old: null },
+    { table: "periods", type: "INSERT", row: { family_id: "f-berg", id: "p-1" }, old: null },
+    { table: "payouts", type: "DELETE", row: null, old: { id: "u-1" } },
+  ]);
+  assert.deepEqual(next.chores.map((row) => [row.id, row.title]), [["gang", "Gang og trapp"], ["vask", "Vask"]]);
+  assert.deepEqual(next.periods.map((row) => row.id), ["p-1"]);
+  assert.deepEqual(next.payouts, []);
+  // Én lesing per tabell, med id-ene og familien. Slettingen trenger ingen lesing.
+  assert.deepEqual(client.calls.map((call) => [call.table, call.ids]), [["chores", ["gang"]], ["periods", ["p-1"]]]);
+  for (const call of client.calls) assert.deepEqual(call.filters, [["family_id", "f-berg"]]);
+});
+
+test("refreshRows: en hendelse fra en annen familie endrer ingenting", async () => {
+  const client = readClient({});
+  const tables = bergTables();
+  const next = await refreshRows(client, "f-berg", tables, [
+    { table: "adults", type: "DELETE", row: null, old: { family_id: "f-annen", id: "ola" } },
+    { table: "chores", type: "UPDATE", row: { family_id: "f-annen", id: "gang" }, old: null },
+  ]);
+  assert.deepEqual(next.adults, tables.adults);
+  assert.deepEqual(next.chores, tables.chores);
+  assert.equal(client.calls.length, 0);
+});
+
+test("refreshRows: en rad som ikke kommer tilbake, er borte, og uten id leses hele tabellen", async () => {
+  const db = { chores: [{ family_id: "f-berg", id: "vask", title: "Vask", amount_kr: 20 }], adults: [{ family_id: "f-berg", id: "kari", name: "Kari", position: 1 }] };
+  const client = readClient(db);
+  const next = await refreshRows(client, "f-berg", bergTables(), [
+    { table: "chores", type: "UPDATE", row: { family_id: "f-berg", id: "gang" }, old: null },
+    { table: "adults", type: "DELETE", row: null, old: null },
+  ]);
+  assert.deepEqual(next.chores.map((row) => row.id), ["vask"]);
+  assert.deepEqual(next.adults.map((row) => row.id), ["kari"]);
+  const whole = client.calls.find((call) => call.table === "adults");
+  assert.equal(whole.ids, null);
+  assert.deepEqual(whole.filters, [["family_id", "f-berg"]]);
+});
+
+test("refreshRows leser familiens rad på nytt, og en ukjent tabell er en feil", async () => {
+  const client = readClient({ families: [{ id: "f-berg", name: "Familien Berg", reminder_weekday: 0, reminder_hour: 19, auto_submit: true }] });
+  const next = await refreshRows(client, "f-berg", bergTables(), [{ table: "families", type: "UPDATE", row: { id: "f-berg" }, old: null }]);
+  assert.equal(next.family.name, "Familien Berg");
+  await assert.rejects(() => refreshRows(client, "f-berg", bergTables(), [{ table: "hemmelig", type: "UPDATE", row: { id: "x" }, old: null }]), /Ukjent tabell/);
+});
+
+test("refreshRows leser mange id-er i flere forespørsler", async () => {
+  const many = Array.from({ length: ROW_BATCH + 5 }, (_, index) => ({ family_id: "f-berg", id: `c-${String(index).padStart(3, "0")}`, title: "x", amount_kr: 1 }));
+  const client = readClient({ chores: many });
+  const next = await refreshRows(client, "f-berg", { ...bergTables(), chores: [] }, many.map((row) => ({ table: "chores", type: "INSERT", row: { family_id: "f-berg", id: row.id }, old: null })));
+  assert.equal(next.chores.length, many.length);
+  assert.deepEqual(client.calls.map((call) => call.ids.length), [ROW_BATCH, 5]);
+});
+
+test("loadTables gir radene fra databasen, og stateFromTables gjør dem om til state", async () => {
+  const client = readClient({ families: [bergTables().family], chores: bergTables().chores, adults: bergTables().adults });
+  const tables = await loadTables(client, "f-berg");
+  assert.equal(tables.family.name, "Berg");
+  assert.deepEqual(tables.chores.map((row) => row.id), ["gang", "vask"]);
+  assert.deepEqual(tables.instances, []);
+  assert.deepEqual(Object.keys(CLOUD_TABLES).map((table) => CLOUD_TABLES[table].key).filter((key) => !(key in tables)), []);
+  assert.deepEqual(stateFromTables(tables).chores.map((chore) => chore.title), ["Gang", "Vask"]);
+});
+
+test("applySaved legger det som ble lagret, inn i radene appen har lest", () => {
+  const plan = {
+    chores: { upserts: [{ family_id: "f-berg", id: "aa-ny", title: "Ny", amount_kr: 5 }], patches: [{ id: "gang", patch: { amount_kr: 12 } }, { id: "borte", patch: { amount_kr: 1 } }], remove: ["vask"] },
+    payouts: { upserts: [], patches: [], remove: [] },
+    emails: { upserts: [{ family_id: "f-berg", email: "ola@berg.test", role: "parent" }], patches: [], remove: [] },
+    settings: { id: "f-berg", reminder_hour: 20 },
+  };
+  const tables = bergTables();
+  const next = applySaved(tables, plan);
+  assert.deepEqual(next.chores.map((row) => [row.id, row.amount_kr]), [["aa-ny", 5], ["gang", 12]]);
+  assert.equal(next.chores.find((row) => row.id === "gang").title, "Gang");
+  assert.deepEqual(next.emails.map((row) => row.email), ["ola@berg.test"]);
+  assert.equal(next.family.reminder_hour, 20);
+  assert.equal(next.family.name, "Berg");
+  assert.deepEqual(next.payouts, tables.payouts);
+  // Radene appen hadde, er ikke endret.
+  assert.equal(tables.chores.length, 2);
+  assert.equal(tables.family.reminder_hour, 18);
+});
+
+test("saveCloud gir planen, og skrivingen ber bare om kolonnene appen sjekker (PERF-12)", async () => {
+  const before = materialize(blankState(), "2026-12-02");
+  before.familyId = "f-berg";
+  const after = structuredClone(before);
+  upsertChore(after, { ...after.chores.find((item) => item.id === "gang"), amountKr: 15 });
+  const selects = [];
+  const client = {
+    from(table) {
+      return {
+        upsert(rows) {
+          return { select: async (columns) => (selects.push([table, columns]), { data: rows, error: null }) };
+        },
+        update(patch) {
+          const filters = {};
+          const chain = {
+            in(column, ids) {
+              filters[column] = ids;
+              return chain;
+            },
+            eq(column, value) {
+              filters[column] = value;
+              return chain;
+            },
+            select: async (columns) => {
+              selects.push([table, columns]);
+              const ids = filters.id || [];
+              return { data: ids.map((id) => ({ id, title: "Gang", amount_kr: patch.amount_kr ?? 1 })), error: null };
+            },
+          };
+          return chain;
+        },
+      };
+    },
+  };
+  const plan = await saveCloud(client, before, after);
+  assert.deepEqual(plan.chores.patches.map((row) => row.id), ["gang"]);
+  assert.deepEqual(selects.find(([table]) => table === "chores"), ["chores", "id,title,amount_kr"]);
+  assert.deepEqual(selects.find(([table]) => table === "chore_instances"), ["chore_instances", "id"]);
+  assert.equal(returnedColumns("periods"), "id");
+  assert.equal(returnedColumns("allowed_emails", "email"), "email");
 });

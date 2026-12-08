@@ -280,21 +280,30 @@ export function weekdayName(index) {
   return WEEKDAYS[index] || "";
 }
 
+// Å lage et Intl-format er dyrt, mye dyrere enn å bruke det. Før 1.20.0 ble det laget et nytt for hvert
+// beløp og hver dato, og det var mesteparten av tiden det tok å tegne Penger, Uker og Godkjenn (PERF-10).
+// Formatene lages første gang de trengs, og brukes om igjen.
+const formats = new Map();
+function format(key, make) {
+  if (!formats.has(key)) formats.set(key, make());
+  return formats.get(key);
+}
+
 export function osloToday(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
+  return format("day", () => new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Oslo",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(now);
+  })).format(now);
 }
 
 export function osloHour(now = new Date()) {
-  const value = new Intl.DateTimeFormat("en-GB", {
+  const value = format("hour", () => new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Oslo",
     hour: "2-digit",
     hourCycle: "h23",
-  }).format(now);
+  })).format(now);
   return Number(value);
 }
 
@@ -303,18 +312,18 @@ export function formatMoment(value) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  const time = new Intl.DateTimeFormat("en-GB", {
+  const time = format("time", () => new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Oslo",
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).format(date).replace(":", ".");
+  })).format(date).replace(":", ".");
   return `${formatShortDate(osloToday(date))} kl. ${time}`;
 }
 
 export function formatKr(amount) {
   const value = Math.round(Number(amount) || 0);
-  return `${new Intl.NumberFormat("nb-NO").format(value)} kr`;
+  return `${format("kr", () => new Intl.NumberFormat("nb-NO")).format(value)} kr`;
 }
 
 export function formatDate(iso) {
@@ -638,7 +647,9 @@ function snapshotFromChore(chore, period) {
     doneCriteria: [...(chore.doneCriteria || [])],
     criteriaDone: [],
     instructions: chore.instructions || "",
-    instructionImage: chore.instructionImage || null,
+    // Bildet ligger bare på oppgaven i katalogen, og uken viser det derfra (PERF-07, fra 1.20.0).
+    // Før ble det kopiert inn i hver uke, og hver innlasting hentet det på nytt for alle ukene.
+    instructionImage: null,
     egetOmrade: !!chore.egetOmrade,
     choiceGroup: chore.egetOmrade ? null : String(chore.choiceGroup || "").trim() || null,
     sortOrder: chore.position,
@@ -789,9 +800,13 @@ function materializeChild(state, child, today) {
       state.periods[meta.id].index = meta.index;
     }
   }
+  // En stengt uke med låste krav og ingen åpne oppgaver kan ikke endre seg her. Før 1.20.0 gikk
+  // materialize gjennom alle ukene ved hver tegning, og tiden vokste med kvadratet av historikken (PERF-10).
+  const withOpen = new Set(state.instances.filter((item) => item.status === "open").map((item) => item.periodId));
   for (const meta of metas) {
     if (meta.start > today) continue;
     const period = state.periods[meta.id];
+    if (period.closed && period.requirementsFrozen && !withOpen.has(period.id)) continue;
     const openNow = period.start <= today && period.end >= today;
     if (!period.requirementsFrozen) syncRequirements(state, period, today);
     if (!period.closed && (!period.menuCreated || openNow)) {
@@ -800,7 +815,7 @@ function materializeChild(state, child, today) {
     }
     if (openNow && !period.closed) placeMissions(state, child.id, period);
     if (today > period.end) forfeitOpen(state, period);
-    if (periodQualifies(state, period)) period.requirementsFrozen = true;
+    if (!period.requirementsFrozen && periodQualifies(state, period)) period.requirementsFrozen = true;
   }
   // En åpen uke fra før startdatoen ble flyttet, stenges også når den er over.
   for (const period of Object.values(state.periods)) {
@@ -815,13 +830,36 @@ function countsForWeek(item) {
   return item.status !== "taken" && !item.missionId;
 }
 
-export function periodQualifies(state, period) {
+// Oppgavene i hver uke, etter uken de ligger i (byPeriod) og uken de kom fra (byOrigin). Lages én gang
+// for en hel liste med uker (PERF-10), i stedet for å søke i alle oppgavene for hver uke. Oppslaget er
+// et øyeblikksbilde: det lages på nytt etter at oppgavene er endret.
+export function indexInstances(state) {
+  const byPeriod = new Map();
+  const byOrigin = new Map();
+  for (const item of state.instances || []) {
+    if (!byPeriod.has(item.periodId)) byPeriod.set(item.periodId, []);
+    byPeriod.get(item.periodId).push(item);
+    if (!byOrigin.has(item.originPeriodId)) byOrigin.set(item.originPeriodId, []);
+    byOrigin.get(item.originPeriodId).push(item);
+  }
+  return { byPeriod, byOrigin };
+}
+
+function inPeriod(state, periodId, index = null) {
+  return index ? index.byPeriod.get(periodId) || [] : state.instances.filter((item) => item.periodId === periodId);
+}
+
+function fromPeriod(state, periodId, index = null) {
+  return index ? index.byOrigin.get(periodId) || [] : state.instances.filter((item) => item.originPeriodId === periodId);
+}
+
+export function periodQualifies(state, period, index = null) {
   if (!period?.requirements) return false;
-  const own = state.instances.filter((item) => item.originPeriodId === period.id && countsForWeek(item));
+  const own = fromPeriod(state, period.id, index).filter(countsForWeek);
+  const week = inPeriod(state, period.id, index);
   const fixedOk = period.requirements.fixedIds.every((choreId) =>
-    state.instances.some(
+    week.some(
       (item) =>
-        item.periodId === period.id &&
         item.choreId === choreId &&
         (item.status === "taken" ||
           (item.status === "approved" && item.submittedOn && item.submittedOn <= period.end)),
@@ -842,13 +880,14 @@ export function periodQualifies(state, period) {
 // LOGIC-01: en uke der barnet ikke hadde noe å gjøre, er nøytral. Den verken teller eller bryter rekken.
 // Det gjelder en ferieuke der foreldrene fjernet oppgavene, og en uke der søsken tok alle de felles.
 // En uke med et valg barnet ikke tok, er ikke tom. Da hadde barnet noe å gjøre.
-export function periodIsEmpty(state, period) {
+export function periodIsEmpty(state, period, index = null) {
   if (!period) return false;
-  if (state.instances.some((item) => item.originPeriodId === period.id && countsForWeek(item))) return false;
+  if (fromPeriod(state, period.id, index).some(countsForWeek)) return false;
   const requirements = period.requirements || { fixedIds: [], groups: [] };
   if ((requirements.groups || []).some((group) => group.pick > 0)) return false;
+  const week = inPeriod(state, period.id, index);
   return (requirements.fixedIds || []).every((choreId) =>
-    state.instances.some((item) => item.periodId === period.id && item.choreId === choreId && item.status === "taken"),
+    week.some((item) => item.choreId === choreId && item.status === "taken"),
   );
 }
 
@@ -856,15 +895,14 @@ function addressedInTime(item, period) {
   return item.status === "approved" || (item.status === "pending" && item.submittedOn && item.submittedOn <= period.end);
 }
 
-function waitingOnApproval(state, period) {
-  const own = state.instances.filter((item) => item.originPeriodId === period.id && countsForWeek(item));
-  if (state.instances.some((item) => item.periodId === period.id && item.status === "missed" && !item.missionId)) return false;
+function waitingOnApproval(state, period, index = null) {
+  const own = fromPeriod(state, period.id, index).filter(countsForWeek);
+  const week = inPeriod(state, period.id, index);
+  if (week.some((item) => item.status === "missed" && !item.missionId)) return false;
   if (!own.length) return false;
   if (!own.every((item) => addressedInTime(item, period))) return false;
   const fixedOk = (period.requirements?.fixedIds || []).every((choreId) =>
-    state.instances.some(
-      (item) => item.periodId === period.id && item.choreId === choreId && (item.status === "taken" || addressedInTime(item, period)),
-    ),
+    week.some((item) => item.choreId === choreId && (item.status === "taken" || addressedInTime(item, period))),
   );
   if (!fixedOk) return false;
   for (const group of period.requirements?.groups || []) {
@@ -881,19 +919,20 @@ export function streakInfo(state, today, childId = null) {
   let streak = 0;
   let completedWeeks = 0;
   let pendingWouldQualify = false;
+  const index = indexInstances(state);
   for (const period of periods) {
     if (period.start > today) continue;
-    const qualifies = periodQualifies(state, period);
+    const qualifies = periodQualifies(state, period, index);
     if (qualifies) {
       streak += 1;
       completedWeeks += 1;
       continue;
     }
-    if (waitingOnApproval(state, period)) {
+    if (waitingOnApproval(state, period, index)) {
       pendingWouldQualify = true;
       continue;
     }
-    if (periodIsEmpty(state, period)) continue;
+    if (periodIsEmpty(state, period, index)) continue;
     if (period.end < today || period.closed) streak = 0;
   }
   return { streak, completedWeeks, pendingWouldQualify };
@@ -1190,7 +1229,6 @@ function applyChoreToOpen(state, chore) {
     instance.title = chore.title;
     instance.amountKr = chore.amountKr;
     instance.instructions = chore.instructions || "";
-    instance.instructionImage = chore.instructionImage || null;
     instance.egetOmrade = !!chore.egetOmrade;
     instance.choiceGroup = chore.egetOmrade ? null : String(chore.choiceGroup || "").trim() || null;
     const previous = new Set(instance.criteriaDone);
@@ -1567,10 +1605,11 @@ export function weeksAchieved(state, childId = null) {
     byPeriod.get(payout.periodId).push(payout);
   }
   const sum = (items, key) => items.reduce((total, item) => total + (Number(item[key]) || 0), 0);
+  const index = indexInstances(state);
   return [...byPeriod.entries()]
     .map(([periodId, payouts]) => {
       const period = state.periods?.[periodId] || null;
-      const weekItems = state.instances.filter((item) => item.periodId === periodId);
+      const weekItems = inPeriod(state, periodId, index);
       const approved = weekItems.filter((item) => item.status === "approved");
       return {
         periodId,
@@ -1581,7 +1620,7 @@ export function weeksAchieved(state, childId = null) {
         bonusKr: sum(payouts, "bonusKr"),
         paid: payouts.every((item) => item.paid),
         thanks: payouts.map((item) => item.thanks).filter(Boolean),
-        whole: period ? periodQualifies(state, period) : false,
+        whole: period ? periodQualifies(state, period, index) : false,
       };
     })
     .sort((a, b) => String(b.period?.start || "").localeCompare(String(a.period?.start || "")) || b.periodId.localeCompare(a.periodId));
@@ -1681,18 +1720,19 @@ export function bonusProgress(state, period, child = planFor(state, period)) {
 }
 
 export function periodSummaries(state, today, childId = null) {
+  const index = indexInstances(state);
   return Object.values(state.periods)
     .filter((period) => !childId || period.childId === childId)
-    .filter((period) => period.start <= today || state.instances.some((item) => item.periodId === period.id))
+    .filter((period) => period.start <= today || index.byPeriod.has(period.id))
     .sort((a, b) => b.start.localeCompare(a.start))
     .map((period) => {
-      const instances = state.instances.filter((item) => item.periodId === period.id);
-      const qualifies = periodQualifies(state, period);
+      const instances = inPeriod(state, period.id, index);
+      const qualifies = periodQualifies(state, period, index);
       let status = "pagar";
       if (period.start > today) status = "kommer";
       else if (qualifies) status = "fullfort";
       else if (instances.some((item) => item.status === "pending")) status = "venter";
-      else if (periodIsEmpty(state, period)) status = "tom";
+      else if (periodIsEmpty(state, period, index)) status = "tom";
       else if (period.closed || today > period.end) {
         status = instances.some((item) => item.status === "approved") ? "delvis" : "ikke-fullfort";
       }

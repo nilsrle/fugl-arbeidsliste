@@ -12,7 +12,7 @@ test("GitHub Pages får bare appens filer, og alt sidene peker på, er med (FUGL
   const out = mkdtempSync(join(tmpdir(), "kryssav-site-"));
   try {
     const files = buildSite(root, out);
-    for (const needed of ["index.html", "personvern.html", "manifest.webmanifest", "sw.js", "css/app.css", "js/app.js", "icons/icon-192.png", "icons/logo-liggende.png", "icons/logo-staende.png"]) {
+    for (const needed of ["index.html", "personvern.html", "manifest.webmanifest", "sw.js", "css/app.css", "js/app.js", "icons/icon-192.png", "icons/logo-liggende.png", "icons/logo-staende.png", "fonts/dm-sans-5.3.1-latin.woff2", "fonts/OFL.txt", "vendor/supabase-js-2.120.0.js", "vendor/LICENSES.txt"]) {
       assert.ok(files.includes(needed), `${needed} er med`);
     }
     const forbidden = files.filter((file) =>
@@ -65,8 +65,14 @@ test("farger, skrift og logoer står der designprofilen sier", () => {
   }
   assert.match(css, /--font-sans: "DM Sans", system-ui/);
   assert.ok(!/Fredoka|Nunito|--coral/.test(css), "De gamle skriftene og fargene er borte");
+  // Skriften ligger i repoet, med lisensen, og ingen side laster noe fra Google Fonts (PERF-11, PRIV-03).
+  assert.match(css, /@font-face \{[^}]*font-family: "DM Sans";[^}]*url\("\.\.\/fonts\/dm-sans-5\.3\.1-latin\.woff2"\)/);
+  assert.ok(existsSync(join(root, "fonts", "OFL.txt")), "Lisensen til skriften følger med");
   const index = read("index.html");
-  assert.match(index, /fonts\.googleapis\.com\/css2\?family=DM\+Sans/);
+  assert.match(index, /<link rel="preload" href="\.\/fonts\/dm-sans-5\.3\.1-latin\.woff2" as="font" type="font\/woff2" crossorigin>/);
+  for (const file of ["index.html", "personvern.html", "css/app.css", "js/storage.js", "js/render.js"]) {
+    assert.ok(!/https:\/\/(fonts\.googleapis|fonts\.gstatic|esm\.sh)/.test(read(file)), `${file} laster ingenting fra Google Fonts eller esm.sh`);
+  }
   assert.match(index, /<meta name="theme-color" content="#faf8f2">/);
   assert.match(read("personvern.html"), /<meta name="theme-color" content="#faf8f2">[\s\S]*<img class="logo-wide" src="\.\/icons\/logo-liggende\.png" alt=""/);
   const manifest = JSON.parse(read("manifest.webmanifest"));

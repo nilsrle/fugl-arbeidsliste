@@ -469,6 +469,44 @@ as $$
   )
 $$;
 
+-- Fra 1.20.0 (DB-01): listene tilgangsreglene bruker. En regel som kaller is_parent(family_id) eller
+-- sees_child(child_id), kjøres for hver rad, med et oppslag i members hver gang. Reglene skriver nå
+-- family_id in (select public.parent_families()). Listen avhenger ikke av raden, så Postgres regner den
+-- ut én gang per spørring og slår opp i den (hashed SubPlan). Listene gir de samme radene som funksjonene over.
+create or replace function public.member_families()
+returns setof text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select family_id from public.members where user_id = auth.uid()
+$$;
+
+create or replace function public.parent_families()
+returns setof text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select family_id from public.members where user_id = auth.uid() and role = 'parent'
+$$;
+
+-- Barna kontoen ser: alle barna i familiene der den er forelder, og seg selv der den er barn.
+create or replace function public.visible_children()
+returns setof text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select c.id
+  from public.members m
+  join public.children c on c.family_id = m.family_id
+  where m.user_id = auth.uid() and (m.role = 'parent' or m.child_id = c.id)
+$$;
+
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -660,43 +698,60 @@ grant update (retry) on public.reminder_log to service_role;
 -- Loggen for betaling er bare for påminnelsen.
 revoke all on public.pay_reminders from anon, authenticated;
 
--- Alt er per familie. is_parent(family_id) er en forelder i radens familie, is_member(family_id) alle i den.
+-- Alt er per familie. parent_families() er familiene der kontoen er forelder, member_families() alle
+-- familiene den er med i, og visible_children() barna den ser. Fra 1.20.0 (DB-01) regnes listene ut én
+-- gang per spørring. «for all» er delt i insert, update og delete, så en lesing
+-- bare sjekker regelen for lesing.
 drop policy if exists members_read on public.members;
 create policy members_read on public.members
   for select to authenticated
-  using (user_id = auth.uid() or public.is_parent(family_id));
+  using (user_id = (select auth.uid()) or family_id in (select public.parent_families()));
 
 drop policy if exists families_read on public.families;
 create policy families_read on public.families
-  for select to authenticated using (public.is_member(id));
+  for select to authenticated using (id in (select public.member_families()));
 drop policy if exists families_write on public.families;
 create policy families_write on public.families
   for update to authenticated
-  using (public.is_parent(id))
-  with check (public.is_parent(id));
+  using (id in (select public.parent_families()))
+  with check (id in (select public.parent_families()));
 
 -- Bare foreldrene ser de voksne og emnene deres (fra 1.9.0). Emnene får varsler om alle barna, så et
 -- barn som kjente dem, kunne fulgt med på søskens penger og anbud og sendt falske varsler. Det barnet
 -- gjør, varsles fra databasen (notify_adults), så barnets telefon trenger ikke emnene.
 drop policy if exists adults_read on public.adults;
 create policy adults_read on public.adults
-  for select to authenticated using (public.is_parent(family_id));
+  for select to authenticated using (family_id in (select public.parent_families()));
 drop policy if exists adults_write on public.adults;
-create policy adults_write on public.adults
-  for all to authenticated
-  using (public.is_parent(family_id))
-  with check (public.is_parent(family_id));
+drop policy if exists adults_insert on public.adults;
+create policy adults_insert on public.adults
+  for insert to authenticated with check (family_id in (select public.parent_families()));
+drop policy if exists adults_update on public.adults;
+create policy adults_update on public.adults
+  for update to authenticated
+  using (family_id in (select public.parent_families()))
+  with check (family_id in (select public.parent_families()));
+drop policy if exists adults_delete on public.adults;
+create policy adults_delete on public.adults
+  for delete to authenticated using (family_id in (select public.parent_families()));
 
 -- Foreldre ser hele listen. Et barn ser bare kontoen som hører til seg selv, ikke søsknenes.
 drop policy if exists emails_read on public.allowed_emails;
 create policy emails_read on public.allowed_emails
   for select to authenticated
-  using (public.is_parent(family_id) or (child_id is not null and public.sees_child(child_id)));
+  using (family_id in (select public.parent_families()) or (child_id is not null and child_id in (select public.visible_children())));
 drop policy if exists emails_write on public.allowed_emails;
-create policy emails_write on public.allowed_emails
-  for all to authenticated
-  using (public.is_parent(family_id))
-  with check (public.is_parent(family_id));
+drop policy if exists emails_insert on public.allowed_emails;
+create policy emails_insert on public.allowed_emails
+  for insert to authenticated with check (family_id in (select public.parent_families()));
+drop policy if exists emails_update on public.allowed_emails;
+create policy emails_update on public.allowed_emails
+  for update to authenticated
+  using (family_id in (select public.parent_families()))
+  with check (family_id in (select public.parent_families()));
+drop policy if exists emails_delete on public.allowed_emails;
+create policy emails_delete on public.allowed_emails
+  for delete to authenticated using (family_id in (select public.parent_families()));
 
 -- settings er erstattet av families. Uten policy kan ingen innlogget bruker lese eller endre den.
 -- Der står fortsatt ntfy-emnene fra før 1.4.0, og de skal ikke kunne leses av en annen familie.
@@ -705,75 +760,110 @@ drop policy if exists settings_write on public.settings;
 
 drop policy if exists children_read on public.children;
 create policy children_read on public.children
-  for select to authenticated using (public.sees_child(id));
+  for select to authenticated using (id in (select public.visible_children()));
 drop policy if exists children_write on public.children;
-create policy children_write on public.children
-  for all to authenticated
-  using (public.is_parent(family_id))
-  with check (public.is_parent(family_id));
+drop policy if exists children_insert on public.children;
+create policy children_insert on public.children
+  for insert to authenticated with check (family_id in (select public.parent_families()));
+drop policy if exists children_update on public.children;
+create policy children_update on public.children
+  for update to authenticated
+  using (family_id in (select public.parent_families()))
+  with check (family_id in (select public.parent_families()));
+drop policy if exists children_delete on public.children;
+create policy children_delete on public.children
+  for delete to authenticated using (family_id in (select public.parent_families()));
 
 drop policy if exists chores_read on public.chores;
 create policy chores_read on public.chores
   for select to authenticated
-  using (public.sees_child(child_id) or (child_id is null and public.is_member(family_id)));
+  using (child_id in (select public.visible_children()) or (child_id is null and family_id in (select public.member_families())));
 drop policy if exists chores_write on public.chores;
-create policy chores_write on public.chores
-  for all to authenticated
-  using (public.is_parent(family_id))
-  with check (public.is_parent(family_id));
+drop policy if exists chores_insert on public.chores;
+create policy chores_insert on public.chores
+  for insert to authenticated with check (family_id in (select public.parent_families()));
+drop policy if exists chores_update on public.chores;
+create policy chores_update on public.chores
+  for update to authenticated
+  using (family_id in (select public.parent_families()))
+  with check (family_id in (select public.parent_families()));
+drop policy if exists chores_delete on public.chores;
+create policy chores_delete on public.chores
+  for delete to authenticated using (family_id in (select public.parent_families()));
 
 drop policy if exists duties_read on public.duties;
 create policy duties_read on public.duties
   for select to authenticated
-  using (public.sees_child(child_id) or (child_id is null and public.is_member(family_id)));
+  using (child_id in (select public.visible_children()) or (child_id is null and family_id in (select public.member_families())));
 drop policy if exists duties_write on public.duties;
-create policy duties_write on public.duties
-  for all to authenticated
-  using (public.is_parent(family_id))
-  with check (public.is_parent(family_id));
+drop policy if exists duties_insert on public.duties;
+create policy duties_insert on public.duties
+  for insert to authenticated with check (family_id in (select public.parent_families()));
+drop policy if exists duties_update on public.duties;
+create policy duties_update on public.duties
+  for update to authenticated
+  using (family_id in (select public.parent_families()))
+  with check (family_id in (select public.parent_families()));
+drop policy if exists duties_delete on public.duties;
+create policy duties_delete on public.duties
+  for delete to authenticated using (family_id in (select public.parent_families()));
 
 drop policy if exists periods_read on public.periods;
 create policy periods_read on public.periods
-  for select to authenticated using (public.sees_child(child_id));
+  for select to authenticated using (child_id in (select public.visible_children()));
 drop policy if exists periods_delete on public.periods;
 create policy periods_delete on public.periods
-  for delete to authenticated using (public.is_parent(family_id));
+  for delete to authenticated using (family_id in (select public.parent_families()));
 
 drop policy if exists instances_read on public.chore_instances;
 create policy instances_read on public.chore_instances
-  for select to authenticated using (public.sees_child(child_id));
+  for select to authenticated using (child_id in (select public.visible_children()));
 
 drop policy if exists payouts_read on public.payouts;
 create policy payouts_read on public.payouts
-  for select to authenticated using (public.sees_child(child_id));
+  for select to authenticated using (child_id in (select public.visible_children()));
 drop policy if exists payouts_write on public.payouts;
-create policy payouts_write on public.payouts
-  for all to authenticated
-  using (public.is_parent(family_id))
-  with check (public.is_parent(family_id));
+drop policy if exists payouts_insert on public.payouts;
+create policy payouts_insert on public.payouts
+  for insert to authenticated with check (family_id in (select public.parent_families()));
+drop policy if exists payouts_update on public.payouts;
+create policy payouts_update on public.payouts
+  for update to authenticated
+  using (family_id in (select public.parent_families()))
+  with check (family_id in (select public.parent_families()));
+drop policy if exists payouts_delete on public.payouts;
+create policy payouts_delete on public.payouts
+  for delete to authenticated using (family_id in (select public.parent_families()));
 
 drop policy if exists checks_read on public.duty_checks;
 create policy checks_read on public.duty_checks
-  for select to authenticated using (public.sees_child(child_id));
+  for select to authenticated using (child_id in (select public.visible_children()));
 
 drop policy if exists reminder_read on public.reminder_log;
 create policy reminder_read on public.reminder_log
-  for select to authenticated using (public.sees_child(child_id));
+  for select to authenticated using (child_id in (select public.visible_children()));
 
 -- Barnet leser sine egne anbud og lager dem med child_action. En forelder svarer.
 drop policy if exists missions_read on public.missions;
 create policy missions_read on public.missions
-  for select to authenticated using (public.sees_child(child_id));
+  for select to authenticated using (child_id in (select public.visible_children()));
 drop policy if exists missions_write on public.missions;
-create policy missions_write on public.missions
-  for all to authenticated
-  using (public.is_parent(family_id))
-  with check (public.is_parent(family_id));
+drop policy if exists missions_insert on public.missions;
+create policy missions_insert on public.missions
+  for insert to authenticated with check (family_id in (select public.parent_families()));
+drop policy if exists missions_update on public.missions;
+create policy missions_update on public.missions
+  for update to authenticated
+  using (family_id in (select public.parent_families()))
+  with check (family_id in (select public.parent_families()));
+drop policy if exists missions_delete on public.missions;
+create policy missions_delete on public.missions
+  for delete to authenticated using (family_id in (select public.parent_families()));
 
 -- Barnet leser sine egne sparemål. Søsken ser ikke hverandres. Bare child_action skriver.
 drop policy if exists goals_read on public.goals;
 create policy goals_read on public.goals
-  for select to authenticated using (public.sees_child(child_id));
+  for select to authenticated using (child_id in (select public.visible_children()));
 
 -- Standardoppgavene legges bare inn første gang, når innstillingene ikke finnes. Ellers ville en
 -- oppgave familien har slettet, kommet tilbake ved hver ny kjøring. Fra 1.19.0 legges ingen
@@ -1077,6 +1167,15 @@ create index if not exists chore_instances_family on public.chore_instances (fam
 create index if not exists payouts_family on public.payouts (family_id);
 create index if not exists duty_checks_family on public.duty_checks (family_id);
 create index if not exists missions_family on public.missions (family_id);
+-- Fra 1.20.0 (DB-02 og DB-03). claim_membership og invitasjonene søker i familielisten med lower(email),
+-- på tvers av familiene. Oppslag per barn (maintain_periods, child_action, påminnelsen og sletting av et
+-- barn) bruker child_id. Uten indeks blir det et søk gjennom hele tabellen når det er mange familier.
+create index if not exists allowed_emails_lower_email on public.allowed_emails (lower(email));
+create index if not exists chore_instances_child on public.chore_instances (child_id);
+create index if not exists periods_child on public.periods (child_id, start_date);
+create index if not exists payouts_child on public.payouts (child_id);
+create index if not exists duty_checks_child on public.duty_checks (child_id);
+create index if not exists reminder_log_family on public.reminder_log (family_id);
 
 -- Hver rad hører til familien til barnet den gjelder, og alt den peker på, må være i samme familie.
 -- En familie kan heller ikke ta en id den andre familien vil bruke senere: nye uker, oppgaver i uken,
@@ -1275,7 +1374,7 @@ begin
   end if;
   foreach tab in array array[
     'families', 'adults', 'children', 'chores', 'duties',
-    'periods', 'chore_instances', 'payouts', 'duty_checks', 'reminder_log', 'missions', 'goals'
+    'periods', 'chore_instances', 'payouts', 'duty_checks', 'missions', 'goals'
   ]
   loop
     begin
@@ -1284,7 +1383,9 @@ begin
       null;
     end;
   end loop;
-  foreach tab in array array['allowed_emails', 'members', 'settings']
+  -- reminder_log er ute fra 1.20.0 (RT-01). Appen lytter ikke på den, og hver påminnelse ga sanntid en
+  -- endring å lese og forkaste.
+  foreach tab in array array['allowed_emails', 'members', 'settings', 'reminder_log']
   loop
     if exists (
       select 1 from pg_publication_tables
@@ -1314,11 +1415,15 @@ declare
 begin
   -- Fra 1.12.0: familier som ble slettet for mer enn sju dager siden, slettes for godt her og i påminnelsen.
   -- En feil her skal ikke stoppe innloggingen. Da prøver påminnelsen eller neste innlogging igjen.
-  begin
-    perform public.purge_deleted_families();
-  exception when others then
-    raise warning 'purge_deleted_families: %', sqlerrm;
-  end;
+  -- Fra 1.20.0 (DB-02) bare når det finnes noe å slette. Blokken med exception er en egen transaksjon
+  -- inne i transaksjonen, og den kostet noe ved hver innlasting, også når det ikke var noe å slette.
+  if exists (select 1 from public.families where deleted_at < now() - interval '7 days') then
+    begin
+      perform public.purge_deleted_families();
+    exception when others then
+      raise warning 'purge_deleted_families: %', sqlerrm;
+    end;
+  end if;
   -- Slettede familier der kontoen var forelder. De kan hentes tilbake med restore_family.
   select coalesce(jsonb_agg(jsonb_build_object(
       'family_id', f.id, 'family_name', f.name, 'deleted_at', f.deleted_at,
@@ -1357,12 +1462,14 @@ begin
         select 1 from public.allowed_emails a
         where a.family_id = m.family_id and lower(a.email) = user_email
       );
-  -- Medlemskapene som finnes, følger familielisten: rolle, navn og barn.
+  -- Medlemskapene som finnes, følger familielisten: rolle, navn og barn. Fra 1.20.0 (DB-02) bare når noe
+  -- er forskjellig. Før ble raden skrevet ved hver innlasting, 738 ganger for 3 rader i familiens database.
   update public.members m
     set email = user_email, role = a.role, display_name = a.display_name, child_id = a.child_id
     from public.allowed_emails a
     where m.user_id = auth.uid() and m.via = 'email'
-      and a.family_id = m.family_id and lower(a.email) = user_email;
+      and a.family_id = m.family_id and lower(a.email) = user_email
+      and (m.email, m.role, m.display_name, m.child_id) is distinct from (user_email, a.role, a.display_name, a.child_id);
   -- Fra 1.11.0 (SEC-06): står e-posten i familielisten til en familie kontoen ikke er med i, er det en
   -- invitasjon. Den må godtas med accept_invite. Ingen blir med i en familie uten å ha sagt ja.
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -1453,30 +1560,37 @@ create trigger guard_own_account
 -- Barnet skriver ikke direkte i uker og oppgaver. Handlingene under sjekker reglene.
 drop policy if exists periods_insert on public.periods;
 create policy periods_insert on public.periods
-  for insert to authenticated with check (public.is_parent(family_id));
+  for insert to authenticated with check (family_id in (select public.parent_families()));
 drop policy if exists periods_update on public.periods;
 create policy periods_update on public.periods
   for update to authenticated
-  using (public.is_parent(family_id))
-  with check (public.is_parent(family_id));
+  using (family_id in (select public.parent_families()))
+  with check (family_id in (select public.parent_families()));
 
 drop policy if exists instances_insert on public.chore_instances;
 create policy instances_insert on public.chore_instances
-  for insert to authenticated with check (public.is_parent(family_id));
+  for insert to authenticated with check (family_id in (select public.parent_families()));
 drop policy if exists instances_update on public.chore_instances;
 create policy instances_update on public.chore_instances
   for update to authenticated
-  using (public.is_parent(family_id))
-  with check (public.is_parent(family_id));
+  using (family_id in (select public.parent_families()))
+  with check (family_id in (select public.parent_families()));
 drop policy if exists instances_delete on public.chore_instances;
 create policy instances_delete on public.chore_instances
-  for delete to authenticated using (public.is_parent(family_id));
+  for delete to authenticated using (family_id in (select public.parent_families()));
 
 drop policy if exists checks_write on public.duty_checks;
-create policy checks_write on public.duty_checks
-  for all to authenticated
-  using (public.is_parent(family_id))
-  with check (public.is_parent(family_id));
+drop policy if exists checks_insert on public.duty_checks;
+create policy checks_insert on public.duty_checks
+  for insert to authenticated with check (family_id in (select public.parent_families()));
+drop policy if exists checks_update on public.duty_checks;
+create policy checks_update on public.duty_checks
+  for update to authenticated
+  using (family_id in (select public.parent_families()))
+  with check (family_id in (select public.parent_families()));
+drop policy if exists checks_delete on public.duty_checks;
+create policy checks_delete on public.duty_checks
+  for delete to authenticated using (family_id in (select public.parent_families()));
 
 -- Barnet som har tatt en felles oppgave i en uke som overlapper. Avhuket, venter eller godkjent teller.
 create or replace function public.shared_claimer(p_chore text, p_child text, p_start date, p_end date)
@@ -1643,7 +1757,7 @@ begin
     select
       'i-' || period_key || '-' || c.id,
       period_key, kid.id, c.id, period_key, c.child_id is null, claim.claimer, c.title, c.amount_kr,
-      c.done_criteria, '[]'::jsonb, c.instructions, c.instruction_image, c.eget_omrade, null,
+      c.done_criteria, '[]'::jsonb, c.instructions, null, c.eget_omrade, null,
       c.position, case when claim.claimer is null then 'open' else 'taken' end, false
     from public.chores c
     cross join lateral (
@@ -1939,7 +2053,7 @@ begin
       instructions, instruction_image, eget_omrade, choice_group, sort_order, status, checked
     ) values (
       'i-' || period.id || '-' || chore.id, period.id, me, chore.id, period.id, false, chore.title, chore.amount_kr,
-      chore.done_criteria, '[]'::jsonb, chore.instructions, chore.instruction_image, false, group_name,
+      chore.done_criteria, '[]'::jsonb, chore.instructions, null, false, group_name,
       chore.position, 'open', false
     );
     update public.periods
@@ -3069,12 +3183,36 @@ grant execute on function public.delete_family(text, text) to authenticated;
 grant execute on function public.restore_family(text) to authenticated;
 grant execute on function public.purge_deleted_families() to service_role;
 grant execute on function public.reminder_ran() to service_role;
+-- Listene for tilgangsreglene (DB-01, fra 1.20.0).
+revoke execute on function public.member_families() from public, anon;
+revoke execute on function public.parent_families() from public, anon;
+revoke execute on function public.visible_children() from public, anon;
+grant execute on function public.member_families() to authenticated, service_role;
+grant execute on function public.parent_families() to authenticated, service_role;
+grant execute on function public.visible_children() to authenticated, service_role;
+-- Triggerfunksjonene kjøres av databasen, aldri direkte (DB-05, fra 1.20.0). Et direkte kall feilet også
+-- før, men Supabase meldte at alle kunne kalle dem. Retten trengs ikke for at triggeren skal kjøre.
+revoke execute on function public.guard_family() from public, anon, authenticated;
+revoke execute on function public.guard_family_creator() from public, anon, authenticated;
+revoke execute on function public.guard_family_deletion() from public, anon, authenticated;
+revoke execute on function public.guard_family_size() from public, anon, authenticated;
+revoke execute on function public.guard_instance() from public, anon, authenticated;
+revoke execute on function public.guard_mission() from public, anon, authenticated;
+revoke execute on function public.guard_own_account() from public, anon, authenticated;
+revoke execute on function public.guard_period() from public, anon, authenticated;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.notify_parent_removed() from public, anon, authenticated;
+revoke execute on function public.sync_allowed_member() from public, anon, authenticated;
 -- Kodene og forsøkene er bare for funksjonene over. Det samme gjelder medlemskapene i slettede familier.
 revoke all on public.join_codes, public.code_attempts, public.deleted_members from anon, authenticated;
+
+-- Fra 1.20.0 (PERF-07) ligger bildet bare på oppgaven i katalogen. Appen viser det derfra. Kopiene i ukene
+-- tømmes, så de ikke lastes ned ved hver innlasting. Bare rader som har et bilde, endres.
+update public.chore_instances set instruction_image = null where instruction_image is not null;
 
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
 -- notify sier om pg_net finnes, så foreldrene får beskjed hvis varslene fra databasen ikke kan sendes.
 insert into public.schema_version (id, version, notify)
-  values (true, '1.19.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
+  values (true, '1.20.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
   on conflict (id) do update set version = excluded.version, notify = excluded.notify, updated_at = now();
 

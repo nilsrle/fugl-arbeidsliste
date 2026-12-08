@@ -102,3 +102,8 @@ select test.ok((select count(*) from public.deleted_members where family_id = (s
   'Medlemskapene i den slettede familien er tatt vare på');
 select test.ok(not exists (select 1 from public.members where family_id = (select id from test.slettet_familie)),
   'Ingen har fått tilgang til den slettede familien');
+
+-- PERF-07 (1.20.0): en kopi av bildet i en uke tømmes, og bildet står fortsatt på oppgaven.
+select test.ok(not exists (select 1 from public.chore_instances where family_id = 'f-15' and instruction_image is not null),
+  'Kopien av bildet i uken er tømt etter ny kjøring');
+select test.ok((select instruction_image from public.chores where id = 'berg-seng') like 'data:image/%', 'Bildet står fortsatt på oppgaven etter ny kjøring');

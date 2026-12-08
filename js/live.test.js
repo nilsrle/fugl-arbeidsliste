@@ -1,7 +1,7 @@
 // Den ventende innlastingen fra sanntid (FUGL-04), med en falsk klokke.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RELOAD_DELAY, RELOAD_RETRY, authNeedsReload, createReloadQueue } from "./live.js";
+import { MAX_CHANGES, RELOAD_DELAY, RELOAD_RETRY, authNeedsReload, changeFromPayload, createReloadQueue, mergeWork } from "./live.js";
 
 function fakeClock() {
   let now = 0;
@@ -144,4 +144,48 @@ test("et nytt token for samme konto laster ikke familien på nytt, så et åpent
   assert.equal(authNeedsReload("USER_UPDATED", kari, kari), true);
   // Gikk tokenet ut uten ny økt, er kontoen borte.
   assert.equal(authNeedsReload("TOKEN_REFRESHED", kari, undefined), true);
+});
+
+// Fra 1.20.0 (PERF-08): køen husker hvilke rader hendelsene gjelder, så bare de lastes.
+test("hendelser fra sanntid blir én jobb med radene, og en vekking blir hel innlasting", () => {
+  const app = { family: "f-berg", jobs: [] };
+  const clock = fakeClock();
+  const queue = createReloadQueue({ blocked: () => false, currentFamily: () => app.family, reload: (job) => app.jobs.push(job), timers: clock });
+  queue.request({ table: "chores", type: "UPDATE", row: { id: "gang" }, old: null });
+  queue.request({ table: "periods", type: "INSERT", row: { id: "p-1" }, old: null });
+  clock.tick(RELOAD_DELAY);
+  assert.equal(app.jobs.length, 1);
+  assert.deepEqual(app.jobs[0].changes.map((change) => change.table), ["chores", "periods"]);
+  assert.equal(app.jobs[0].session, false);
+  assert.equal(app.jobs[0].data, false);
+  queue.request({ table: "chores", type: "UPDATE", row: { id: "gang" }, old: null });
+  queue.request();
+  clock.tick(RELOAD_DELAY);
+  assert.deepEqual(app.jobs[1], { session: true, data: true, changes: [] });
+});
+
+test("mergeWork: data vinner over rader, og for mange endringer laster alle tabellene", () => {
+  const change = { table: "chores", type: "UPDATE", row: { id: "a" }, old: null };
+  assert.deepEqual(mergeWork(null, null), { session: true, data: true, changes: [] });
+  assert.deepEqual(mergeWork(mergeWork(null, change), { data: true }), { session: false, data: true, changes: [] });
+  assert.deepEqual(mergeWork(mergeWork(null, { data: true }), change), { session: false, data: true, changes: [] });
+  assert.equal(mergeWork(mergeWork(null, { data: true }), null).session, true);
+  assert.deepEqual(mergeWork(null, { table: null }), { session: false, data: true, changes: [] });
+  let work = null;
+  for (let index = 0; index < MAX_CHANGES; index += 1) work = mergeWork(work, change);
+  assert.equal(work.changes.length, MAX_CHANGES);
+  assert.deepEqual(mergeWork(work, change), { session: false, data: true, changes: [] });
+});
+
+test("changeFromPayload tar med tabellen, typen og radene", () => {
+  assert.deepEqual(
+    changeFromPayload({ table: "chores", eventType: "UPDATE", new: { id: "gang", family_id: "f-berg" }, old: { id: "gang" } }),
+    { table: "chores", type: "UPDATE", row: { id: "gang", family_id: "f-berg" }, old: { id: "gang" } },
+  );
+  // Ved sletting er new et tomt objekt.
+  assert.deepEqual(
+    changeFromPayload({ table: "payouts", eventType: "DELETE", new: {}, old: { id: "u-1" } }),
+    { table: "payouts", type: "DELETE", row: null, old: { id: "u-1" } },
+  );
+  assert.deepEqual(changeFromPayload(null), { table: null, type: null, row: null, old: null });
 });
