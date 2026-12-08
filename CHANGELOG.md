@@ -1,5 +1,9 @@
 # Endringslogg
 
+## Ikke utgitt
+
+- Ny kodegjennomgang av 1.19.0 i `CODE_REVIEW.md`, med vekt på ytelse og målinger fra produksjonsdatabasen (bare lesing) og fra en oppdiktet familie lokalt. Den forrige ligger i git-historikken (`git show 79465de:CODE_REVIEW.md`). De viktigste funnene: bildet til en oppgave kopieres inn i hver uke og lastes ned ved hver innlasting (PERF-07), hver hendelse fra sanntid laster hele familien på nytt (PERF-08), tilgangsreglene i databasen kjøres én gang per rad (DB-01), og `claim_membership` skriver medlemsraden ved hver innlasting (DB-02). Ingen av dem er rettet ennå. Koden og databasen er uendret.
+
 ## 1.19.0 – 2026-12-08
 
 Rettet åtte funn fra en ekstern kodegjennomgang av 1.18.1. Se vedlegg C i `CODE_REVIEW.md`.
