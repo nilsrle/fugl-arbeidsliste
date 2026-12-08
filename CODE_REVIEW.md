@@ -12,7 +12,7 @@
 
 **Oppdatert 6. desember 2026:** LOGIC-01, LOGIC-02, LOGIC-03, OPS-07, PERF-05, DATA-05 og TEXT-01 er rettet i 1.18.0. Se `CHANGELOG.md`. Resten er åpent.
 
-**Oppdatert 8. desember 2026:** En ekstern gjennomgang av 1.18.1 fant åtte feil. Sju er bekreftet og rettet i 1.19.0. Den åttende er bekreftet, men ikke endret. Se [vedlegg C](#vedlegg-c-ekstern-gjennomgang-av-1181).
+**Oppdatert 8. desember 2026:** En ekstern gjennomgang av 1.18.1 fant åtte feil. Alle er bekreftet og rettet i 1.19.0. Se [vedlegg C](#vedlegg-c-ekstern-gjennomgang-av-1181).
 
 Status på funnene:
 
@@ -239,13 +239,13 @@ Det skjer når:
 | NOTIFY-01 | Feilet ntfy for én mottaker, ble merket slettet, og neste kjøring sendte påminnelsen til alle på nytt. | Rettet i 1.19.0. De som feilet, lagres som hash i `reminder_log.retry`, og bare de får varselet neste gang. Test: `scripts/remind.test.mjs`. |
 | BUILD-01 | `node scripts/build-site.mjs js` slettet kildemappen. | Rettet i 1.19.0 (`checkTarget`). Test: `scripts/build-site.test.mjs`. |
 | SW-01 | Feilet `cache.put`, fikk siden den gamle kopien i stedet for det nye svaret fra nettet. | Rettet i 1.19.0. Test: `scripts/sw.test.mjs`. |
-| DEMO-01 | Konkrete standardverdier i den offentlige koden: barnet «Fugl» med ankerdato 2026-11-27 og 14/7-plan (`DEFAULT_CHILD` i `js/logic.js`), standarddatoen i `schema.sql` og eksempeladressene `bytt-ut-…@gmail.com`. | Bekreftet, ikke endret. Nye familier får dagens dato og 7/6 fra `create_family`, så verdiene brukes bare i prøvemodus, som reserve og i første oppsett. Navnene står i `CLAUDE.md`, og testene bygger på datoen. Venter på at eieren bestemmer om datoen og planen skal byttes med noe nøytralt. |
+| DEMO-01 | Konkrete standardverdier i den offentlige koden: barnet «Fugl» med ankerdato 2026-11-27 og 14/7-plan (`DEFAULT_CHILD` i `js/logic.js`), standarddatoen i `schema.sql` og eksempeladressene `bytt-ut-…@gmail.com`. | Rettet i 1.19.0. Prøvemodus, et nytt barn og `settings` starter i dag med 7 og 6, som `create_family`. Eksempeladressene er fjernet, og README viser den første e-posten. Navnet Fugl står i `CLAUDE.md` og er beholdt. Testene av reglene bruker fortsatt den gamle datoen som fast `TEST_PLAN`, og datoen står i historikken. Test: `js/logic.test.js`, `02-familiedata.sql` og `14-sanntid-og-betaler.sql`. |
 
-Forslag fra samme gjennomgang, ikke gjort:
+Forslag fra samme gjennomgang:
 
 | Forslag | Vurdering |
 | --- | --- |
 | Lagre endring i katalogen og de åpne kopiene i én databasefunksjon | Samme som DATA-04. Krever en ny RPC. SAVE-01 gjør at to foreldre ikke lenger overskriver hverandre, men et brudd midt i lagringen kan fortsatt gi katalogen uten kopiene. |
 | Last uken som går nå, for seg, og historikken etterpå | Samme som PERF-04. Gir mest når familien har mange uker. |
 | Tester i nettleser | Krever Playwright som utviklingsavhengighet. Gjør ARC-04 mindre farlig. |
-| Første oppsett uten eksempeladresser i `schema.sql` | Lav risiko: Gmail tillater ikke bindestrek, så `bytt-ut-…@gmail.com` kan ikke være en ekte konto. Kan gjøres sammen med DEMO-01. |
+| Første oppsett uten eksempeladresser i `schema.sql` | Gjort i 1.19.0 sammen med DEMO-01. |

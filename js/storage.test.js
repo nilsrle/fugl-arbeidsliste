@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveMission, approvePending, blankState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, sendBack, setChildReminder, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, updateSettings, upsertChild, upsertChore } from "./logic.js";
+import { approveMission, approvePending, blankState as freshState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, sendBack, setChildReminder, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, updateSettings, upsertChild, upsertChore } from "./logic.js";
 import { EXPORT_FORMAT, exportFamily, payoutsCsv, stateFromTables, tablesFromState } from "./map.js";
 import { readFileSync } from "node:fs";
 import { DB_VERSION, approveCloud, codeLoginError, sendCodeError, verifyCodeError, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, REMINDER_STALE_HOURS, reminderWarning, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll, sendBackCloud } from "./storage.js";
+
+// Testene bruker en fast, oppdiktet ukeplan, så datoene i testene ikke avhenger av når de kjøres.
+// Prøvemodus starter i dag med én uke om gangen (DEMO-01).
+const TEST_PLAN = { anchorDate: "2026-11-27", cycleDays: 14, stayDays: 7 };
+const blankState = () => {
+  const state = freshState();
+  state.children = state.children.map((child) => ({ ...child, ...TEST_PLAN }));
+  return state;
+};
 
 // En familie i skyen. Alt appen lagrer, hører til den.
 function familyState(day = "2026-12-02") {
@@ -438,7 +447,7 @@ test("sletting som databasen bare filtrerer bort, blir en feil", async () => {
 
 test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () => {
   const state = blankState();
-  upsertChild(state, { id: "ola", name: "Ola", bonusAmount: 20 });
+  upsertChild(state, { id: "ola", name: "Ola", ...TEST_PLAN, bonusAmount: 20 });
   const shared = upsertChore(state, { title: "Tøm søppel", amountKr: 30, childId: null, icon: "🗑️" }).chore;
   materialize(state, "2026-12-02");
   toggleInstance(state, state.instances.find((item) => item.childId === "ola" && item.choreId === shared.id).id, "2026-12-02");
@@ -471,7 +480,7 @@ test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () =>
 test("nye barn lagres før oppgavene som hører til dem", async () => {
   const before = familyState();
   const after = structuredClone(before);
-  upsertChild(after, { id: "ola", name: "Ola" });
+  upsertChild(after, { id: "ola", name: "Ola", ...TEST_PLAN });
   upsertChore(after, { title: "Rydd rommet", amountKr: 30, childId: "ola" });
   const writes = [];
   await saveCloud(clientWithDeletes({ writes }), before, after);
@@ -531,7 +540,7 @@ test("forelderen sender bare det som er endret på uker og oppgaver, så barnets
 test("en ny uke og et nytt barn sendes hele", () => {
   const before = familyState();
   const after = structuredClone(before);
-  upsertChild(after, { id: "ola", name: "Ola" });
+  upsertChild(after, { id: "ola", name: "Ola", ...TEST_PLAN });
   upsertChore(after, { title: "Rydd rommet", amountKr: 30, childId: "ola" });
   materialize(after, "2026-12-02");
   const plan = planCloudSave(before, after);

@@ -49,14 +49,16 @@ const ADULT_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const PAYER_MODE = /^(alternate_)?[a-z0-9][a-z0-9-]{0,39}$/;
 const ALTERNATE = "alternate_";
 
-// Første barn. Fugl er kallenavnet, og id-en «fugl» brukes i databasen og i ukenes id-er.
+// Første barn. Fugl er kallenavnet, og id-en «fugl» brukes i databasen og i ukenes id-er. Første uke
+// starter den dagen tilstanden lages (blankState), med én uke om gangen, som en ny familie i
+// databasen (create_family). Før 1.19.0 var det en fast dato og annenhver uke (DEMO-01).
 export const DEFAULT_CHILD = {
   id: "fugl",
   name: "Fugl",
   position: 0,
-  anchorDate: "2026-11-27",
-  cycleDays: 14,
-  stayDays: 7,
+  anchorDate: null,
+  cycleDays: 7,
+  stayDays: 6,
   bonusAmount: 50,
   bonusChores: 3,
   payerMode: "nils",
@@ -237,14 +239,14 @@ const MONTHS = [
 
 const WEEKDAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
 
-export function blankState() {
+export function blankState(today = osloToday()) {
   return {
     seeded: true,
     familyId: null,
     familyName: DEFAULT_FAMILY_NAME,
     adults: DEFAULT_ADULTS.map((adult) => ({ ...adult })),
     settings: { ...DEFAULT_SETTINGS },
-    children: [{ ...DEFAULT_CHILD }],
+    children: [{ ...DEFAULT_CHILD, anchorDate: today }],
     chores: SEED_CHORES.map((chore) => ({ ...chore, childId: DEFAULT_CHILD.id, icon: null, doneCriteria: [...chore.doneCriteria] })),
     duties: [],
     periods: {},
@@ -402,7 +404,7 @@ export function normalizeChild(input = {}, position = 0) {
     id: String(child.id || "").trim() || DEFAULT_CHILD.id,
     name: String(child.name || "").trim().slice(0, 40) || "Barn",
     position: Number.isFinite(Number(input.position)) ? Number(input.position) : position,
-    anchorDate: /^\d{4}-\d{2}-\d{2}$/.test(child.anchorDate || "") ? child.anchorDate : DEFAULT_CHILD.anchorDate,
+    anchorDate: /^\d{4}-\d{2}-\d{2}$/.test(child.anchorDate || "") ? child.anchorDate : osloToday(),
     cycleDays,
     stayDays: clampInt(child.stayDays, 0, cycleDays - 1, DEFAULT_CHILD.stayDays),
     bonusAmount: clampInt(child.bonusAmount, 0, 10000, DEFAULT_CHILD.bonusAmount),

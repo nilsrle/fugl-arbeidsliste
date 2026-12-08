@@ -1,9 +1,9 @@
 -- KryssAv
 -- Kjør hele filen i Supabase → SQL Editor.
--- Bytt ut de tre eksempel-e-postene nederst FØR noen logger inn.
+-- Første gang: legg inn e-posten din i familielisten etterpå. Se «Første oppsett» i README.
 -- Du kan kjøre filen på nytt. Det som allerede finnes, blir ikke overskrevet.
 -- Fra 1.1.0 kan familien ha flere barn. Første gang filen kjøres etter det, blir alt som finnes
--- barnet «fugl» sitt, og ukene får nye id-er (2026-11-27 blir fugl_2026-11-27).
+-- barnet «fugl» sitt, og ukene får nye id-er (2026-01-02 blir fugl_2026-01-02).
 
 create table if not exists public.allowed_emails (
   email text primary key,
@@ -20,9 +20,9 @@ create table if not exists public.members (
 
 create table if not exists public.settings (
   id int primary key default 1 check (id = 1),
-  anchor_date date not null default '2026-11-27',
-  cycle_days int not null default 14,
-  stay_days int not null default 7,
+  anchor_date date not null default ((now() at time zone 'Europe/Oslo')::date),
+  cycle_days int not null default 7,
+  stay_days int not null default 6,
   bonus_amount int not null default 50,
   bonus_chores int not null default 3,
   payer_mode text not null default 'nils',
@@ -123,9 +123,9 @@ create table if not exists public.children (
   id text primary key,
   name text not null,
   position int not null default 0,
-  anchor_date date not null default '2026-11-27',
-  cycle_days int not null default 14 check (cycle_days between 2 and 60),
-  stay_days int not null default 7 check (stay_days >= 0),
+  anchor_date date not null default ((now() at time zone 'Europe/Oslo')::date),
+  cycle_days int not null default 7 check (cycle_days between 2 and 60),
+  stay_days int not null default 6 check (stay_days >= 0),
   bonus_amount int not null default 50 check (bonus_amount >= 0),
   bonus_chores int not null default 3 check (bonus_chores >= 0),
   payer_mode text not null default 'nils' check (payer_mode in ('nils', 'mor', 'alternate_nils', 'alternate_mor')),
@@ -133,6 +133,12 @@ create table if not exists public.children (
   reminder_hour int check (reminder_hour between 0 and 23),
   ntfy_topic text not null default ''
 );
+
+-- Fra 1.19.0 starter et nytt barn i dag med én uke om gangen, som i create_family. Før var standarden
+-- en fast dato og annenhver uke (DEMO-01).
+alter table public.children alter column anchor_date set default ((now() at time zone 'Europe/Oslo')::date);
+alter table public.children alter column cycle_days set default 7;
+alter table public.children alter column stay_days set default 6;
 
 -- Barnekontoen i familielisten peker på barnet. For en forelder er den tom.
 alter table public.allowed_emails add column if not exists child_id text references public.children (id) on delete set null;
@@ -769,8 +775,9 @@ drop policy if exists goals_read on public.goals;
 create policy goals_read on public.goals
   for select to authenticated using (public.sees_child(child_id));
 
--- Standardoppgavene og eksempeladressene legges bare inn første gang, når innstillingene ikke finnes.
--- Ellers ville en oppgave eller adresse familien har slettet, kommet tilbake ved hver ny kjøring.
+-- Standardoppgavene legges bare inn første gang, når innstillingene ikke finnes. Ellers ville en
+-- oppgave familien har slettet, kommet tilbake ved hver ny kjøring. Fra 1.19.0 legges ingen
+-- eksempeladresser inn. Den første e-posten legges inn for hånd (README, «Første oppsett»).
 do $$
 begin
   if exists (select 1 from public.settings where id = 1) then
@@ -794,18 +801,13 @@ begin
     ('middag', 'Hjelp til med middag', 40, 6, '["Du har hjulpet med det du ble bedt om","Ryddet etter deg"]'::jsonb,
       'Spør en voksen hva du kan hjelpe med. Gjør det, og rydd det du har brukt.')
   on conflict (id) do nothing;
-
-  -- Bytt ut adressene med de ekte Google-kontoene.
-  insert into public.allowed_emails (email, role, display_name) values
-    ('bytt-ut-nils@gmail.com', 'parent', 'Nils'),
-    ('bytt-ut-mamma@gmail.com', 'parent', 'Mamma'),
-    ('bytt-ut-fugl@gmail.com', 'child', 'Fugl')
-  on conflict do nothing;
 end $$;
 
--- Første uke er 27. nov–4. des 2026. Oppdater bare hvis den gamle standarden fortsatt står.
-alter table public.settings alter column anchor_date set default '2026-11-27';
-update public.settings set anchor_date = '2026-11-27' where id = 1 and anchor_date = '2026-12-11';
+-- Innstillingene er fra før det fantes flere barn. I en ny database gir de det første barnet dagens
+-- dato og én uke om gangen (fra 1.19.0, DEMO-01).
+alter table public.settings alter column anchor_date set default ((now() at time zone 'Europe/Oslo')::date);
+alter table public.settings alter column cycle_days set default 7;
+alter table public.settings alter column stay_days set default 6;
 
 -- Fra ett barn til flere. Kjøres bare når det ikke finnes noe barn eller noen familie ennå: ved første
 -- kjøring etter oppdateringen, og i en helt ny database. Det første barnet får ukeplan, bonus, betaler,
@@ -823,7 +825,7 @@ begin
     payer_mode, reminder_weekday, reminder_hour, ntfy_topic
   ) values (
     'fugl', 'Fugl', 0,
-    coalesce(s.anchor_date, '2026-11-27'), coalesce(s.cycle_days, 14), coalesce(s.stay_days, 7),
+    coalesce(s.anchor_date, (now() at time zone 'Europe/Oslo')::date), coalesce(s.cycle_days, 7), coalesce(s.stay_days, 6),
     coalesce(s.bonus_amount, 50), coalesce(s.bonus_chores, 3), coalesce(s.payer_mode, 'nils'),
     s.fugl_reminder_weekday, s.fugl_reminder_hour, coalesce(s.ntfy_fugl, '')
   );
@@ -854,7 +856,7 @@ begin
   end if;
 end $$;
 
--- Ukene får barnet i id-en, så to barn kan ha uke fra samme dag: 2026-11-27 blir fugl_2026-11-27.
+-- Ukene får barnet i id-en, så to barn kan ha uke fra samme dag: 2026-01-02 blir fugl_2026-01-02.
 -- Bare id-er som er en ren dato, er gamle. Oppgaver, utbetalinger og «startet i uke» følger med.
 -- Id-ene til oppgavene og utbetalingene endres ikke.
 do $$
@@ -1415,7 +1417,7 @@ create trigger sync_allowed_member
 
 -- En forelder kan ikke fjerne sin egen konto eller gjøre seg selv til barn fra appen. Den som gjør det,
 -- er alltid forelder selv, så familien har alltid minst én forelder igjen. SQL Editor (uten innlogget
--- bruker) kan fortsatt alt, for eksempel bytte ut eksempeladressene.
+-- bruker) kan fortsatt alt, for eksempel legge inn den første e-posten.
 create or replace function public.guard_own_account()
 returns trigger
 language plpgsql

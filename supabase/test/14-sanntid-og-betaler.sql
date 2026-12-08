@@ -148,3 +148,12 @@ update public.reminder_log set retry = array['juks'] where child_id = 'nora';
 reset role;
 select test.logout();
 select test.ok((select retry from public.reminder_log where child_id = 'nora') = '{}', 'Kari kan ikke endre hvem som får varselet igjen');
+
+-- Et barn uten ukeplan starter i dag med én uke om gangen, som i create_family (DEMO-01).
+select test.ok((select column_default from information_schema.columns
+    where table_schema = 'public' and table_name = 'children' and column_name = 'anchor_date') not like '%2026%',
+  'Barnets startdato har ingen fast dato som standard');
+insert into public.children (id, family_id, name, position) values ('haug-ny', 'f-14', 'Ny', 1);
+select test.ok((select anchor_date = (now() at time zone 'Europe/Oslo')::date and cycle_days = 7 and stay_days = 6
+    from public.children where id = 'haug-ny'), 'Et nytt barn starter i dag med én uke om gangen');
+delete from public.children where id = 'haug-ny';
