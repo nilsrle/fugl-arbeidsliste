@@ -762,13 +762,20 @@ function choiceSection(state, period) {
   `).join("");
 }
 
+// Bildet står på oppgaven i katalogen (PERF-07, fra 1.20.0). En uke fra før 1.20.0 kan ha en egen kopi.
+// Den brukes bare når oppgaven er borte fra katalogen og databasen ikke har tømt kopiene ennå.
+function instructionImageOf(item, state) {
+  const chore = item.choreId ? (state.chores || []).find((other) => other.id === item.choreId) : null;
+  return chore ? chore.instructionImage || null : item.instructionImage || null;
+}
+
 // Én rad per oppgave: ikon, navn og beløp. Trykk på raden for punktene og «Slik gjør du det».
 function choreRow(item, vm, interactive, isNext = false) {
   const peers = vm.state.instances.filter((other) => other.periodId === item.periodId);
   const title = occurrenceLabel(item, peers, vm.state.chores);
   const criteria = item.doneCriteria || [];
   const open = item.status === "open";
-  const image = safeImage(item.instructionImage);
+  const image = safeImage(instructionImageOf(item, vm.state));
   const canUnpick = interactive && open && item.choiceGroup && !item.checked;
   const hasMore = (criteria.length && open) || item.instructions || image || canUnpick;
   const reorder = vm.reorder && interactive && open;
@@ -1293,40 +1300,63 @@ function toPay(vm) {
     }).join("")}`;
 }
 
+// Så mange uker og betalte utbetalinger vises før «Vis eldre». Etter tre år var fanen Uker 160 kB HTML,
+// og hele appen tegnes på nytt ved hvert trykk (PERF-10, fra 1.20.0).
+export const HISTORY_SHOWN = 12;
+
+function showOlder(vm, list) {
+  return !!vm.showOlder?.has?.(list);
+}
+
+function olderButton(list, hidden, label) {
+  if (hidden <= 0) return "";
+  return `<button class="ghost" type="button" data-action="show-older" data-list="${list}">${label} (${hidden})</button>`;
+}
+
 function moneyTab(vm) {
   const child = vm.child;
   if (!child) return `<section class="card"><h3>Penger</h3><p>Legg til et barn under Mer først.</p></section>`;
   const many = vm.children.length > 1;
   const wallet = walletFor(vm.state, child.id, vm.today);
+  // Det som ikke er betalt, vises alltid. Av det som er betalt, bare de siste til forelderen ber om mer.
+  // Den første som var skjult, får fokus når forelderen trykker «Vis eldre» (data-older-start).
+  let paidSeen = 0;
+  const first = wallet.payouts.filter((payout) => payout.paid)[HISTORY_SHOWN]?.id;
+  const payouts = showOlder(vm, "payouts")
+    ? wallet.payouts
+    : wallet.payouts.filter((payout) => !payout.paid || (paidSeen += 1) <= HISTORY_SHOWN);
   return `
     ${walletCard(wallet, many ? `Til gode for ${child.name}` : "Til gode")}
     ${goalSummary(vm.state, child)}
     ${wallet.payouts.length ? `<h2 class="section-title">Utbetalinger</h2>` : ""}
-    ${wallet.payouts.map((payout) => {
+    ${payouts.map((payout) => {
       const period = vm.state.periods[payout.periodId];
+      const start = showOlder(vm, "payouts") && payout.id === first ? ` tabindex="-1" data-older-start="payouts"` : "";
       return `
-        <article class="card">
+        <article class="card"${start}>
           <div class="row"><strong>${e(formatKr(payout.amountKr))}</strong><span class="pill ${payout.paid ? "green" : "wait"}">${payout.paid ? "Betalt" : "Ikke betalt"}</span></div>
           <p class="tiny">${period ? e(formatRange(period.start, period.end)) : ""} · ${e(payerName(payout.payer, adultsOf(vm.state)))} betaler${payout.bonusKr ? ` · inkludert bonus ${e(formatKr(payout.bonusKr))}` : ""}</p>
           <p class="tiny">${(payout.detail || []).map((line) => `${e(line.title)} ${e(formatKr(line.amountKr))}`).join(" · ")}</p>
           ${payout.paid ? "" : `<button class="ghost" type="button" data-action="mark-paid" data-id="${e(payout.id)}">Marker som betalt</button>`}
         </article>`;
     }).join("") || `<p class="help">Ingen utbetalinger ennå.</p>`}
+    ${olderButton("payouts", wallet.payouts.length - payouts.length, "Vis eldre utbetalinger")}
   `;
 }
 
 function weeksTab(vm) {
   const child = vm.child;
   if (!child) return `<section class="card"><h3>Uker</h3><p>Legg til et barn under Mer først.</p></section>`;
-  const rows = periodSummaries(vm.state, vm.today, child.id).filter((row) => row.period.start <= vm.today);
-  if (!rows.length) return `<section class="card"><h3>Uker</h3><p>Ingen uker ennå.</p></section>`;
+  const all = periodSummaries(vm.state, vm.today, child.id).filter((row) => row.period.start <= vm.today);
+  if (!all.length) return `<section class="card"><h3>Uker</h3><p>Ingen uker ennå.</p></section>`;
+  const rows = showOlder(vm, "weeks") ? all : all.slice(0, HISTORY_SHOWN);
   const adults = adultsOf(vm.state);
   const itemStatus = (item) => item.status === "taken"
     ? `Tatt av ${childName(vm.state, item.takenBy) || "et søsken"}`
     : STATUS_ITEM[item.status] || item.status;
-  return `<section class="card history"><h3>${vm.children.length > 1 ? `${e(possessive(child.name))} uker` : "Uker"}</h3>${rows.map(({ period, instances, status }) => `
+  return `<section class="card history"><h3>${vm.children.length > 1 ? `${e(possessive(child.name))} uker` : "Uker"}</h3>${rows.map(({ period, instances, status }, index) => `
     <details>
-      <summary>${e(formatRange(period.start, period.end))} · ${e(STATUS[status] || status)}</summary>
+      <summary${showOlder(vm, "weeks") && index === HISTORY_SHOWN ? ` data-older-start="weeks"` : ""}>${e(formatRange(period.start, period.end))} · ${e(STATUS[status] || status)}</summary>
       <label class="field"><span>Hvem betaler denne uken?</span>
         <select data-action="payer" data-period="${e(period.id)}">
           <option value="" ${period.payerOverride ? "" : "selected"}>Standard (${e(payerName(payerFor({ ...period, payerOverride: null }, child, adults), adults))})</option>
@@ -1335,7 +1365,7 @@ function weeksTab(vm) {
       </label>
       ${instances.map((item) => `<p class="status-line"><span>${e(occurrenceLabel(item, instances, vm.state.chores))}</span><span>${e(itemStatus(item))} · ${e(formatKr(item.amountKr))}</span></p>`).join("")}
     </details>
-  `).join("")}</section>`;
+  `).join("")}${olderButton("weeks", all.length - rows.length, "Vis eldre uker")}</section>`;
 }
 
 const STATUS_ITEM = { open: "Åpen", pending: "Venter", approved: "Godkjent", missed: "Ikke gjort", taken: "Tatt" };
@@ -1428,7 +1458,7 @@ function settingsTab(vm) {
         ${(vm.codeMembers || []).length ? `
           <h4>Telefoner som logget inn med kode</h4>
           ${vm.codeMembers.map((device) => `<div class="row"><span>${e(childName(vm.state, device.childId) || "Ukjent barn")}<br><span class="tiny">Med siden ${e(formatDate(device.since))}</span></span><button class="tiny-btn" type="button" data-action="remove-code-member" data-user="${e(device.userId)}" data-name="${e(childName(vm.state, device.childId) || "")}">Fjern</button></div>`).join("")}` : ""}` : `<p class="tiny">Kontoene settes opp når Supabase er koblet på.</p>`}
-      <p class="tiny">Appen har ingen reklame og ingen analyseverktøy. Dataene lagres i Supabase, i Irland (EU). Varsler går gjennom ntfy.sh. Skriftene lastes fra Google Fonts, og Supabase-biblioteket fra esm.sh. Når sjekken mot roboter er på, ser Cloudflare Turnstile innloggingen.</p>
+      <p class="tiny">Appen har ingen reklame og ingen analyseverktøy. Dataene lagres i Supabase, i Irland (EU). Varsler går gjennom ntfy.sh. Skriften og Supabase-biblioteket ligger sammen med appen på GitHub Pages. Når sjekken mot roboter er på, ser Cloudflare Turnstile innloggingen.</p>
       ${privacyDetails(vm)}
       <p class="tiny"><a href="./personvern.html">Les hele personvernerklæringen</a></p>
       <h4>Last ned</h4>

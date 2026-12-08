@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   addDays,
+  indexInstances,
+  formatKr,
   answerOffer,
   approveMission,
   bonusProgress,
@@ -1542,4 +1544,68 @@ test("en felles oppgave i en stengt uke beholder at den var tatt, men ikke av hv
   removeChild(state, "ola");
   assert.equal(fugl.status, "taken");
   assert.equal(fugl.takenBy, null);
+});
+
+// PERF-07 (1.20.0): bildet kopieres ikke inn i uken, verken når uken lages eller når oppgaven endres.
+test("bildet blir på oppgaven i katalogen og kopieres ikke inn i uken", () => {
+  const PICTURE = "data:image/jpeg;base64,QUJD";
+  const state = blankState();
+  const chore = state.chores[0];
+  const result = upsertChore(state, { ...chore, instructionImage: PICTURE });
+  assert.equal(result.ok, true);
+  materialize(state, TEST_PLAN.anchorDate);
+  const copies = state.instances.filter((item) => item.choreId === chore.id);
+  assert.ok(copies.length > 0, "uken har oppgaven");
+  assert.ok(copies.every((item) => item.instructionImage === null), "ingen kopi når uken lages");
+  assert.equal(upsertChore(state, { ...chore, title: "Nytt navn", instructionImage: PICTURE }).ok, true);
+  assert.ok(state.instances.filter((item) => item.choreId === chore.id).every((item) => item.instructionImage === null),
+    "ingen kopi når oppgaven endres");
+  assert.equal(state.chores.find((item) => item.id === chore.id).instructionImage, PICTURE, "bildet står på oppgaven");
+});
+
+// PERF-10 (fra 1.20.0): materialize hopper over stengte uker, og reglene bruker et oppslag fra uke til oppgaver.
+test("materialize lar en stengt uke med låste krav være, men stenger åpne oppgaver i den", () => {
+  const state = materialize(blankState(), "2026-12-02");
+  const first = Object.values(state.periods).sort((a, b) => a.start.localeCompare(b.start))[0];
+  materialize(state, addDays(first.end, 1));
+  assert.equal(first.closed, true);
+  assert.equal(first.requirementsFrozen, true);
+  const frozen = structuredClone(first.requirements);
+  // Katalogen endres etter at uken er stengt. Kravene i den stengte uken skal ikke følge med.
+  state.chores = state.chores.filter((chore) => !first.requirements.fixedIds.includes(chore.id) || chore.id !== first.requirements.fixedIds[0]);
+  materialize(state, addDays(first.end, 8));
+  assert.deepEqual(first.requirements, frozen);
+  // En åpen oppgave i en stengt uke blir likevel «Ikke gjort», som før.
+  const item = state.instances.find((entry) => entry.periodId === first.id);
+  item.status = "open";
+  materialize(state, addDays(first.end, 8));
+  assert.equal(item.status, "missed");
+});
+
+test("periodQualifies, periodIsEmpty og periodSummaries gir det samme med og uten oppslag", () => {
+  const state = materialize(blankState(), "2026-12-02");
+  const child = childrenOf(state)[0];
+  const period = Object.values(state.periods).find((entry) => entry.childId === child.id && entry.start <= "2026-12-02" && entry.end >= "2026-12-02");
+  for (const item of state.instances.filter((entry) => entry.periodId === period.id && entry.status === "open")) {
+    item.criteriaDone = [...item.doneCriteria];
+    toggleInstance(state, item.id, "2026-12-02");
+  }
+  submitWeek(state, period.id, "2026-12-02");
+  approvePending(state, period.id, "2026-12-02", "2026-12-02T18:00:00Z");
+  const index = indexInstances(state);
+  for (const entry of Object.values(state.periods)) {
+    assert.equal(periodQualifies(state, entry, index), periodQualifies(state, entry), entry.id);
+    assert.equal(periodIsEmpty(state, entry, index), periodIsEmpty(state, entry), entry.id);
+  }
+  assert.equal(periodQualifies(state, period, index), true);
+  const summary = periodSummaries(state, "2026-12-02", child.id).find((row) => row.period.id === period.id);
+  assert.equal(summary.status, "fullfort");
+  assert.deepEqual(summary.instances.map((item) => item.id).sort(), state.instances.filter((item) => item.periodId === period.id).map((item) => item.id).sort());
+});
+
+test("formatKr og osloToday gir det samme når formatet brukes om igjen", () => {
+  assert.equal(formatKr(1250), formatKr(1250));
+  assert.match(formatKr(1250), /^1\s250 kr$/);
+  assert.equal(osloToday(new Date("2026-12-07T23:30:00Z")), "2026-12-08");
+  assert.equal(osloToday(new Date("2026-06-30T22:30:00Z")), "2026-07-01");
 });

@@ -76,6 +76,12 @@ test("workeren og workflowen er enige om navn, input og plan", () => {
   // Inputen «test» finnes, er av typen boolean og er av når ingen sier noe annet.
   assert.match(workflow, /workflow_dispatch:\n\s+inputs:\n\s+test:\n(?:\s+\w+: .+\n)*?\s+type: boolean\n\s+default: false\n/);
   assert.match(workflow, /FORCE: \$\{\{ github\.event_name == 'workflow_dispatch' && format\('\{0\}', inputs\.test\) == 'true' && '1' \|\| '0' \}\}/);
+  // En kjøring som henger, holder neste kjøring tilbake (concurrency). Uten en grense stopper GitHub den
+  // først etter seks timer. Jobben pusher aldri, så GitHubs token skal ikke ligge igjen på disken.
+  const limit = workflow.match(/\n    timeout-minutes: (\d+)\n/);
+  assert.ok(limit, "jobben remind har timeout-minutes");
+  assert.ok(Number(limit[1]) >= 5 && Number(limit[1]) <= 15, "grensen er noen minutter, ikke timer");
+  assert.match(workflow, /uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n\s+with:\n(?:\s+#.*\n)*\s+persist-credentials: false\n/);
 
   const config = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
   assert.match(config, /"main": "remind\.js"/);

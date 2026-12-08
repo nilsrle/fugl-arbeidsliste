@@ -26,8 +26,8 @@ export const SITE_FILES = [
   "js/storage.js",
 ];
 
-// Mapper som kopieres hele. Bare bilder.
-export const SITE_DIRS = ["icons"];
+// Mapper som kopieres hele: bildene, skriften og Supabase-biblioteket, med lisensene (fra 1.20.0).
+export const SITE_DIRS = ["icons", "fonts", "vendor"];
 
 // BUILD-01 (fra 1.19.0): målet slettes før bygget. Før kunne en feilskrevet mappe, for eksempel «js»,
 // slette kildekoden og endringer som ikke var lagret. Nå stoppes et mål i repoet som ikke er _site, og

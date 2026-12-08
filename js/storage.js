@@ -174,8 +174,10 @@ export function saveLocal(state) {
   localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
 }
 
+// Supabase-biblioteket ligger i vendor/ (fra 1.20.0, PERF-11 og SEC-09). Før ble det hentet fra esm.sh ved
+// oppstart, uten integritetssjekk. Versjonen står i filnavnet. Se docs/arkitektur.md for hvordan det bygges.
 export async function createClient(url, key) {
-  const { createClient: create } = await import("https://esm.sh/@supabase/supabase-js@2.120.0");
+  const { createClient: create } = await import("../vendor/supabase-js-2.120.0.js");
   return create(url, key, {
     auth: {
       persistSession: true,
@@ -334,6 +336,10 @@ async function confirmRemoved(client, table, key, ids, familyId) {
   }
 }
 
+export function returnedColumns(table, key = "id") {
+  return table === "chores" ? "id,title,amount_kr" : key;
+}
+
 async function applyPlan(client, table, diff, key = "id", familyId = null) {
   // Id-ene til de voksne og e-postene gjelder bare i familien. Andre id-er er felles for alle familiene.
   const familyKey = (key === "email" || table === "adults") && familyId;
@@ -345,9 +351,12 @@ async function applyPlan(client, table, diff, key = "id", familyId = null) {
     const missing = remove.filter((id) => !gone.has(id));
     if (missing.length) await confirmRemoved(client, table, key, missing, familyId);
   }
+  // Svaret trenger bare nøkkelen, og for katalogen navnet og beløpet (confirmUpsert). Før kom hele
+  // raden tilbake, også bildet (PERF-12, fra 1.20.0).
+  const returning = returnedColumns(table, key);
   if (upserts.length) {
     const conflict = familyKey ? `family_id,${key}` : key;
-    await expectWrite(await client.from(table).upsert(upserts, { onConflict: conflict }).select(), table, upserts);
+    await expectWrite(await client.from(table).upsert(upserts, { onConflict: conflict }).select(returning), table, upserts);
   }
   // Like endringer på flere rader sendes samlet, for eksempel nytt beløp på alle åpne kopier av en oppgave.
   const groups = new Map();
@@ -358,7 +367,7 @@ async function applyPlan(client, table, diff, key = "id", familyId = null) {
   }
   for (const { patch, ids } of groups.values()) {
     const query = scoped(client.from(table).update(patch).in(key, ids), familyId);
-    await expectWrite(await query.select(), table, ids.map((id) => ({ [key]: id, ...patch })));
+    await expectWrite(await query.select(returning), table, ids.map((id) => ({ [key]: id, ...patch })));
   }
 }
 
@@ -372,7 +381,7 @@ export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjone
 
 // Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
 // schema.sql. js/storage.test.js sjekker at de er like.
-export const DB_VERSION = "1.19.0";
+export const DB_VERSION = "1.20.0";
 
 // Versjonen i databasen, om den kan sende varsler (notify, fra 1.9.0) og når påminnelsen kjørte sist
 // (reminderRanAt, fra 1.14.0). version "" betyr at tabellen mangler (eldre enn 1.7.0), og null at den
@@ -467,52 +476,151 @@ export async function selectAll(client, table, order, familyId = null) {
   }
 }
 
-// Leser familien som er åpen. Familiens rad i public.families har påminnelsen og emnene.
-export async function loadCloud(client, familyId) {
+// Tabellene appen leser, hvor de står i tables, sorteringen og primærnøkkelen (fra 1.20.0, PERF-08).
+// live er tabellene appen følger i sanntid. Familielisten og påminnelsesloggen er ikke med i sanntid,
+// og de leses bare når hele familien lastes.
+export const CLOUD_TABLES = {
+  adults: { key: "adults", order: ["position", "id"], live: true },
+  children: { key: "children", order: ["position", "id"], live: true },
+  chores: { key: "chores", order: ["id"], live: true },
+  duties: { key: "duties", order: ["id"], live: true },
+  periods: { key: "periods", order: ["id"], live: true },
+  chore_instances: { key: "instances", order: ["id"], live: true },
+  payouts: { key: "payouts", order: ["id"], live: true },
+  duty_checks: { key: "dutyChecks", order: ["id"], live: true },
+  reminder_log: { key: "reminders", order: ["child_id", "day"], live: false },
+  allowed_emails: { key: "emails", order: ["email"], live: false },
+  missions: { key: "missions", order: ["id"], live: true },
+  goals: { key: "goals", order: ["id"], live: true },
+};
+
+// Leser alle tabellene i familien som er åpen, som rader fra databasen. stateFromTables i js/map.js
+// gjør dem om til appens state. Familiens rad i public.families har påminnelsen og emnene.
+export async function loadTables(client, familyId) {
   if (!familyId) throw new Error(OUTDATED_DATABASE);
-  const [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions, goals] = await Promise.all([
+  const names = Object.keys(CLOUD_TABLES);
+  const [family, ...results] = await Promise.all([
     client.from("families").select("*").eq("id", familyId).maybeSingle(),
-    selectAll(client, "adults", ["position", "id"], familyId),
-    selectAll(client, "children", ["position", "id"], familyId),
-    selectAll(client, "chores", ["id"], familyId),
-    selectAll(client, "duties", ["id"], familyId),
-    selectAll(client, "periods", ["id"], familyId),
-    selectAll(client, "chore_instances", ["id"], familyId),
-    selectAll(client, "payouts", ["id"], familyId),
-    selectAll(client, "duty_checks", ["id"], familyId),
-    selectAll(client, "reminder_log", ["child_id", "day"], familyId),
-    selectAll(client, "allowed_emails", ["email"], familyId),
-    selectAll(client, "missions", ["id"], familyId),
-    selectAll(client, "goals", ["id"], familyId),
+    ...names.map((table) => selectAll(client, table, CLOUD_TABLES[table].order, familyId)),
   ]);
+  const byName = Object.fromEntries(names.map((table, index) => [table, results[index]]));
   // Sparemålene kom i 1.8.0. Mangler tabellen, virker resten av appen, og foreldrene får beskjed om
   // å kjøre schema.sql (databaseWarning).
+  const goals = byName.goals;
   if (goals.error && outdatedDatabase(goals.error)) Object.assign(goals, { data: [], error: null });
-  for (const result of [family, adults, children, chores, duties, periods, instances, payouts, dutyChecks, reminders, emails, missions, goals]) {
+  for (const result of [family, ...results]) {
     if (result.error && outdatedDatabase(result.error)) throw new Error(OUTDATED_DATABASE);
     if (result.error) throw result.error;
   }
   if (!family.data) {
     throw new Error("Fant ikke familien. Logg ut og inn igjen, eller kjør supabase/schema.sql på nytt i Supabase.");
   }
-  const { stateFromTables } = await import("./map.js");
-  return stateFromTables({
-    family: family.data,
-    adults: adults.data,
-    children: children.data,
-    chores: chores.data,
-    duties: duties.data,
-    periods: periods.data,
-    instances: instances.data,
-    payouts: payouts.data,
-    dutyChecks: dutyChecks.data,
-    reminders: reminders.data,
-    emails: emails.data,
-    missions: missions.data,
-    goals: goals.data,
-  });
+  const tables = { family: family.data };
+  for (const table of names) tables[CLOUD_TABLES[table].key] = byName[table].data;
+  return tables;
 }
 
+// Leser familien som er åpen.
+export async function loadCloud(client, familyId) {
+  const tables = await loadTables(client, familyId);
+  const { stateFromTables } = await import("./map.js");
+  return stateFromTables(tables);
+}
+
+// Sorterer som Postgres: stigende, og tomme verdier til slutt.
+function compareRows(order) {
+  return (a, b) => {
+    for (const column of order) {
+      const left = a[column];
+      const right = b[column];
+      if (left === right) continue;
+      if (left == null) return 1;
+      if (right == null) return -1;
+      return left < right ? -1 : 1;
+    }
+    return 0;
+  };
+}
+
+// Så mange id-er spørres om i én forespørsel. Holder adressen kort.
+export const ROW_BATCH = 100;
+
+// Oppdaterer tablesFromState-radene med endringene fra sanntid (fra 1.20.0, PERF-08). For hver tabell
+// leses bare radene hendelsene gjelder, med id. En rad som ikke kommer tilbake, er slettet eller ikke
+// lenger synlig, og fjernes. En sletting har bare primærnøkkelen. Den kan gjelde en annen familie, for
+// Supabase filtrerer ikke slettinger. Id-ene er unike på tvers av familiene, unntatt de voksne, der
+// family_id er med i nøkkelen og sjekkes. Mangler id-en, leses hele tabellen. Gir en ny tables.
+export async function refreshRows(client, familyId, tables, changes) {
+  const next = { ...tables };
+  const work = new Map();
+  let family = false;
+  for (const change of changes || []) {
+    if (change.table === "families") {
+      family = true;
+      continue;
+    }
+    const spec = CLOUD_TABLES[change.table];
+    if (!spec) throw new Error(`Ukjent tabell fra sanntid: ${change.table}`);
+    if (!work.has(change.table)) work.set(change.table, { fetch: new Set(), remove: new Set(), whole: false });
+    const item = work.get(change.table);
+    const row = change.type === "DELETE" ? change.old : change.row;
+    if (row?.family_id && row.family_id !== familyId) continue;
+    if (!row || row.id == null) {
+      item.whole = true;
+      continue;
+    }
+    if (change.type === "DELETE") item.remove.add(row.id);
+    else item.fetch.add(row.id);
+  }
+  if (family) {
+    const { data, error } = await client.from("families").select("*").eq("id", familyId).maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error("Fant ikke familien. Logg ut og inn igjen.");
+    next.family = data;
+  }
+  for (const [table, item] of work) {
+    const spec = CLOUD_TABLES[table];
+    if (item.whole) {
+      const { data, error } = await selectAll(client, table, spec.order, familyId);
+      if (error) throw error;
+      next[spec.key] = data;
+      continue;
+    }
+    const ids = [...item.fetch];
+    const fetched = [];
+    for (let from = 0; from < ids.length; from += ROW_BATCH) {
+      const { data, error } = await scoped(client.from(table).select("*").in("id", ids.slice(from, from + ROW_BATCH)), familyId);
+      if (error) throw error;
+      fetched.push(...(data || []));
+    }
+    const gone = new Set([...item.fetch, ...item.remove]);
+    next[spec.key] = (tables[spec.key] || []).filter((row) => !gone.has(row.id)).concat(fetched).sort(compareRows(spec.order));
+  }
+  return next;
+}
+
+// Legger det som nettopp ble lagret, inn i radene appen har lest (fra 1.20.0, PERF-08). Hendelsene fra
+// sanntid for lagringen kommer litt senere og henter radene slik databasen har dem. Til da skal ikke en
+// annen hendelse eller en handling som leser noen av tabellene, vise den gamle versjonen. Gir en ny tables.
+export function applySaved(tables, plan) {
+  const next = { ...tables };
+  for (const spec of Object.values(CLOUD_TABLES)) {
+    const diff = plan[spec.key];
+    if (!diff) continue;
+    const key = spec.key === "emails" ? "email" : "id";
+    const rows = new Map((tables[spec.key] || []).map((row) => [row[key], row]));
+    for (const id of diff.remove || []) rows.delete(id);
+    for (const row of diff.upserts || []) rows.set(row[key], { ...rows.get(row[key]), ...row });
+    for (const { id, patch } of diff.patches || []) {
+      if (rows.has(id)) rows.set(id, { ...rows.get(id), ...patch });
+    }
+    next[spec.key] = [...rows.values()].sort(compareRows(spec.order));
+  }
+  if (plan.settings && tables.family) next.family = { ...tables.family, ...plan.settings };
+  return next;
+}
+
+// Lagrer forskjellen mellom beforeState og afterState. Gir planen, så appen kan oppdatere radene den har lest.
 export async function saveCloud(client, beforeState, afterState) {
   const familyId = afterState.familyId || null;
   if (!familyId) throw new Error(OUTDATED_DATABASE);
@@ -536,9 +644,10 @@ export async function saveCloud(client, beforeState, afterState) {
   await applyPlan(client, "allowed_emails", plan.emails, "email", familyId);
   if (plan.settings) {
     const { id, ...row } = plan.settings;
-    const result = await client.from("families").update(row).eq("id", id).select();
+    const result = await client.from("families").update(row).eq("id", id).select("id");
     await expectWrite(result, "familiens innstillinger", [plan.settings]);
   }
+  return plan;
 }
 
 // Godkjenningen lagres samlet av approve_week i databasen: oppgavene, bonusen, uken og utbetalingen.

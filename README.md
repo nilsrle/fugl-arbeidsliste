@@ -134,7 +134,7 @@ Fuglen får nye antrekk etter 1, 3, 6, 10 og 15 hele uker. Reiret fylles med én
 
 ## Arkitektur
 
-Alt brukeren ser, er statiske filer: `index.html`, `personvern.html`, `css/app.css`, `js/` og ikonene. Farger, skrift, logoer og ikoner er beskrevet i [docs/designprofil.md](docs/designprofil.md), og fargene endres i `:root` øverst i `css/app.css`. Byggesteget kopierer bare de filene til mappen som publiseres (`scripts/build-site.mjs`). Reglene for uker, penger, streak og stenging ligger i `js/logic.js`, og testes med `node --test`.
+Alt brukeren ser, er statiske filer: `index.html`, `personvern.html`, `css/app.css`, `js/`, ikonene, skriften i `fonts/` og Supabase-biblioteket i `vendor/`. Ingenting lastes fra andre nettsteder. Farger, skrift, logoer og ikoner er beskrevet i [docs/designprofil.md](docs/designprofil.md), og fargene endres i `:root` øverst i `css/app.css`. Byggesteget kopierer bare de filene til mappen som publiseres (`scripts/build-site.mjs`). Reglene for uker, penger, streak og stenging ligger i `js/logic.js`, og testes med `node --test`.
 
 Når `js/config.js` har Supabase-URL og den offentlige nøkkelen, logger familien inn med Google eller en engangskode på e-post, via Supabase Auth. Et barn kan også logge inn med en kode fra en voksen, uten e-post. Bare e-postadresser i `allowed_emails` og telefoner som har brukt en kode, får en rad i `members`, med rollen `parent` eller `child`. Radbeskyttelse (RLS) i `supabase/schema.sql` gjør at:
 
@@ -235,6 +235,7 @@ Publishable-nøkkelen og den eldre anon-nøkkelen er laget for å ligge i nettle
    Fra versjon 1.15.0 gjelder en kode for en voksen i 5 minutter, og de voksne får varsel når en ny forelder kommer inn med kode. Hvem som opprettet en familie, kan ikke endres fra appen. Kjør `schema.sql`. Rekkefølgen er fri: 1.14.0 av appen virker med den nye databasen, og 1.15.0 av appen virker med den gamle, men da får foreldrene en gul stripe om å kjøre `schema.sql`.
    Fra versjon 1.14.0 lagrer påminnelsen når den kjørte (`reminder_ran`). Foreldrene ser tidspunktet under Mer → Varsler, og får en gul stripe når det er mer enn tre timer siden. Kjør `schema.sql`. 1.13.0 av appen virker med den nye databasen. Med en eldre database går påminnelsen som før, og loggen får en gul advarsel om at tidspunktet ikke er lagret.
    Fra versjon 1.19.0 sjekker `approve_week` at betaleren er den uken skal ha nå, barnets telefon laster ikke lenger familien om og om igjen, og påminnelsen husker hvem som ikke fikk varselet (`reminder_log.retry`). Kjør `schema.sql`. Rekkefølgen er fri. Med den gamle databasen får foreldrene en gul stripe, barnets telefon laster familien hele tiden som før, og påminnelsen sletter merket når ntfy svarer feil for alle. Fikk bare noen varselet, står det en advarsel i loggen.
+   Fra versjon 1.20.0 kopieres bildet til en oppgave ikke lenger inn i hver uke, tilgangsreglene sjekker tilgangen én gang per spørring, og `claim_membership` skriver bare når noe er endret. Kjør `schema.sql`. Rekkefølgen er fri. 1.19.0 av appen virker med den nye databasen, men viser ikke bildet i ukene før appen er oppdatert. Med den gamle databasen får foreldrene en gul stripe.
    Fra versjon 1.9.0 ser barna ikke emnene til de voksne, og databasen sender varslene som starter hos barnet. `schema.sql` slår på utvidelsen pg_net. Kan den ikke det, står det en advarsel i SQL Editor, og foreldrene får en gul stripe. Slå da på pg_net i Supabase → Database → Extensions, og kjør filen på nytt. Barna kan ha sett emnene før, så lag gjerne nye emner for de voksne under Mer → Varsler → Avansert, og abonner på dem i ntfy. Til `schema.sql` er kjørt, varsler barnets telefon som før.
    ```sql
    -- En ny familie med ett barn og en forelder, laget for hånd. Fra 1.10.0 kan forelderen gjøre dette i appen.
@@ -369,6 +370,8 @@ Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men 
 
 Fra 1.14.0 lagrer hver kjøring når den kjørte. Under Mer → Varsler står «Påminnelsen kjørte sist 5. desember kl. 14.08» (for eksempel). Er det mer enn tre timer siden, får foreldrene en gul stripe øverst. Da kan en påminnelse ha falt bort. Se under Actions i GitHub og under workerens cron-kjøringer i Cloudflare. Et utløpt token er en mulig grunn.
 
+To kjøringer går aldri samtidig. Fra 1.20.0 stopper GitHub en kjøring etter 10 minutter. En vanlig kjøring tar under et halvt minutt. Før kunne en kjøring som hang, holde alle de neste tilbake i seks timer.
+
 Feiler kjøringen, står årsaken i loggen på linjen med rødt merke:
 
 - «Adressen i SUPABASE_URL ser feil ut»: lim inn Project URL på nytt.
@@ -393,7 +396,7 @@ Sett den opp når 1.14.0 er på `main`. Før det tar ikke oppdraget imot starten
 6. Valgfritt: under Settings → Domains & Routes, trykk på workers.dev og Preview URLs og velg Disable. Workeren trenger ingen adresse. Står adressen på, svarer den bare 404 og starter ingenting.
 7. Vent til neste halvtime. Under Actions i GitHub skal det komme en kjøring av «Påminnelse» med «workflow_dispatch». I appen står det under Mer → Varsler når påminnelsen kjørte sist.
 
-Menyene i Cloudflare kan hete litt annerledes enn her. Bruker du Wrangler, ligger oppsettet i [`worker/wrangler.jsonc`](worker/wrangler.jsonc): kjør `npx wrangler deploy` og `npx wrangler secret put GITHUB_TOKEN` i mappen `worker`.
+Menyene i Cloudflare kan hete litt annerledes enn her. Bruker du Wrangler, ligger oppsettet i [`worker/wrangler.jsonc`](worker/wrangler.jsonc): kjør `npx wrangler deploy` og `npx wrangler secret put GITHUB_TOKEN` i mappen `worker`. `compatibility_date` i filen er den samme som i Cloudflare. Endre den bare med vilje, og test workeren etterpå.
 
 Svarer GitHub med en feil, blir cron-kjøringen rød i Cloudflare, og feilen står i workerens logg med HTTP-statusen og hva som er galt:
 
