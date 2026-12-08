@@ -370,6 +370,8 @@ Uten disse hemmelighetene virker varsler som sendes mens noen bruker appen, men 
 
 Fra 1.14.0 lagrer hver kjøring når den kjørte. Under Mer → Varsler står «Påminnelsen kjørte sist 5. desember kl. 14.08» (for eksempel). Er det mer enn tre timer siden, får foreldrene en gul stripe øverst. Da kan en påminnelse ha falt bort. Se under Actions i GitHub og under workerens cron-kjøringer i Cloudflare. Et utløpt token er en mulig grunn.
 
+To kjøringer går aldri samtidig. Fra 1.20.0 stopper GitHub en kjøring etter 10 minutter. En vanlig kjøring tar under et halvt minutt. Før kunne en kjøring som hang, holde alle de neste tilbake i seks timer.
+
 Feiler kjøringen, står årsaken i loggen på linjen med rødt merke:
 
 - «Adressen i SUPABASE_URL ser feil ut»: lim inn Project URL på nytt.
@@ -394,7 +396,7 @@ Sett den opp når 1.14.0 er på `main`. Før det tar ikke oppdraget imot starten
 6. Valgfritt: under Settings → Domains & Routes, trykk på workers.dev og Preview URLs og velg Disable. Workeren trenger ingen adresse. Står adressen på, svarer den bare 404 og starter ingenting.
 7. Vent til neste halvtime. Under Actions i GitHub skal det komme en kjøring av «Påminnelse» med «workflow_dispatch». I appen står det under Mer → Varsler når påminnelsen kjørte sist.
 
-Menyene i Cloudflare kan hete litt annerledes enn her. Bruker du Wrangler, ligger oppsettet i [`worker/wrangler.jsonc`](worker/wrangler.jsonc): kjør `npx wrangler deploy` og `npx wrangler secret put GITHUB_TOKEN` i mappen `worker`.
+Menyene i Cloudflare kan hete litt annerledes enn her. Bruker du Wrangler, ligger oppsettet i [`worker/wrangler.jsonc`](worker/wrangler.jsonc): kjør `npx wrangler deploy` og `npx wrangler secret put GITHUB_TOKEN` i mappen `worker`. `compatibility_date` i filen er den samme som i Cloudflare. Endre den bare med vilje, og test workeren etterpå.
 
 Svarer GitHub med en feil, blir cron-kjøringen rød i Cloudflare, og feilen står i workerens logg med HTTP-statusen og hva som er galt:
 

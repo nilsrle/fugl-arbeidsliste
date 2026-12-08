@@ -5,7 +5,8 @@
   // og da starter påminnelsen to ganger.
   "name": "kryssav-paminnelse",
   "main": "remind.js",
-  "compatibility_date": "2026-12-01",
+  // Samme dato som workeren har i Cloudflare, så «wrangler deploy» ikke endrer den uten at noen merker det.
+  "compatibility_date": "2026-12-05",
   // Workeren har ingen side, så den får ingen offentlig adresse.
   "workers_dev": false,
   "preview_urls": false,
