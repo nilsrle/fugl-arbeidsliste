@@ -184,6 +184,12 @@ select test.ok((select count(*) from public.periods) >= 1, 'Service-nøkkelen se
 select test.ok((select count(*) from public.chore_instances) >= 1, 'Service-nøkkelen ser oppgavene i uken');
 insert into public.reminder_log (family_id, child_id, day) values ('f-1', 'fugl', '2000-01-01') on conflict do nothing;
 select test.ok((select count(*) from public.reminder_log where day = '2000-01-01') = 1, 'Service-nøkkelen skriver i påminnelsesloggen');
+-- NOTIFY-01: påminnelsen lagrer hvem som ikke fikk varselet (fra 1.19.0). Bare den kolonnen kan endres.
+update public.reminder_log set retry = array['0123456789abcdef'] where day = '2000-01-01';
+select test.ok((select retry from public.reminder_log where day = '2000-01-01') = array['0123456789abcdef'],
+  'Service-nøkkelen lagrer hvem som skal få varselet igjen');
+select test.throws($$update public.reminder_log set day = '2000-01-02' where day = '2000-01-01'$$,
+  'Service-nøkkelen endrer dagen i påminnelsesloggen');
 -- OPS-07: merket slettes når varselet feiler, så neste kjøring prøver igjen (fra 1.18.0).
 delete from public.reminder_log where day = '2000-01-01';
 select test.ok((select count(*) from public.reminder_log where day = '2000-01-01') = 0, 'Service-nøkkelen sletter et merke i påminnelsesloggen');

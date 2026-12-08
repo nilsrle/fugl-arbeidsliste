@@ -1,4 +1,4 @@
-const CACHE = "kryssav-v31";
+const CACHE = "kryssav-v32";
 // Appens cacher heter kryssav-v og et tall. Før 1.16.0 het de fugl-v og et tall, og de slettes også.
 // Andre apper på samme adresse (for eksempel andre GitHub Pages-sider på nilsrle.github.io) har
 // sine egne cacher, og dem rører vi ikke (FUGL-05).
@@ -68,7 +68,9 @@ self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
     try {
       const response = await fromNetwork(event.request);
-      if (response.ok) await put(event.request, response.clone());
+      // Er cachen full eller ikke tilgjengelig, brukes svaret fra nettet likevel. Før 1.19.0 gikk det
+      // til reserven, og telefonen kunne få gammel JavaScript eller en feil (SW-01).
+      if (response.ok) await put(event.request, response.clone()).catch(() => {});
       return response;
     } catch {
       // Forsiden er reserve bare når en side åpnes. Et skript eller stilark får ikke HTML i stedet.

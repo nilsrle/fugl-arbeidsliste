@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveMission, approvePending, blankState, childrenOf, counterMission, instanceSort, materialize, proposeMission, rejectMission, setGoal, submitWeek, toggleDuty, toggleInstance, withdrawMission } from "./logic.js";
+import { approveMission, approvePending, blankState as freshState, childrenOf, counterMission, instanceSort, materialize, proposeMission, rejectMission, setGoal, submitWeek, toggleDuty, toggleInstance, withdrawMission } from "./logic.js";
 import { escapeHtml, renderApp } from "./render.js";
+
+// Testene bruker en fast, oppdiktet ukeplan, så datoene i testene ikke avhenger av når de kjøres.
+// Prøvemodus starter i dag med én uke om gangen (DEMO-01).
+const TEST_PLAN = { anchorDate: "2026-11-27", cycleDays: 14, stayDays: 7 };
+const blankState = () => {
+  const state = freshState();
+  state.children = state.children.map((child) => ({ ...child, ...TEST_PLAN }));
+  return state;
+};
 
 // Fritekst fra databasen kan inneholde hva som helst en forelder eller et barn har skrevet.
 // Alt skal vises som tekst, aldri som HTML (TEST-01). EVIL prøver å bryte ut av både tekst og attributter.

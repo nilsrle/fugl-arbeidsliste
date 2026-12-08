@@ -12,6 +12,8 @@
 
 **Oppdatert 6. desember 2026:** LOGIC-01, LOGIC-02, LOGIC-03, OPS-07, PERF-05, DATA-05 og TEXT-01 er rettet i 1.18.0. Se `CHANGELOG.md`. Resten er åpent.
 
+**Oppdatert 8. desember 2026:** En ekstern gjennomgang av 1.18.1 fant åtte feil. Alle er bekreftet og rettet i 1.19.0. Se [vedlegg C](#vedlegg-c-ekstern-gjennomgang-av-1181).
+
 Status på funnene:
 
 - **Bekreftet**: sett i koden og bekreftet ved kjøring.
@@ -223,3 +225,27 @@ Det skjer når:
 - Den publiserte siden og produksjonsdatabasen er ikke testet. Det ble ikke gjort aktive sikkerhetstester.
 - `child_action`, RLS-reglene og sletting er lest i forrige gjennomgang og bare stikkprøvd nå.
 - Linjenumrene gjelder commit `08622c2`.
+
+## Vedlegg C: Ekstern gjennomgang av 1.18.1
+
+8. desember 2026. Hvert funn er sjekket i koden. Hver retting har en test som feiler uten rettingen.
+
+| ID | Funn | Status |
+| --- | --- | --- |
+| LIVE-01 | Barnets telefon lastet familien om og om igjen. Innlastingen kaller `child_action('maintain')`, `maintain_periods` skrev åpne uker selv uten endring, og hver skriving ga en ny hendelse fra sanntid. | Rettet i 1.19.0. `maintain_periods` skriver bare når `requirements` eller `menu_created` er forskjellig. Test: `14-sanntid-og-betaler.sql` teller oppdateringer. |
+| SAVE-01 | `saveCloud` sendte hele raden for voksne, barn, oppgaver, plikter og familien. To foreldre som endret hvert sitt felt, overskrev hverandre med gamle verdier. | Rettet i 1.19.0. Alle tabellene sender bare kolonnene som er endret. Endrer begge samme felt, vinner den siste. Test: `memoryDb` i `js/storage.test.js`. |
+| PAY-01 | `approve_week` sjekket at betaleren var en voksen i familien, ikke at det var den uken skulle ha nå. | Rettet i 1.19.0 med `payer_for` i databasen. Test: `14-sanntid-og-betaler.sql`. Se også LOGIC-05. |
+| AUTH-01 | `TOKEN_REFRESHED` lastet familien på nytt og tegnet skjermen, så teksten i et åpent skjema ble borte. | Rettet i 1.19.0 (`authNeedsReload`). Test: `js/live.test.js`. |
+| NOTIFY-01 | Feilet ntfy for én mottaker, ble merket slettet, og neste kjøring sendte påminnelsen til alle på nytt. | Rettet i 1.19.0. De som feilet, lagres som hash i `reminder_log.retry`, og bare de får varselet neste gang. Test: `scripts/remind.test.mjs`. |
+| BUILD-01 | `node scripts/build-site.mjs js` slettet kildemappen. | Rettet i 1.19.0 (`checkTarget`). Test: `scripts/build-site.test.mjs`. |
+| SW-01 | Feilet `cache.put`, fikk siden den gamle kopien i stedet for det nye svaret fra nettet. | Rettet i 1.19.0. Test: `scripts/sw.test.mjs`. |
+| DEMO-01 | Konkrete standardverdier i den offentlige koden: barnet «Fugl» med ankerdato 2026-11-27 og 14/7-plan (`DEFAULT_CHILD` i `js/logic.js`), standarddatoen i `schema.sql` og eksempeladressene `bytt-ut-…@gmail.com`. | Rettet i 1.19.0. Prøvemodus, et nytt barn og `settings` starter i dag med 7 og 6, som `create_family`. Eksempeladressene er fjernet, og README viser den første e-posten. Navnet Fugl står i `CLAUDE.md` og er beholdt. Testene av reglene bruker fortsatt den gamle datoen som fast `TEST_PLAN`, og datoen står i historikken. Test: `js/logic.test.js`, `02-familiedata.sql` og `14-sanntid-og-betaler.sql`. |
+
+Forslag fra samme gjennomgang:
+
+| Forslag | Vurdering |
+| --- | --- |
+| Lagre endring i katalogen og de åpne kopiene i én databasefunksjon | Samme som DATA-04. Krever en ny RPC. SAVE-01 gjør at to foreldre ikke lenger overskriver hverandre, men et brudd midt i lagringen kan fortsatt gi katalogen uten kopiene. |
+| Last uken som går nå, for seg, og historikken etterpå | Samme som PERF-04. Gir mest når familien har mange uker. |
+| Tester i nettleser | Krever Playwright som utviklingsavhengighet. Gjør ARC-04 mindre farlig. |
+| Første oppsett uten eksempeladresser i `schema.sql` | Gjort i 1.19.0 sammen med DEMO-01. |

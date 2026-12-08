@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildSite, missingReferences, SITE_FILES } from "./build-site.mjs";
+import { buildSite, checkTarget, missingReferences, SITE_FILES } from "./build-site.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -75,4 +75,24 @@ test("farger, skrift og logoer står der designprofilen sier", () => {
   const sw = read("sw.js");
   assert.ok(sw.includes('"./icons/logo-liggende.png"') && sw.includes('"./icons/logo-staende.png"'), "Logoene virker uten nett");
   assert.ok(read("docs/designprofil.md").includes("`#073F3C`"), "Designprofilen er dokumentert");
+});
+
+test("bygget sletter aldri en kildemappe eller repoet (BUILD-01)", () => {
+  // Et lite repo i en midlertidig mappe, så testen aldri kan slette det ekte repoet.
+  const fake = mkdtempSync(join(tmpdir(), "kryssav-repo-"));
+  try {
+    mkdirSync(join(fake, "js"));
+    writeFileSync(join(fake, "js", "app.js"), "// ulagret endring\n");
+    for (const target of [join(fake, "js"), fake, dirname(fake), join(fake, "docs"), join(fake, "_sitex")]) {
+      assert.throws(() => buildSite(fake, target), /kan ikke ligge i/, target);
+    }
+    assert.ok(existsSync(join(fake, "js", "app.js")), "Kildefilen er der fortsatt");
+    assert.equal(checkTarget(fake, join(fake, "_site")), join(fake, "_site"));
+    assert.equal(checkTarget(fake, join(fake, "_site", "test")), join(fake, "_site", "test"));
+    // Utenfor repoet er greit, som i testen over.
+    const outside = join(tmpdir(), "kryssav-bygg-utenfor");
+    assert.equal(checkTarget(fake, outside), outside);
+  } finally {
+    rmSync(fake, { recursive: true, force: true });
+  }
 });

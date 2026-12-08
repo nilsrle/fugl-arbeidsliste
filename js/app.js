@@ -54,7 +54,7 @@ import {
   isAppleTouch,
 } from "./logic.js";
 import { publish } from "./notify.js";
-import { createReloadQueue } from "./live.js";
+import { authNeedsReload, createReloadQueue } from "./live.js";
 import { renderApp } from "./render.js";
 import { exportFamily, payoutsCsv } from "./map.js";
 import {
@@ -518,10 +518,13 @@ async function boot() {
   }
   bootstrapping = true;
   client.auth.onAuthStateChange((event, next) => {
+    const before = session?.user?.id || null;
     session = next;
     // Også når innloggingen går ut eller avsluttes et annet sted, ikke bare med «Logg ut».
     if (event === "SIGNED_OUT") forgetSignedIn();
-    if (!bootstrapping) queueRefresh();
+    // Et nytt token for samme konto bytter bare økten. Familien lastes ikke, så et åpent skjema
+    // blir stående (AUTH-01, se js/live.js).
+    if (!bootstrapping && authNeedsReload(event, before, next?.user?.id || null)) queueRefresh();
   });
   const { data } = await client.auth.getSession();
   session = data.session;

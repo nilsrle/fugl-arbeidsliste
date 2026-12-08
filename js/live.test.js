@@ -1,7 +1,7 @@
 // Den ventende innlastingen fra sanntid (FUGL-04), med en falsk klokke.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RELOAD_DELAY, RELOAD_RETRY, createReloadQueue } from "./live.js";
+import { RELOAD_DELAY, RELOAD_RETRY, authNeedsReload, createReloadQueue } from "./live.js";
 
 function fakeClock() {
   let now = 0;
@@ -126,4 +126,22 @@ test("utlogging glemmer den ventende innlastingen", () => {
   app.busy = false;
   clock.tick(60_000);
   assert.deepEqual(app.reloads, []);
+});
+
+test("et nytt token for samme konto laster ikke familien på nytt, så et åpent skjema blir stående (AUTH-01)", () => {
+  const kari = "11111111-1111-1111-1111-111111111111";
+  const per = "22222222-2222-2222-2222-222222222222";
+  // Supabase fornyer tokenet omtrent én gang i timen, og sier SIGNED_IN når fanen får fokus igjen.
+  assert.equal(authNeedsReload("TOKEN_REFRESHED", kari, kari), false);
+  assert.equal(authNeedsReload("SIGNED_IN", kari, kari), false);
+  assert.equal(authNeedsReload("INITIAL_SESSION", kari, kari), false);
+  // Innlogging, kontobytte, utlogging og endret konto lastes med en gang.
+  assert.equal(authNeedsReload("SIGNED_IN", null, kari), true);
+  assert.equal(authNeedsReload("SIGNED_IN", kari, per), true);
+  assert.equal(authNeedsReload("TOKEN_REFRESHED", kari, per), true);
+  assert.equal(authNeedsReload("SIGNED_OUT", kari, null), true);
+  assert.equal(authNeedsReload("SIGNED_OUT", null, null), true);
+  assert.equal(authNeedsReload("USER_UPDATED", kari, kari), true);
+  // Gikk tokenet ut uten ny økt, er kontoen borte.
+  assert.equal(authNeedsReload("TOKEN_REFRESHED", kari, undefined), true);
 });

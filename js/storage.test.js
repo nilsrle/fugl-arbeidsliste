@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveMission, approvePending, blankState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, sendBack, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, upsertChild, upsertChore } from "./logic.js";
+import { approveMission, approvePending, blankState as freshState, counterMission, deleteChore, endGoal, materialize, proposeMission, removeAdult, sendBack, setChildReminder, setGoal, submitWeek, toggleDuty, toggleInstance, updateFamily, updateSettings, upsertChild, upsertChore } from "./logic.js";
 import { EXPORT_FORMAT, exportFamily, payoutsCsv, stateFromTables, tablesFromState } from "./map.js";
 import { readFileSync } from "node:fs";
 import { DB_VERSION, approveCloud, codeLoginError, sendCodeError, verifyCodeError, databaseWarning, explainSaveError, hydrate, loadCloud, missingChoreAmount, missingFunction, notifyWarning, olderVersion, REMINDER_STALE_HOURS, reminderWarning, outdatedDatabase, planCloudSave, readAllPages, saveCloud, schemaInfo, schemaVersion, selectAll, sendBackCloud } from "./storage.js";
+
+// Testene bruker en fast, oppdiktet ukeplan, så datoene i testene ikke avhenger av når de kjøres.
+// Prøvemodus starter i dag med én uke om gangen (DEMO-01).
+const TEST_PLAN = { anchorDate: "2026-11-27", cycleDays: 14, stayDays: 7 };
+const blankState = () => {
+  const state = freshState();
+  state.children = state.children.map((child) => ({ ...child, ...TEST_PLAN }));
+  return state;
+};
 
 // En familie i skyen. Alt appen lagrer, hører til den.
 function familyState(day = "2026-12-02") {
@@ -64,12 +73,15 @@ test("endret beløp blir med i det som skal skrives til Supabase", () => {
   const saved = upsertChore(after, { ...gang, amountKr: 15 });
   assert.equal(saved.ok, true);
   const plan = planCloudSave(before, after);
-  const chore = plan.chores.upserts.find((row) => row.id === "gang");
+  // Bare beløpet sendes, ikke hele oppgaven (SAVE-01).
+  const chore = plan.chores.patches.find((row) => row.id === "gang");
   const open = before.instances.find((row) => row.choreId === "gang" && row.status === "open");
   const instance = plan.instances.patches.find((row) => row.id === open.id);
-  assert.equal(chore.amount_kr, 15);
+  assert.deepEqual(chore.patch, { amount_kr: 15 });
+  assert.equal(plan.chores.upserts.length, 0);
   assert.deepEqual(instance.patch, { amount_kr: 15 });
-  assert.equal(planCloudSave(before, structuredClone(before)).chores.upserts.length, 0);
+  const same = planCloudSave(before, structuredClone(before)).chores;
+  assert.equal(same.upserts.length + same.patches.length, 0);
 });
 
 test("avvist skriving og tomt svar blir en synlig feil", async () => {
@@ -97,7 +109,13 @@ test("svar med gammelt beløp, tomt svar, null og delvis svar blir avvist", asyn
     if (table !== "chores") return { data: rows, error: null };
     return { data: rows.map((row) => ({ ...row, amount_kr: row.id === "gang" ? 70 : row.amount_kr })), error: null };
   };
-  await assert.rejects(() => saveCloud(fakeClient(stale), before, after), /Vask og rydd skogangen/);
+  await assert.rejects(() => saveCloud(fakeClient(stale), before, after), /Beløpet for gang .*70 kr, ikke 15 kr/);
+  const staleWithTitle = (table, rows) => {
+    const answer = stale(table, rows);
+    if (table === "chores") answer.data = answer.data.map((row) => ({ ...row, title: "Vask og rydd skogangen" }));
+    return answer;
+  };
+  await assert.rejects(() => saveCloud(fakeClient(staleWithTitle), before, after), /Beløpet for Vask og rydd skogangen/);
   await assert.rejects(
     () => saveCloud(fakeClient(() => ({ data: [], error: null })), before, after),
     /returnerte 0 av /,
@@ -112,7 +130,7 @@ test("svar med gammelt beløp, tomt svar, null og delvis svar blir avvist", asyn
   const partial = (table, rows) => ({ data: table === "chores" ? rows.slice(0, 1) : rows, error: null });
   const both = structuredClone(before);
   upsertChore(both, { ...both.chores.find((item) => item.id === "gang"), amountKr: 15 });
-  upsertChore(both, { ...both.chores.find((item) => item.id === "bad"), amountKr: 10 });
+  upsertChore(both, { ...both.chores.find((item) => item.id === "bad"), amountKr: 15 });
   await assert.rejects(() => saveCloud(fakeClient(partial), before, both), /returnerte 1 av /);
 });
 
@@ -121,8 +139,8 @@ test("endring på et frosset øyeblikksbilde sendes, samme objekt gjør ikke det
   const before = structuredClone(state);
   const gang = state.chores.find((item) => item.id === "gang");
   gang.amountKr = 15;
-  assert.equal(planCloudSave(before, state).chores.upserts.find((row) => row.id === "gang").amount_kr, 15);
-  assert.equal(planCloudSave(state, state).chores.upserts.find((row) => row.id === "gang"), undefined);
+  assert.equal(planCloudSave(before, state).chores.patches.find((row) => row.id === "gang").patch.amount_kr, 15);
+  assert.equal(planCloudSave(state, state).chores.patches.find((row) => row.id === "gang"), undefined);
   assert.equal(missingChoreAmount(before, state, gang), null);
   assert.equal(missingChoreAmount(state, state, gang), null);
   const wanted = { ...before.chores.find((item) => item.id === "gang"), amountKr: 15 };
@@ -204,11 +222,11 @@ test("versjonen i databasen er den samme som appen trenger, og en eldre gir besk
   assert.equal(olderVersion("1.7.0", "1.7.0"), false);
   assert.equal(olderVersion("1.10.0", "1.7.0"), false);
   assert.equal(olderVersion("2.0", "1.7.0"), false);
-  assert.equal(databaseWarning("1.18.0"), "");
   assert.equal(databaseWarning("1.19.0"), "");
+  assert.equal(databaseWarning("1.20.0"), "");
   assert.equal(databaseWarning(null), "");
-  assert.match(databaseWarning("1.15.0"), /på versjon 1\.15\.0.*trenger 1\.18\.0.*schema\.sql/);
-  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.18\.0/);
+  assert.match(databaseWarning("1.18.0"), /på versjon 1\.18\.0.*trenger 1\.19\.0.*schema\.sql/);
+  assert.match(databaseWarning("1.6.1"), /på versjon 1\.6\.1.*trenger 1\.19\.0/);
   assert.match(databaseWarning(""), /eldre enn 1\.7\.0/);
 
   const answer = (result) => ({ from: () => ({ select: () => ({ limit: async () => result }) }) });
@@ -342,9 +360,10 @@ test("saveCloud skriver det nye beløpet, og en sletting som alt er borte er gre
   deleteChore(after, "middag");
   const writes = [];
   await saveCloud(clientWithDeletes({ writes }), before, after);
-  const gang = writes.find((item) => item.table === "chores" && item.op === "upsert");
-  assert.ok(gang.ids.includes("gang"));
-  assert.ok(gang.families.every((family) => family === "f-1"));
+  const gang = writes.find((item) => item.table === "chores" && item.op === "update");
+  assert.deepEqual(gang.ids, ["gang"]);
+  assert.deepEqual(gang.row, { amount_kr: 15 });
+  assert.equal(gang.family, "f-1");
   assert.ok(writes.some((item) => item.table === "chores" && item.op === "delete" && item.ids.includes("middag") && item.family === "f-1"));
 });
 
@@ -428,7 +447,7 @@ test("sletting som databasen bare filtrerer bort, blir en feil", async () => {
 
 test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () => {
   const state = blankState();
-  upsertChild(state, { id: "ola", name: "Ola", bonusAmount: 20 });
+  upsertChild(state, { id: "ola", name: "Ola", ...TEST_PLAN, bonusAmount: 20 });
   const shared = upsertChore(state, { title: "Tøm søppel", amountKr: 30, childId: null, icon: "🗑️" }).chore;
   materialize(state, "2026-12-02");
   toggleInstance(state, state.instances.find((item) => item.childId === "ola" && item.choreId === shared.id).id, "2026-12-02");
@@ -461,7 +480,7 @@ test("barn, felles oppgaver og plikter kommer likt tilbake fra databasen", () =>
 test("nye barn lagres før oppgavene som hører til dem", async () => {
   const before = familyState();
   const after = structuredClone(before);
-  upsertChild(after, { id: "ola", name: "Ola" });
+  upsertChild(after, { id: "ola", name: "Ola", ...TEST_PLAN });
   upsertChore(after, { title: "Rydd rommet", amountKr: 30, childId: "ola" });
   const writes = [];
   await saveCloud(clientWithDeletes({ writes }), before, after);
@@ -521,7 +540,7 @@ test("forelderen sender bare det som er endret på uker og oppgaver, så barnets
 test("en ny uke og et nytt barn sendes hele", () => {
   const before = familyState();
   const after = structuredClone(before);
-  upsertChild(after, { id: "ola", name: "Ola" });
+  upsertChild(after, { id: "ola", name: "Ola", ...TEST_PLAN });
   upsertChore(after, { title: "Rydd rommet", amountKr: 30, childId: "ola" });
   materialize(after, "2026-12-02");
   const plan = planCloudSave(before, after);
@@ -708,10 +727,15 @@ test("de voksne lagres i familien, og gamle emner på telefonen blir de voksnes"
   assert.equal(updateFamily(after, { name: "Familien Berg", adults: [{ id: "nils", name: "Nils", ntfyTopic: "emne-n" }], newAdult: "Bestemor" }).ok, true);
   const writes = [];
   await saveCloud(clientWithDeletes({ writes }), before, after);
-  const adults = writes.find((item) => item.table === "adults");
+  // Den nye voksne sendes hele. For Nils sendes bare emnet (SAVE-01).
+  const adults = writes.find((item) => item.table === "adults" && item.op === "upsert");
   assert.equal(adults.onConflict, "family_id,id");
-  assert.equal(adults.ids.length, 2);
+  assert.equal(adults.ids.length, 1);
   assert.ok(adults.families.every((family) => family === "f-1"));
+  const nils = writes.find((item) => item.table === "adults" && item.op === "update");
+  assert.deepEqual(nils.ids, ["nils"]);
+  assert.deepEqual(nils.row, { ntfy_topic: "emne-n" });
+  assert.equal(nils.family, "f-1");
   assert.equal(writes.find((item) => item.table === "families").row.name, "Familien Berg");
 
   const removed = structuredClone(after);
@@ -753,4 +777,87 @@ test("innlogging med kode sier hva som må slås på i Supabase", () => {
   assert.match(codeLoginError({ message: "captcha verification process failed" }), /CAPTCHA/);
   assert.match(codeLoginError({ message: "Failed to fetch" }), /Prøv igjen/);
   assert.match(codeLoginError(null), /Prøv igjen/);
+});
+
+// En liten database i minnet: upsert, update med filtre og delete, som Supabase. Brukes til å lagre fra
+// to telefoner etter hverandre og se hva som står igjen.
+function memoryDb(state) {
+  const tables = tablesFromState(state);
+  const names = {
+    adults: "adults", children: "children", chores: "chores", duties: "duties", periods: "periods", missions: "missions",
+    instances: "chore_instances", payouts: "payouts", dutyChecks: "duty_checks", emails: "allowed_emails",
+  };
+  const keyOf = (table, row) => (table === "allowed_emails" ? row.email : row.id);
+  const db = { families: new Map([[tables.settings.id, structuredClone(tables.settings)]]) };
+  for (const [name, table] of Object.entries(names)) {
+    db[table] = new Map(tables[name].map((row) => [keyOf(table, row), structuredClone(row)]));
+  }
+  const matching = (table, filters) => [...db[table].values()]
+    .filter((row) => Object.entries(filters).every(([column, values]) => values.includes(row[column])));
+  const client = {
+    from(table) {
+      const filters = {};
+      const chain = (onSelect) => {
+        const self = {
+          in(column, values) { filters[column] = values; return self; },
+          eq(column, value) { filters[column] = [value]; return self; },
+          select: async () => onSelect(),
+        };
+        return self;
+      };
+      return {
+        upsert(rows) {
+          for (const row of rows) db[table].set(keyOf(table, row), { ...(db[table].get(keyOf(table, row)) || {}), ...structuredClone(row) });
+          return { select: async () => ({ data: rows, error: null }) };
+        },
+        update(patch) {
+          return chain(() => {
+            const rows = matching(table, filters);
+            for (const row of rows) Object.assign(row, structuredClone(patch));
+            return { data: rows.map((row) => ({ ...row })), error: null };
+          });
+        },
+        delete() {
+          return chain(() => {
+            const rows = matching(table, filters);
+            for (const row of rows) db[table].delete(keyOf(table, row));
+            return { data: rows, error: null };
+          });
+        },
+      };
+    },
+  };
+  return { client, db };
+}
+
+test("to foreldre endrer hvert sitt felt fra samme skjermbilde, og begge endringene blir stående (SAVE-01)", async () => {
+  const base = familyState();
+  const { client, db } = memoryDb(base);
+  const child = base.children[0];
+  const gang = base.chores.find((item) => item.id === "gang");
+
+  // Den ene endrer navnet på barnet, navnet på en oppgave og klokkeslettet for påminnelsen.
+  const first = structuredClone(base);
+  assert.equal(upsertChild(first, { ...child, name: "Fuglen" }).ok, true);
+  assert.equal(upsertChore(first, { ...gang, title: "Rydd gangen" }).ok, true);
+  updateSettings(first, { reminderHour: 20 });
+  // Den andre har det samme skjermbildet og endrer barnets påminnelse, beløpet og navnet på familien.
+  const second = structuredClone(base);
+  setChildReminder(second, child.id, 4, 17);
+  assert.equal(upsertChore(second, { ...gang, amountKr: 25 }).ok, true);
+  assert.equal(updateFamily(second, { name: "Familien Berg" }).ok, true);
+
+  await saveCloud(client, base, first);
+  await saveCloud(client, base, second);
+
+  const kid = db.children.get(child.id);
+  assert.equal(kid.name, "Fuglen");
+  assert.equal(kid.reminder_weekday, 4);
+  assert.equal(kid.reminder_hour, 17);
+  const chore = db.chores.get("gang");
+  assert.equal(chore.title, "Rydd gangen");
+  assert.equal(chore.amount_kr, 25);
+  const family = db.families.get("f-1");
+  assert.equal(family.reminder_hour, 20);
+  assert.equal(family.name, "Familien Berg");
 });

@@ -1,5 +1,5 @@
 -- Data som en familie har lagt inn over tid: en godkjent oppgave, en utbetalt ukeslønn,
--- en slettet standardoppgave og fjernede eksempeladresser.
+-- og en slettet standardoppgave.
 -- 99-etter-ny-kjoring.sql sjekker at alt står likt etter at schema.sql er kjørt på nytt.
 
 -- Badet ble godkjent før approve_week fantes. Fra 1.13.0 kan en forelder ikke godkjenne med vanlig
@@ -30,8 +30,7 @@ select test.throws($$update public.chores set icon = repeat('x', 40) where id = 
 delete from public.chores where id = 'middag';
 select test.ok(not exists (select 1 from public.chores where id = 'middag'), 'Nils sletter en standardoppgave');
 
-delete from public.allowed_emails where email like 'bytt-ut-%';
-select test.ok(not exists (select 1 from public.allowed_emails where email like 'bytt-ut-%'), 'Nils fjerner eksempeladressene');
+select test.ok(not exists (select 1 from public.allowed_emails where email like 'bytt-ut-%'), 'En ny database har ingen eksempeladresser (DEMO-01)');
 
 reset role;
 select test.logout();

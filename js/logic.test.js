@@ -37,7 +37,9 @@ import {
   weeksAchieved,
   approvalPreview,
   birdProgress,
-  blankState,
+  blankState as freshState,
+  normalizeChild,
+  osloToday,
   deleteChore,
   duplicateChore,
   LIMITS,
@@ -90,6 +92,15 @@ import {
   upsertDuty,
   weekdayOf,
 } from "./logic.js";
+
+// Testene bruker en fast, oppdiktet ukeplan, så datoene i testene ikke avhenger av når de kjøres.
+// Prøvemodus starter i dag med én uke om gangen (DEMO-01).
+const TEST_PLAN = { anchorDate: "2026-11-27", cycleDays: 14, stayDays: 7 };
+const blankState = () => {
+  const state = freshState();
+  state.children = state.children.map((child) => ({ ...child, ...TEST_PLAN }));
+  return state;
+};
 import { readFileSync } from "node:fs";
 
 const anchor = blankState().children[0];
@@ -97,6 +108,22 @@ const anchor = blankState().children[0];
 function task(state, choreId, periodId = "fugl_2026-12-11") {
   return state.instances.find((item) => item.periodId === periodId && item.choreId === choreId);
 }
+
+test("prøvemodus starter i dag med én uke om gangen, uten fast dato eller eksempeladresser (DEMO-01)", () => {
+  const child = freshState("2027-03-05").children[0];
+  assert.equal(child.anchorDate, "2027-03-05");
+  assert.equal(child.cycleDays, 7);
+  assert.equal(child.stayDays, 6);
+  assert.equal(freshState().children[0].anchorDate, osloToday());
+  assert.equal(normalizeChild({ name: "Mia" }).anchorDate, osloToday());
+  assert.equal(normalizeChild({ name: "Mia", anchorDate: "2027-01-01" }).anchorDate, "2027-01-01");
+  // Den gamle faste datoen og eksempeladressene står ikke i koden som publiseres eller i schema.sql.
+  for (const file of ["js/logic.js", "js/render.js", "supabase/schema.sql"]) {
+    const text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.equal(text.includes(TEST_PLAN.anchorDate), false, file);
+    assert.equal(text.includes("bytt-ut-"), false, file);
+  }
+});
 
 test("fredag til fredag annenhver uke", () => {
   assert.equal(weekdayOf("2026-11-27"), 5);
@@ -646,7 +673,7 @@ test("iPhone og iPad gjenkjennes, også iPad som later som den er en Mac", () =>
 
 function family(olaAnchor = "2026-11-27") {
   const state = blankState();
-  upsertChild(state, { id: "ola", name: "Ola", anchorDate: olaAnchor, bonusAmount: 20, bonusChores: 1 });
+  upsertChild(state, { id: "ola", name: "Ola", ...TEST_PLAN, anchorDate: olaAnchor, bonusAmount: 20, bonusChores: 1 });
   return state;
 }
 

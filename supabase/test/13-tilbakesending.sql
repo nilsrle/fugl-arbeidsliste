@@ -15,9 +15,10 @@ insert into public.allowed_emails (family_id, email, role, display_name) values
 insert into auth.users (id, email, email_confirmed_at) values
   ('bbbbbbbb-0000-0000-0000-000000000001', 'anne@fjell.test', now()),
   ('bbbbbbbb-0000-0000-0000-000000000002', 'bjorn@fjell.test', now());
-insert into public.periods (id, family_id, child_id, start_date, end_date, period_index, menu_created, closed) values
-  ('tiril_2099-01-01', 'f-7', 'tiril', '2099-01-01', '2099-01-07', 1, true, true),
-  ('tiril_2026-01-02', 'f-7', 'tiril', '2026-01-02', '2026-01-08', 0, true, true);
+-- Ukens betaler er valgt på uken (payer_override): Anne den ene uken og Bjørn den andre.
+insert into public.periods (id, family_id, child_id, start_date, end_date, period_index, menu_created, closed, payer_override) values
+  ('tiril_2099-01-01', 'f-7', 'tiril', '2099-01-01', '2099-01-07', 1, true, true, 'anne'),
+  ('tiril_2026-01-02', 'f-7', 'tiril', '2026-01-02', '2026-01-08', 0, true, true, 'bjorn');
 insert into public.chore_instances (
   id, period_id, child_id, chore_id, origin_period_id, title, amount_kr, status, checked, submitted_on, criteria_done
 )

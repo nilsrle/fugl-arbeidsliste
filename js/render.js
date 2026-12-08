@@ -1130,8 +1130,8 @@ function childEditor(child, vm) {
       ${helpTitle("Ukeplan", "ukeplan", vm)}
       ${helpBox("ukeplan", vm, ["Hvert barn har sin egen plan. Søsken kan være hos dere i ulike uker.", "Setter du første dag tilbake i tid for å treffe samværet, lages ingen gamle uker."])}
       <label class="field"><span>Første dag i første uke</span><input name="anchorDate" type="date" required value="${e(child?.anchorDate || vm.today)}"></label>
-      <label class="field"><span>Ny uke hver så mange dager</span><input name="cycleDays" inputmode="numeric" value="${child?.cycleDays ?? 14}"></label>
-      <label class="field"><span>Siste dag er så mange dager etter start (7 = fredag til fredag)</span><input name="stayDays" inputmode="numeric" value="${child?.stayDays ?? 7}"></label>
+      <label class="field"><span>Ny uke hver så mange dager</span><input name="cycleDays" inputmode="numeric" value="${child?.cycleDays ?? 7}"></label>
+      <label class="field"><span>Siste dag er så mange dager etter start (6 = fredag til torsdag)</span><input name="stayDays" inputmode="numeric" value="${child?.stayDays ?? 6}"></label>
       <h3>Betaling</h3>
       <details class="advanced">
         <summary>Flere valg: bonus</summary>

@@ -1,9 +1,9 @@
 -- To telefoner som lagrer samtidig (FUGL-02). Kjøres av scripts/test-db.sh etter 13-tilbakesending.sql,
 -- med familien Fjell derfra. To nye uker der to oppgaver venter. Forsøkene ligger i en vanlig tabell,
 -- fordi hver fil har sin egen tilkobling.
-insert into public.periods (id, family_id, child_id, start_date, end_date, period_index, menu_created, closed) values
-  ('tiril_2099-01-08', 'f-7', 'tiril', '2099-01-08', '2099-01-14', 2, true, true),
-  ('tiril_2099-01-15', 'f-7', 'tiril', '2099-01-15', '2099-01-21', 3, true, true);
+insert into public.periods (id, family_id, child_id, start_date, end_date, period_index, menu_created, closed, payer_override) values
+  ('tiril_2099-01-08', 'f-7', 'tiril', '2099-01-08', '2099-01-14', 2, true, true, 'anne'),
+  ('tiril_2099-01-15', 'f-7', 'tiril', '2099-01-15', '2099-01-21', 3, true, true, 'bjorn');
 insert into public.chore_instances (
   id, period_id, child_id, chore_id, origin_period_id, title, amount_kr, status, checked, submitted_on
 )

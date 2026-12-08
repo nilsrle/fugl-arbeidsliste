@@ -214,11 +214,14 @@ function confirmUpsert(sent, returned, table) {
   if (!Array.isArray(returned) || returned.length < sent.length) throw rejectedWrite(table, sent, returned);
   if (table !== "chores") return returned;
   for (const row of sent) {
+    // En endring som ikke gjelder beløpet, har ikke beløpet med (SAVE-01).
+    if (!("amount_kr" in row)) continue;
     const back = returned.find((item) => item.id === row.id);
     const wanted = storedAmount(row.amount_kr);
     const actual = back ? storedAmount(back.amount_kr) : null;
     if (!back || wanted === null || actual === null || wanted !== actual) {
-      const name = row.title || row.id;
+      // Databasen svarer med hele raden, også navnet, selv når bare beløpet ble sendt.
+      const name = back?.title || row.title || row.id;
       const got = !back ? "ingen rad" : actual === null ? "et tomt beløp" : `${actual} kr`;
       throw new Error(`Beløpet for ${name} ble ikke skrevet til public.chores. Supabase svarte med ${got}, ikke ${wanted ?? row.amount_kr} kr.`);
     }
@@ -229,7 +232,8 @@ function confirmUpsert(sent, returned, table) {
 export function missingChoreAmount(before, after, chore) {
   const previous = before?.chores?.find((item) => item.id === chore.id);
   if (previous && storedAmount(previous.amountKr) === storedAmount(chore.amountKr)) return null;
-  const row = planCloudSave(before, after).chores.upserts.find((item) => item.id === chore.id);
+  const plan = planCloudSave(before, after).chores;
+  const row = plan.upserts.find((item) => item.id === chore.id) || plan.patches.find((item) => item.id === chore.id)?.patch;
   if (row && storedAmount(row.amount_kr) === storedAmount(chore.amountKr)) return null;
   return chore;
 }
@@ -248,9 +252,11 @@ function changedColumns(old, row) {
   return changed;
 }
 
-// Nye rader og rader uten patch sendes hele (upserts). Med patch sendes bare kolonnene som er endret
-// på en rad som finnes (patches), så det andre har skrevet i de andre kolonnene, blir stående.
-function rowDiff(beforeRows, afterRows, key = "id", patch = false) {
+// Nye rader sendes hele (upserts). På en rad som finnes, sendes bare kolonnene som er endret (patches),
+// så det en annen har skrevet i de andre kolonnene, blir stående. Før 1.19.0 gjaldt det bare ukene og
+// oppgavene i uken. Da kunne en forelder som endret navnet på barnet, sette tilbake påminnelsen en annen
+// nettopp hadde endret, og det samme for oppgavene i katalogen (SAVE-01).
+function rowDiff(beforeRows, afterRows, key = "id") {
   const before = new Map((beforeRows || []).map((row) => [row[key], row]));
   const after = new Map((afterRows || []).map((row) => [row[key], row]));
   const upserts = [];
@@ -259,7 +265,7 @@ function rowDiff(beforeRows, afterRows, key = "id", patch = false) {
   for (const [id, row] of after) {
     const old = before.get(id);
     if (old && JSON.stringify(old) === JSON.stringify(row)) continue;
-    if (old && patch) {
+    if (old) {
       const changed = changedColumns(old, row);
       if (Object.keys(changed).length) patches.push({ id, patch: changed });
       continue;
@@ -282,16 +288,24 @@ export function planCloudSave(beforeState, afterState) {
     children: rowDiff(before.children, after.children),
     chores: rowDiff(before.chores, after.chores),
     duties: rowDiff(before.duties, after.duties),
-    // Barnet skriver også ukene og oppgavene i uken (child_action). Forelderen sender bare det som er
-    // endret, så en gammel kopi ikke overskriver barnets avhuking (DATA-01).
-    periods: rowDiff(before.periods, after.periods, "id", true),
+    // Barnet skriver også ukene og oppgavene i uken (child_action), så en gammel kopi må ikke
+    // overskrive barnets avhuking (DATA-01).
+    periods: rowDiff(before.periods, after.periods),
     missions: rowDiff(before.missions, after.missions),
-    instances: rowDiff(before.instances, after.instances, "id", true),
+    instances: rowDiff(before.instances, after.instances),
     payouts: rowDiff(before.payouts, after.payouts),
     dutyChecks: rowDiff(before.dutyChecks, after.dutyChecks),
     emails: rowDiff(before.emails, after.emails, "email"),
-    settings: !before.settings || JSON.stringify(before.settings) !== JSON.stringify(after.settings) ? after.settings : null,
+    settings: settingsDiff(before.settings, after.settings),
   };
+}
+
+// Familiens rad: bare det som er endret, med id-en, så to foreldre kan endre hver sin innstilling.
+function settingsDiff(before, after) {
+  if (!after) return null;
+  if (!before) return after;
+  const changed = changedColumns(before, after);
+  return Object.keys(changed).length ? { ...changed, id: after.id } : null;
 }
 
 function rejectedDelete(table) {
@@ -344,7 +358,7 @@ async function applyPlan(client, table, diff, key = "id", familyId = null) {
   }
   for (const { patch, ids } of groups.values()) {
     const query = scoped(client.from(table).update(patch).in(key, ids), familyId);
-    await expectWrite(await query.select(), table, ids);
+    await expectWrite(await query.select(), table, ids.map((id) => ({ [key]: id, ...patch })));
   }
 }
 
@@ -358,7 +372,7 @@ export const OUTDATED_DATABASE = "Databasen er ikke oppdatert til denne versjone
 
 // Versjonen av supabase/schema.sql som denne versjonen av appen trenger. Den samme står nederst i
 // schema.sql. js/storage.test.js sjekker at de er like.
-export const DB_VERSION = "1.18.0";
+export const DB_VERSION = "1.19.0";
 
 // Versjonen i databasen, om den kan sende varsler (notify, fra 1.9.0) og når påminnelsen kjørte sist
 // (reminderRanAt, fra 1.14.0). version "" betyr at tabellen mangler (eldre enn 1.7.0), og null at den
