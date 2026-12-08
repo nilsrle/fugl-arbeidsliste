@@ -9,7 +9,8 @@ import vm from "node:vm";
 const source = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 const CACHE = source.match(/const CACHE = "([^"]+)";/)[1];
 
-function worker(names) {
+// network er svaret fra nettet. putFails gjør cache.put til en feil, som når cachen er full.
+function worker(names, { network = { ok: false }, putFails = false } = {}) {
   const stored = new Set(names);
   const deleted = [];
   const handlers = {};
@@ -21,9 +22,14 @@ function worker(names) {
     },
     open: async (name) => {
       stored.add(name);
-      return { put: async () => {}, match: async () => undefined };
+      return {
+        put: async () => {
+          if (putFails) throw new Error("QuotaExceededError");
+        },
+        match: async () => undefined,
+      };
     },
-    match: async () => undefined,
+    match: async () => "gammel kopi",
   };
   const self = {
     location: { origin: "https://eksempel.test" },
@@ -33,7 +39,7 @@ function worker(names) {
     skipWaiting: async () => {},
     clients: { claim: async () => {} },
   };
-  vm.runInNewContext(source, { self, caches, URL, Request: class {}, Response: { error: () => null }, fetch: async () => ({ ok: false }) });
+  vm.runInNewContext(source, { self, caches, URL, Request: class {}, Response: { error: () => null }, fetch: async () => network });
   return {
     stored,
     deleted,
@@ -42,8 +48,25 @@ function worker(names) {
       handlers.activate({ waitUntil: (promise) => { work = promise; } });
       await work;
     },
+    async fetch(path) {
+      let answer = null;
+      handlers.fetch({
+        request: { url: `https://eksempel.test${path}`, method: "GET", mode: "cors" },
+        respondWith: (promise) => { answer = promise; },
+      });
+      return answer;
+    },
   };
 }
+
+test("et godt svar fra nettet brukes også når cachen ikke kan lagre det (SW-01)", async () => {
+  const fresh = { ok: true, status: 200, body: "ny JavaScript", clone() { return this; } };
+  const sw = worker([CACHE], { network: fresh, putFails: true });
+  assert.equal(await sw.fetch("/kryssav/js/app.js"), fresh, "Svaret fra nettet, ikke den gamle kopien");
+  // Uten nett brukes kopien som før.
+  const offline = worker([CACHE], { network: Promise.reject(new TypeError("offline")) });
+  assert.equal(await offline.fetch("/kryssav/js/app.js"), "gammel kopi");
+});
 
 test("bare appens gamle cacher slettes når en ny worker tar over", async () => {
   // fugl-v… er cachene fra før appen het KryssAv.

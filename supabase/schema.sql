@@ -646,6 +646,11 @@ grant usage on schema public to service_role;
 grant select on public.families, public.adults, public.children, public.chores, public.periods,
   public.chore_instances, public.reminder_log, public.payouts, public.pay_reminders to service_role;
 grant insert, delete on public.reminder_log, public.pay_reminders to service_role;
+-- Fra 1.19.0 lagrer påminnelsen i retry hvem som ikke fikk dagens varsel, så neste kjøring bare prøver
+-- dem igjen, og de andre ikke får det samme varselet to ganger (NOTIFY-01). Emnet lagres ikke, bare de
+-- første 16 tegnene av en SHA-256 av det, så et barn som leser loggen, ikke ser de voksnes emner.
+alter table public.reminder_log add column if not exists retry text[] not null default '{}';
+grant update (retry) on public.reminder_log to service_role;
 -- Loggen for betaling er bare for påminnelsen.
 revoke all on public.pay_reminders from anon, authenticated;
 
@@ -1618,10 +1623,15 @@ begin
       group by choice_group
     ) grouped;
 
+    -- Bare når noe er endret. En oppdatering uten endring gir likevel en hendelse i sanntid, og barnets
+    -- app lastet da familien på nytt, kjørte vedlikeholdet igjen og fikk en ny hendelse, i det uendelige
+    -- (fra 1.19.0, LIVE-01).
     update public.periods
       set requirements = jsonb_build_object('fixedIds', fixed_ids, 'groups', group_json),
           menu_created = true
-      where id = period_key and not requirements_frozen and not closed;
+      where id = period_key and not requirements_frozen and not closed
+        and (requirements is distinct from jsonb_build_object('fixedIds', fixed_ids, 'groups', group_json)
+          or menu_created is distinct from true);
 
     insert into public.chore_instances (
       id, period_id, child_id, chore_id, origin_period_id, shared, taken_by, title, amount_kr,
@@ -2143,6 +2153,44 @@ begin
 end;
 $$;
 
+-- Hvem som betaler uken, med de samme reglene som payerFor i js/logic.js (fra 1.19.0, PAY-01).
+-- Endres regelen der, må den endres her. Ukens valg (payer_override) går foran barnets betaler.
+-- «alternate_x» går på rundgang blant de voksne i rekkefølge, med x først. En voksen som ikke finnes
+-- lenger, blir den første.
+create or replace function public.payer_for(per public.periods, kid public.children)
+returns text
+language plpgsql
+stable
+set search_path = public
+as $$
+declare
+  ids text[];
+  n int;
+  mode text := coalesce(kid.payer_mode, '');
+  start text;
+  first int;
+begin
+  select coalesce(array_agg(id order by position, id collate "C"), '{}') into ids
+    from public.adults where family_id = per.family_id;
+  n := cardinality(ids);
+  if coalesce(per.payer_override, '') <> '' and (n = 0 or per.payer_override = any(ids)) then
+    return per.payer_override;
+  end if;
+  if mode like 'alternate\_%' then
+    start := substr(mode, char_length('alternate_') + 1);
+    if n < 2 then
+      return coalesce(ids[1], start);
+    end if;
+    first := coalesce(array_position(ids, start), 1) - 1;
+    return ids[((first + coalesce(per.period_index, 0)) % n) + 1];
+  end if;
+  if mode <> '' and (n = 0 or mode = any(ids)) then
+    return mode;
+  end if;
+  return coalesce(ids[1], 'nils');
+end;
+$$;
+
 -- Forelderen godkjenner uken i én transaksjon: oppgavene, bonusen, uken og utbetalingen lagres
 -- sammen eller ikke i det hele tatt. Reglene er de samme som i approvePending i js/logic.js.
 -- p_ids er oppgavene forelderen så. Har barnet sendt inn mer, eller er noe sendt tilbake imens,
@@ -2195,7 +2243,8 @@ begin
 
   -- Bonusen gis én gang per uke, når nok oppgaver er godkjent (bonusFor).
   select count(*) into approved_count from public.chore_instances where period_id = per.id and status = 'approved';
-  select * into kid from public.children where id = per.child_id;
+  -- Låst, så betaleren ikke byttes mens godkjenningen lagres.
+  select * into kid from public.children where id = per.child_id for share;
   if not per.bonus_awarded and kid.bonus_chores > 0 and kid.bonus_amount > 0 and approved_count >= kid.bonus_chores then
     bonus := kid.bonus_amount;
   end if;
@@ -2207,6 +2256,11 @@ begin
   if exists (select 1 from public.adults where family_id = per.family_id)
     and not exists (select 1 from public.adults where family_id = per.family_id and id = who) then
     raise exception 'den som skal betale, finnes ikke i familien';
+  end if;
+  -- Har en annen forelder byttet betaler imens, er skjermen gammel. Ellers fikk den gamle betaleren
+  -- utbetalingen og påminnelsen (PAY-01).
+  if who is distinct from public.payer_for(per, kid) then
+    raise exception 'den som skal betale, er endret siden du åpnet uken. Se over og godkjenn på nytt';
   end if;
   if jsonb_typeof(lines) is distinct from 'array' then
     lines := '[]'::jsonb;
@@ -2962,6 +3016,7 @@ revoke execute on function public.family_role(text) from public, anon;
 revoke execute on function public.shared_claimer(text, text, date, date) from public, anon, authenticated;
 revoke execute on function public.apply_checked(text, boolean, jsonb, date) from public, anon, authenticated;
 revoke execute on function public.place_missions(text, text) from public, anon, authenticated;
+revoke execute on function public.payer_for(public.periods, public.children) from public, anon, authenticated;
 revoke execute on function public.child_family(text) from public, anon, authenticated;
 revoke execute on function public.my_child(text) from public, anon, authenticated;
 -- Varslene sendes bare fra child_action. Ingen innlogget bruker skal kunne sende med databasen.
@@ -3018,6 +3073,6 @@ revoke all on public.join_codes, public.code_attempts, public.deleted_members fr
 -- Til slutt: versjonen. Den settes bare når resten av filen har gått gjennom.
 -- notify sier om pg_net finnes, så foreldrene får beskjed hvis varslene fra databasen ikke kan sendes.
 insert into public.schema_version (id, version, notify)
-  values (true, '1.18.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
+  values (true, '1.19.0', to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null)
   on conflict (id) do update set version = excluded.version, notify = excluded.notify, updated_at = now();
 

@@ -7,8 +7,9 @@ insert into public.adults (family_id, id, name, position) values
   ('f-5', 'mor', 'Mor', 0),
   ('f-5', 'far', 'Far', 1);
 -- Startdatoen er langt frem, så vedlikeholdet lager ingen ny uke. Uken legges inn her.
-insert into public.children (id, family_id, name, position, anchor_date, cycle_days, stay_days, bonus_amount, bonus_chores)
-  values ('mia', 'f-5', 'Mia', 0, '2099-01-01', 7, 6, 30, 3);
+-- Far betaler Mias uker (payer_mode). Fra 1.19.0 må betaleren i godkjenningen være ukens betaler (PAY-01).
+insert into public.children (id, family_id, name, position, anchor_date, cycle_days, stay_days, bonus_amount, bonus_chores, payer_mode)
+  values ('mia', 'f-5', 'Mia', 0, '2099-01-01', 7, 6, 30, 3, 'far');
 insert into public.allowed_emails (family_id, email, role, display_name) values
   ('f-5', 'strand@to.no', 'parent', 'Strand');
 insert into auth.users (id, email, email_confirmed_at) values
@@ -51,7 +52,7 @@ insert into forsok values
    '{"id": "feil", "period_id": "mia_2026-01-05", "amount_kr": 140, "bonus_kr": 30, "chore_kr": 110, "payer": "far"}',
    array['i-mia_2026-01-05-m-rydde', 'i-mia_2026-01-05-m-bil', 'i-mia_2026-01-05-m-papir']),
   ('neste',
-   '{"id": "pay-mia_2026-01-05-b1", "period_id": "mia_2026-01-05", "amount_kr": 30, "bonus_kr": 0, "chore_kr": 30, "payer": "mor"}',
+   '{"id": "pay-mia_2026-01-05-b1", "period_id": "mia_2026-01-05", "amount_kr": 30, "bonus_kr": 0, "chore_kr": 30, "payer": "far"}',
    array['i-mia_2026-01-05-m-hund']);
 
 -- anon og et barn i en annen familie får ikke godkjenne.
@@ -133,7 +134,7 @@ select test.login('aaaaaaaa-0000-0000-0000-000000000005');
 select public.approve_week(payout, ids) from forsok where navn = 'neste';
 reset role;
 select test.logout();
-select test.ok((select amount_kr = 30 and bonus_kr = 0 and payer = 'mor' and thanks is null
+select test.ok((select amount_kr = 30 and bonus_kr = 0 and payer = 'far' and thanks is null
   from public.payouts where id = 'pay-mia_2026-01-05-b1'), 'Den andre utbetalingen har ingen bonus og ingen takk');
 
 -- Påminnelsen om betaling (fra 1.8.0): service-nøkkelen leser utbetalingene og skriver i sin egen logg.

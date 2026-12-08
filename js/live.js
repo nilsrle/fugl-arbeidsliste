@@ -51,3 +51,13 @@ export function createReloadQueue({ blocked, currentFamily, reload, timers = glo
     },
   };
 }
+
+// Innloggingen sier fra når noe skjer med økten (onAuthStateChange i js/app.js). Før 1.19.0 lastet appen
+// hele familien på nytt for hver hendelse, også når Supabase bare fornyet tokenet, omtrent én gang i
+// timen, eller når fanen fikk fokus igjen. Innlastingen tegnet skjermen på nytt, og et skjema som var
+// åpent, mistet det som var skrevet (AUTH-01). Nå lastes familien bare når kontoen er en annen enn før,
+// ved utlogging, og når kontoen er endret (USER_UPDATED). Ellers byttes bare økten.
+export function authNeedsReload(event, beforeUserId, afterUserId) {
+  if (event === "SIGNED_OUT" || event === "USER_UPDATED") return true;
+  return (beforeUserId || null) !== (afterUserId || null);
+}

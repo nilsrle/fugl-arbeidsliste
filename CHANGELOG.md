@@ -1,5 +1,21 @@
 # Endringslogg
 
+## 1.19.0 – 2026-12-08
+
+Rettet sju feil fra en ekstern kodegjennomgang av 1.18.1. Se vedlegg C i `CODE_REVIEW.md`.
+
+- **Barnets telefon laster ikke lenger familien om og om igjen (LIVE-01).** Når barnet lastet familien, skrev databasen de åpne ukene på nytt, selv om ingenting var endret. Det ga en ny hendelse fra sanntid, og telefonen lastet familien igjen et halvt sekund senere, om og om igjen så lenge appen var åpen. Nå skriver `maintain_periods` bare når noe er endret.
+- **To foreldre overskriver ikke hverandre (SAVE-01).** Endrer den ene navnet på et barn og den andre påminnelsen, fra hver sin telefon uten å laste på nytt, blir begge endringene stående. Før ble hele raden sendt, så den siste lagringen satte tilbake det den første hadde endret. Det gjelder voksne, barn, oppgaver, plikter og familiens innstillinger. Endrer begge det samme feltet, vinner den siste.
+- **Godkjenning sjekker hvem som skal betale (PAY-01).** Har en annen forelder byttet betaler etter at Godkjenn ble åpnet, godkjennes ingenting, og forelderen får beskjed om å se over og godkjenne på nytt. Ny funksjon `payer_for` i databasen, som regner som `payerFor` i appen.
+- **Teksten i et skjema blir ikke borte når innloggingen fornyes (AUTH-01).** Appen laster familien på nytt bare når kontoen er en annen, eller når den logges ut. Før skjedde det også når Supabase fornyet innloggingen, omtrent hver time.
+- **Påminnelsen sendes ikke to ganger til de som fikk den (NOTIFY-01).** Svarer ntfy feil for én mottaker, prøver neste kjøring bare den. Ny kolonne `reminder_log.retry` med en hash av emnet, ikke emnet.
+- **Bygget sletter ikke kildefilene (BUILD-01).** `scripts/build-site.mjs` stopper hvis målet er repoet, en mappe over det eller en annen mappe i repoet enn `_site`.
+- **Service workeren gir det nye svaret selv når hurtigbufferen er full (SW-01).** Før fikk siden den gamle kopien hvis lagringen i cachen feilet.
+- Ikke endret: standardbarnet «Fugl» med ankerdato 27. november 2026 i prøvemodus og eksempeladressene i `schema.sql` (DEMO-01). Forslagene om lagring i én transaksjon, egen innlasting av uken som går nå, og tester i nettleser står i `CODE_REVIEW.md`.
+- Nye tester: vedlikehold uten endring, `payer_for` og betaler ved godkjenning (`supabase/test/14-sanntid-og-betaler.sql`), to foreldre som lagrer samtidig (`js/storage.test.js`), fornyet innlogging (`js/live.test.js`), varsel som feiler for én mottaker (`scripts/remind.test.mjs`), mål for bygget (`scripts/build-site.test.mjs`) og cache som feiler (`scripts/sw.test.mjs`). Testene for godkjenning setter betaleren på uken.
+- **Kjør hele `supabase/schema.sql` på nytt i Supabase → SQL Editor.** Databasen er 1.19.0. Rekkefølgen er fri. Til filen er kjørt, får foreldrene en gul stripe, barnets telefon laster familien hele tiden som før, og påminnelsen sletter merket som i 1.18.0 når ingen fikk varselet.
+- Hurtigbufferen heter `kryssav-v32`, og skriptene hentes som `?v=32`.
+
 ## 1.18.1 – 2026-12-06
 
 Repoet heter nå `nilsrle/kryssav`, og appen ligger på https://nilsrle.github.io/kryssav/ . Koden i appen er uendret.

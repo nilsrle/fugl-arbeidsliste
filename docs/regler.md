@@ -69,7 +69,7 @@ En forelder godkjenner eller avviser dem som vanlig. Uken er over, så en avvist
 
 En forelder godkjenner det som venter. Da skrives beløpet, og eventuell uke-bonus, som en utbetaling. Den som skal betale, varsles. Barnet varsles om at det ble godkjent. Alt som venter, er godkjent som standard. Knappen sier hvor mange og hvor mye, med bonusen.
 
-Forelderen godkjenner det knappen viste, ikke mer. Har barnet sendt inn noe mer, er noe sendt tilbake, eller er beløpet eller bonusen endret siden forelderen åpnet Godkjenn, godkjennes ingenting. Forelderen får beskjed om å se over og godkjenne på nytt. Oppgavene, bonusen og utbetalingen lagres sammen eller ikke i det hele tatt.
+Forelderen godkjenner det knappen viste, ikke mer. Har barnet sendt inn noe mer, er noe sendt tilbake, er beløpet eller bonusen endret, eller har en annen forelder byttet hvem som skal betale siden forelderen åpnet Godkjenn, godkjennes ingenting. Forelderen får beskjed om å se over og godkjenne på nytt. Oppgavene, bonusen og utbetalingen lagres sammen eller ikke i det hele tatt.
 
 Forelderen kan skrive en kort takk når uken godkjennes, høyst 200 tegn. Neste gang barnet åpner appen, innen en uke, feirer fuglen med beløpet og takken. Takken står ikke i varselet.
 
@@ -148,6 +148,7 @@ Påminnelsen til barnet (fra 1.18.0):
 - Den teller bare oppgaver som ikke er huket av (LOGIC-02). Er alt huket av, står det «Du har huket av alt. Husk å trykke Fullfør uke.».
 - Siste dag heter varselet «Siste dag i uken».
 - Har familien slått på innsending ved ukeslutt, kommer det ingen påminnelse når alt er huket av. Det sendes inn av seg selv.
+- Kom ikke varselet frem til alle, prøver neste kjøring bare dem som ikke fikk det. Ingen får samme påminnelse to ganger (fra 1.19.0).
 
 ## Nye familier og koder
 

@@ -4,8 +4,9 @@
 // Bygget stopper hvis en side, manifestet, sw.js eller et skript peker på en fil som ikke er med.
 //
 // Bruk: node scripts/build-site.mjs [mappe]   (standard: _site)
+// Mappen slettes før bygget. I repoet må den derfor være _site eller ligge under _site (BUILD-01).
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
-import { dirname, join, normalize, posix, relative, resolve, sep } from "node:path";
+import { dirname, join, normalize, parse, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SITE_FILES = [
@@ -28,7 +29,25 @@ export const SITE_FILES = [
 // Mapper som kopieres hele. Bare bilder.
 export const SITE_DIRS = ["icons"];
 
+// BUILD-01 (fra 1.19.0): målet slettes før bygget. Før kunne en feilskrevet mappe, for eksempel «js»,
+// slette kildekoden og endringer som ikke var lagret. Nå stoppes et mål i repoet som ikke er _site, og
+// et mål som er repoet selv eller en mappe over det, før noe slettes.
+export const SITE_OUT = "_site";
+
+export function checkTarget(root, out) {
+  const base = resolve(root);
+  const target = resolve(out);
+  if (target === base || base.startsWith(target + sep) || target === parse(target).root) {
+    throw new Error(`Bygget kan ikke ligge i ${out}. Det ville slettet repoet.`);
+  }
+  if (target.startsWith(base + sep) && relative(base, target).split(sep)[0] !== SITE_OUT) {
+    throw new Error(`Bygget kan ikke ligge i ${relative(base, target)}. Mappen slettes før bygget. Bruk ${SITE_OUT}.`);
+  }
+  return target;
+}
+
 export function buildSite(root, out) {
+  checkTarget(root, out);
   rmSync(out, { recursive: true, force: true });
   for (const file of SITE_FILES) {
     mkdirSync(dirname(join(out, file)), { recursive: true });
@@ -99,8 +118,9 @@ export function missingReferences(out) {
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const out = resolve(root, process.argv[2] || "_site");
+  const out = resolve(root, process.argv[2] || SITE_OUT);
   if (!normalize(out).startsWith(root + sep)) throw new Error("Bygget må ligge inne i repoet.");
+  checkTarget(root, out);
   const files = buildSite(root, out);
   console.log(`Siden er bygget i ${relative(root, out)}: ${files.length} filer.`);
 }

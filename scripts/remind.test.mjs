@@ -3,6 +3,7 @@
 // eller i en annotasjon (::error:: og ::warning::). Feilkoden og et nyttig hint skal stå der.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -14,20 +15,34 @@ const KEY = "sb_secret_fiktiv_nokkel_123";
 const SECRETS = ["Ola Nordmann", "ola@eksempel.no", "hemmelig-verdi-123", "permission denied", "Could not find", KEY];
 
 // routes: tabell eller rpc → [status, body, headers]. Det som ikke står der, svarer tomt og ok.
-// En nøkkel som «POST reminder_log» gjelder bare den metoden. ntfy er «/ntfy/».
-// calls er tabellene og funksjonene påminnelsen spurte etter, i rekkefølge. requests har også metoden og
-// filteret. Varslene går til den falske serveren (NTFY_SERVER), aldri til ntfy.sh.
+// En nøkkel som «POST reminder_log» gjelder bare den metoden. ntfy er «/ntfy/». En rute kan også være en
+// funksjon som får det som ble sendt, og svarer med [status, body, headers].
+// calls er tabellene og funksjonene påminnelsen spurte etter, i rekkefølge. requests har også metoden,
+// filteret og det som ble sendt. Varslene går til den falske serveren (NTFY_SERVER), aldri til ntfy.sh.
 async function runRemind(routes, extraEnv = {}) {
   const calls = [];
   const requests = [];
   const server = createServer((req, res) => {
-    const url = new URL(req.url, "http://x");
-    const name = url.pathname.replace(/^\/rest\/v1\//, "");
-    calls.push(name);
-    requests.push({ method: req.method, name, query: decodeURIComponent(url.search) });
-    const [status, body, headers] = routes[`${req.method} ${name}`] || routes[name] || [200, "[]", { "content-range": "*/0" }];
-    res.writeHead(status, { "content-type": "application/json", ...(headers || {}) });
-    res.end(typeof body === "string" ? body : JSON.stringify(body));
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+    });
+    req.on("end", () => {
+      const url = new URL(req.url, "http://x");
+      const name = url.pathname.replace(/^\/rest\/v1\//, "");
+      let sentBody = null;
+      try {
+        sentBody = raw ? JSON.parse(raw) : null;
+      } catch {
+        sentBody = raw;
+      }
+      calls.push(name);
+      requests.push({ method: req.method, name, query: decodeURIComponent(url.search), body: sentBody });
+      const route = routes[`${req.method} ${name}`] || routes[name] || [200, "[]", { "content-range": "*/0" }];
+      const [status, body, headers] = typeof route === "function" ? route(sentBody) : route;
+      res.writeHead(status, { "content-type": "application/json", ...(headers || {}) });
+      res.end(typeof body === "string" ? body : JSON.stringify(body));
+    });
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const env = {
@@ -192,17 +207,81 @@ test("dagen merkes før varselet sendes, og et varsel som feiler, fjerner merket
   assert.match(ok.stdout, /Påminnelser: 1 sendt/);
   assertNoSecrets(ok.log);
 
+  // Fra 1.19.0 står det i retry hvem som skal få varselet igjen (NOTIFY-01).
   const failed = await runRemind({
     ...routes,
     "POST reminder_log": [201, [{ child_id: "f-berg-barn", day: today }]],
     "POST /ntfy/": [500, "{}"],
   });
   assert.equal(failed.code, 1, failed.log);
-  const removed = failed.requests.find((item) => item.method === "DELETE" && item.name === "reminder_log");
-  assert.ok(removed, "Merket slettes, så neste kjøring prøver igjen");
-  assert.equal(removed.query, `?child_id=eq.f-berg-barn&day=eq.${today}`);
+  const retry = failed.requests.find((item) => item.method === "PATCH" && item.name === "reminder_log");
+  assert.ok(retry, "Neste kjøring prøver igjen");
+  assert.equal(retry.query, `?child_id=eq.f-berg-barn&day=eq.${today}`);
+  assert.deepEqual(retry.body, { retry: [topicKey("f-berg-emne")] });
+  assert.ok(!failed.requests.some((item) => item.method === "DELETE"), "Merket blir stående");
   assert.equal(failed.calls.at(-1), "rpc/reminder_ran");
   assertNoSecrets(failed.log);
+
+  // Med en eldre database uten retry slettes merket, som i 1.18.0, når ingen fikk varselet.
+  const older = await runRemind({
+    ...routes,
+    "POST reminder_log": [201, [{ child_id: "f-berg-barn", day: today }]],
+    "POST /ntfy/": [500, "{}"],
+    "PATCH reminder_log": [400, { code: "PGRST204", message: "Could not find the 'retry' column of 'reminder_log', Ola Nordmann" }],
+  });
+  assert.equal(older.code, 1, older.log);
+  const removed = older.requests.find((item) => item.method === "DELETE" && item.name === "reminder_log");
+  assert.ok(removed, "Merket slettes, så neste kjøring prøver igjen");
+  assert.equal(removed.query, `?child_id=eq.f-berg-barn&day=eq.${today}`);
+  assertNoSecrets(older.log);
+});
+
+// NOTIFY-01: varselet går til barnet og de voksne. Én som ikke fikk det, gir ikke de andre et nytt varsel.
+const topicKey = (topic) => createHash("sha256").update(topic).digest("hex").slice(0, 16);
+const rows = (list) => [200, list, { "content-range": `0-${list.length - 1}/${list.length}` }];
+const ntfyTopics = (result) => result.requests.filter((item) => item.name === "/ntfy/").map((item) => item.body.topic).sort();
+
+test("svarer ntfy feil for én mottaker, prøver neste kjøring bare den ene (NOTIFY-01)", async () => {
+  const { today, routes } = dueFamilies("f-berg");
+  routes.adults = rows([
+    { family_id: "f-berg", id: "mor", name: "Mor", ntfy_topic: "f-berg-mor", position: 0 },
+    { family_id: "f-berg", id: "far", name: "Far", ntfy_topic: "f-berg-far", position: 1 },
+  ]);
+  const first = await runRemind({
+    ...routes,
+    "POST reminder_log": [201, [{ child_id: "f-berg-barn", day: today }]],
+    "POST /ntfy/": (body) => (body.topic === "f-berg-mor" ? [500, "{}"] : [200, "{}"]),
+  });
+  assert.equal(first.code, 1, first.log);
+  assert.deepEqual(ntfyTopics(first), ["f-berg-emne", "f-berg-far", "f-berg-mor"]);
+  assert.ok(!first.requests.some((item) => item.method === "DELETE"), "Merket blir stående");
+  const saved = first.requests.find((item) => item.method === "PATCH" && item.name === "reminder_log");
+  assert.deepEqual(saved.body, { retry: [topicKey("f-berg-mor")] });
+  assert.doesNotMatch(JSON.stringify(saved.body), /f-berg-mor/, "Emnet står ikke i loggen");
+  assert.match(first.stdout, /Påminnelser: 1 sendt, 0 testvarsler, 0 ikke nå, 1 feilet/);
+  assertNoSecrets(first.log);
+
+  // Neste kjøring: dagen er merket, og bare Mor står i retry.
+  const second = await runRemind({
+    ...routes,
+    reminder_log: rows([{ family_id: "f-berg", child_id: "f-berg-barn", day: today, retry: [topicKey("f-berg-mor")] }]),
+    "POST reminder_log": [201, []],
+  });
+  assert.equal(second.code, 0, second.log);
+  assert.deepEqual(ntfyTopics(second), ["f-berg-mor"], "Bare Mor får varselet");
+  const cleared = second.requests.find((item) => item.method === "PATCH" && item.name === "reminder_log");
+  assert.deepEqual(cleared.body, { retry: [] }, "Listen tømmes når alle har fått det");
+  assert.match(second.stdout, /Påminnelser: 1 sendt/);
+
+  // Uten noen i retry sendes ingenting.
+  const third = await runRemind({
+    ...routes,
+    reminder_log: rows([{ family_id: "f-berg", child_id: "f-berg-barn", day: today, retry: [] }]),
+    "POST reminder_log": [201, []],
+  });
+  assert.equal(third.code, 0, third.log);
+  assert.equal(sent(third), 0);
+  assert.ok(!third.requests.some((item) => item.method === "PATCH"));
 });
 
 test("er dagen alt merket, sendes ikke varselet på nytt", async () => {

@@ -1,6 +1,7 @@
 import { osloHour, osloToday, payerReminders, reminderPlan, weekdayOf } from "../js/logic.js";
 import { stateFromTables } from "../js/map.js";
-import { publish } from "../js/notify.js";
+import { createHash } from "node:crypto";
+import { publish, publishEach } from "../js/notify.js";
 import { PAGE_SIZE, readAllPages } from "../js/storage.js";
 import { publicError, restBase, restErrorHint, restFailure, restJson } from "./rest.mjs";
 
@@ -102,6 +103,11 @@ try {
   fail(error);
 }
 const [allFamilies, adults, children, instances, reminders] = rows;
+// NOTIFY-01 (fra 1.19.0): dagens rad i loggen kan si hvem som ikke fikk varselet (retry). Barnet regnes
+// da som ikke påminnet ennå, og bare de i listen får varselet. Listen har en kort hash av emnet.
+const topicKey = (topic) => createHash("sha256").update(String(topic)).digest("hex").slice(0, 16);
+const hasRetry = (row) => Array.isArray(row.retry) && row.retry.length > 0;
+const retries = new Map(reminders.filter(hasRetry).map((row) => [row.child_id, row.retry]));
 // En slettet familie får ingen påminnelser i de sju dagene den kan hentes tilbake (fra 1.12.0).
 const families = allFamilies.filter((family) => !family.deleted_at);
 
@@ -145,9 +151,11 @@ const counts = { sent: 0, tests: 0, skipped: 0, failed: 0, errors: 0, paySent: 0
 const inFamily = (list, familyId) => list.filter((row) => row.family_id === familyId);
 
 // OPS-07: påminnelsen merker dagen før varselet sendes. Feiler merkingen, sendes ingenting, og neste
-// kjøring prøver igjen. Feiler varselet, slettes merket, så neste kjøring prøver igjen. Slik får barnet
-// høyst ett varsel om dagen, også når databasen svarer feil. Med en database eldre enn 1.18.0 kan merket
-// ikke slettes. Da står det en advarsel, og den påminnelsen faller bort.
+// kjøring prøver igjen. Slik får barnet høyst ett varsel om dagen, også når databasen svarer feil.
+// NOTIFY-01 (fra 1.19.0): varselet går til barnet og de voksne. Svarer ntfy feil for noen av dem, lagres
+// de i retry, og neste kjøring sender bare til dem. Før ble hele merket slettet, og de som alt hadde fått
+// varselet, fikk det en gang til. Med en database eldre enn 1.19.0 finnes ikke retry. Fikk ingen varselet,
+// slettes merket som før. Fikk noen det, står det en advarsel, og de andre får ikke dagens påminnelse.
 // En feil for ett barn eller én familie stopper ikke de andre, og tidspunktet lagres til slutt.
 function noted(error) {
   counts.errors += 1;
@@ -182,18 +190,35 @@ async function remindChild(family, state, child) {
     body: JSON.stringify({ family_id: family.id, child_id: child.id, day: today }),
     headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
   });
+  const retry = retries.get(child.id);
+  let topics = plan.topics;
   if (!marked.length) {
-    // En annen kjøring har alt sendt dagens påminnelse.
-    counts.skipped += 1;
-    return;
+    // En annen kjøring har alt sendt dagens påminnelse. Bare de som ikke fikk den, får den nå.
+    if (!retry) {
+      counts.skipped += 1;
+      return;
+    }
+    topics = plan.topics.filter((topic) => retry.includes(topicKey(topic)));
   }
-  const sent = await publish(plan.topics, { title: plan.title, body: plan.body, tags: "alarm_clock" }, ntfyServer);
-  if (!sent) {
-    counts.failed += 1;
-    await unmark(`reminder_log?child_id=eq.${encodeURIComponent(child.id)}&day=eq.${today}`, "Påminnelsen");
-    return;
+  const { sent, failed } = topics.length
+    ? await publishEach(topics, { title: plan.title, body: plan.body, tags: "alarm_clock" }, ntfyServer)
+    : { sent: [], failed: [] };
+  if (sent.length) counts.sent += 1;
+  if (failed.length) counts.failed += 1;
+  if (!sent.length && !failed.length) counts.skipped += 1;
+  if (!failed.length && !retry) return;
+  const log = `reminder_log?child_id=eq.${encodeURIComponent(child.id)}&day=eq.${today}`;
+  try {
+    // Listen er tom når alle har fått varselet.
+    await rest(log, { method: "PATCH", body: JSON.stringify({ retry: failed.map(topicKey) }) });
+  } catch (error) {
+    if (marked.length && !sent.length) {
+      // Eldre database uten retry. Ingen fikk varselet, så hele merket slettes, og neste kjøring prøver igjen.
+      await unmark(log, "Påminnelsen");
+    } else {
+      console.log(`::warning::Påminnelsen kunne ikke prøves igjen for alle. ${restErrorHint(error) || publicError(error)}`);
+    }
   }
-  counts.sent += 1;
 }
 
 async function remindPayer(family, plan) {
@@ -229,7 +254,8 @@ for (const family of families) {
       instances: inFamily(instances, family.id),
       payouts: inFamily(unpaid, family.id),
       dutyChecks: [],
-      reminders: inFamily(reminders, family.id),
+      // Et barn som har noen i retry, regnes som ikke påminnet, så planen regnes ut på nytt (NOTIFY-01).
+      reminders: inFamily(reminders, family.id).filter((row) => !hasRetry(row)),
       emails: [],
     });
   } catch (error) {
